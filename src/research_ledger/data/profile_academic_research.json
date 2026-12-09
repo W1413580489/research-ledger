@@ -1,0 +1,103 @@
+{
+  "profile_name": "academic-research",
+  "display_name": "科研与论文实验模板包",
+  "version": "2.1.0",
+  "default_authority_mode": "git_main_authority",
+  "evidence_auto_host_max_bytes": 20971520,
+  "evidence_slice_max_bytes": 32768,
+  "enable_blinding": true,
+  "require_preregistered_threshold_for_formal": true,
+  "documents": [
+    {
+      "id": "README",
+      "filename": "README.md",
+      "title": "审阅索引与导航",
+      "write_rule": "generated_readonly",
+      "numbered": false
+    },
+    {
+      "id": "TIMELINE",
+      "filename": "TIMELINE.md",
+      "title": "研究演进与里程碑时间线",
+      "write_rule": "generated_readonly",
+      "numbered": false
+    },
+    {
+      "id": "00",
+      "filename": "00-研究计划.md",
+      "title": "研究计划",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "01",
+      "filename": "01-核心研究目的.md",
+      "title": "核心研究目的",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "02",
+      "filename": "02-相关文献.md",
+      "title": "相关文献",
+      "write_rule": "working_writable",
+      "numbered": true
+    },
+    {
+      "id": "03",
+      "filename": "03-数据集来源及预处理.md",
+      "title": "数据集来源及预处理",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "04",
+      "filename": "04-待开展实验及具体设计.md",
+      "title": "待开展实验及具体设计",
+      "write_rule": "working_writable",
+      "numbered": true,
+      "sections": {
+        "draft": "working_writable",
+        "frozen": "append_only"
+      }
+    },
+    {
+      "id": "05",
+      "filename": "05-已完成实验配置及结果路径.md",
+      "title": "已完成实验配置及结果路径",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "06",
+      "filename": "06-失败实验负面结果及原因.md",
+      "title": "失败实验负面结果及原因",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "07",
+      "filename": "07-重要决策修改记录.md",
+      "title": "重要决策修改记录",
+      "write_rule": "append_only",
+      "numbered": true,
+      "sections": {
+        "index": "generated_readonly",
+        "body": "append_only"
+      }
+    },
+    {
+      "id": "08",
+      "filename": "08-当前研究进度.md",
+      "title": "当前研究进度",
+      "write_rule": "generated_readonly",
+      "numbered": true
+    }
+  ],
+  "optional_appendices": [
+    "方法与版本命名对照表",
+    "正式评测协议",
+    "独立验收与盲核报告",
+    "公开数据接入指南"
+  ]
+}

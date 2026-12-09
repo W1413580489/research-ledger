@@ -1,0 +1,11 @@
+{
+  "name": "research-ledger",
+  "displayName": "Research Ledger",
+  "version": "0.2.1",
+  "description": "Multi-agent research & project ledger with single-transaction SQLite authority, role-isolated MCP read-only evidence, and non-intrusive proposal review.",
+  "suggestedPrompts": [
+    "Read 08 current progress and summarize active citable claims and open conflicts",
+    "Open the Proposal Review panel to inspect pending decision cards",
+    "Reconcile new experiment manifests and export a scoped review package"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "research-ledger": {
+      "command": "research-ledger-mcp",
+      "args": [
+        "--root",
+        ".",
+        "--transport",
+        "stdio"
+      ]
+    }
+  }
+}

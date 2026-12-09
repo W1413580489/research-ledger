@@ -1,0 +1,242 @@
+{
+  "version": "2.1.0",
+  "languages": ["zh", "en"],
+  "enums": {
+    "authority_mode": {
+      "git_main_authority": {
+        "zh": "本地 Git 主干权威",
+        "en": "Git Main Branch Authority"
+      },
+      "mcp_server_authority": {
+        "zh": "中心 MCP 服务端权威",
+        "en": "Central MCP Server Authority"
+      }
+    },
+    "doc_write_rule": {
+      "generated_readonly": {
+        "zh": "自动生成（只读）",
+        "en": "Generated (Read-Only)"
+      },
+      "working_writable": {
+        "zh": "自由编辑",
+        "en": "Working (Writable)"
+      },
+      "append_only": {
+        "zh": "只追加留痕",
+        "en": "Append-Only"
+      }
+    },
+    "gated_event_type": {
+      "change_active_objective": {
+        "zh": "变更现行研究计划或主线",
+        "en": "Change Active Plan / Objective"
+      },
+      "activate_dataset_or_protocol": {
+        "zh": "冻结或切换正式数据集/口径",
+        "en": "Freeze / Switch Dataset or Protocol"
+      },
+      "approve_experiment_plan": {
+        "zh": "正式实验方案定稿/改版/批复预算",
+        "en": "Approve / Freeze Experiment Plan"
+      },
+      "adjudicate_claim_status": {
+        "zh": "裁决、降级或撤销可引用结论",
+        "en": "Adjudicate Claim Citability Status"
+      }
+    },
+    "plan_status": {
+      "draft": {
+        "zh": "草稿",
+        "en": "Draft"
+      },
+      "frozen": {
+        "zh": "已定稿",
+        "en": "Frozen"
+      },
+      "running": {
+        "zh": "运行中",
+        "en": "Running"
+      },
+      "closed": {
+        "zh": "已结案",
+        "en": "Closed"
+      },
+      "superseded": {
+        "zh": "已替代",
+        "en": "Superseded"
+      },
+      "abandoned": {
+        "zh": "已放弃",
+        "en": "Abandoned"
+      }
+    },
+    "execution_status": {
+      "running": {
+        "zh": "运行中",
+        "en": "Running"
+      },
+      "interrupted": {
+        "zh": "中断待续",
+        "en": "Interrupted"
+      },
+      "finished": {
+        "zh": "运行结束",
+        "en": "Finished"
+      },
+      "failed_tech": {
+        "zh": "运行异常",
+        "en": "Execution Failed"
+      }
+    },
+    "verification_status": {
+      "pending_verify": {
+        "zh": "待校验",
+        "en": "Pending Verification"
+      },
+      "verified": {
+        "zh": "校验通过",
+        "en": "Verified"
+      },
+      "verify_failed": {
+        "zh": "校验异常",
+        "en": "Verification Failed"
+      }
+    },
+    "claim_status": {
+      "unapproved": {
+        "zh": "未核准",
+        "en": "Unapproved"
+      },
+      "citable": {
+        "zh": "可引用（正式口径）",
+        "en": "Citable (Primary)"
+      },
+      "citable_restricted": {
+        "zh": "受限可引用",
+        "en": "Citable (Restricted)"
+      },
+      "citation_hold": {
+        "zh": "暂缓引用",
+        "en": "Citation Hold"
+      },
+      "superseded": {
+        "zh": "已替代",
+        "en": "Superseded"
+      },
+      "revoked": {
+        "zh": "已撤销",
+        "en": "Revoked"
+      }
+    },
+    "failure_kind": {
+      "tech_failure": {
+        "zh": "技术/工程失败",
+        "en": "Technical / Engineering Failure"
+      },
+      "below_threshold_pending_review": {
+        "zh": "低于预登记门槛（待复盘归因）",
+        "en": "Below Pre-Registered Threshold (Pending Review)"
+      },
+      "scientific_negative": {
+        "zh": "复盘确认的负面发现",
+        "en": "Confirmed Negative Finding"
+      },
+      "validity_downgrade": {
+        "zh": "事后效度降级",
+        "en": "Post-Hoc Validity Downgrade"
+      },
+      "abandoned_route": {
+        "zh": "被放弃的路线",
+        "en": "Abandoned Approach"
+      }
+    },
+    "failure_attribution": {
+      "uninvestigated": {
+        "zh": "待查",
+        "en": "Uninvestigated"
+      },
+      "root_caused": {
+        "zh": "已定位",
+        "en": "Root-Caused"
+      },
+      "mitigated": {
+        "zh": "已修补",
+        "en": "Mitigated"
+      },
+      "accepted_limitation": {
+        "zh": "固有边界",
+        "en": "Accepted Limitation"
+      }
+    },
+    "evidence_visibility": {
+      "public": {
+        "zh": "普通公开",
+        "en": "Public"
+      },
+      "holdout_isolated": {
+        "zh": "留出隔离",
+        "en": "Holdout Isolated"
+      },
+      "blind_restricted": {
+        "zh": "盲核专用",
+        "en": "Blind-Review Restricted"
+      }
+    },
+    "evidence_availability": {
+      "hosted_available": {
+        "zh": "已托管可用",
+        "en": "Hosted & Available"
+      },
+      "local_only": {
+        "zh": "仅在源机本地",
+        "en": "Local Only (Source Host)"
+      }
+    },
+    "proposal_status": {
+      "pending": {
+        "zh": "待审",
+        "en": "Pending"
+      },
+      "approved": {
+        "zh": "已批准",
+        "en": "Approved"
+      },
+      "deferred": {
+        "zh": "已暂缓",
+        "en": "Deferred"
+      },
+      "dismissed": {
+        "zh": "已丢弃（仅为讨论）",
+        "en": "Dismissed (Discussion Only)"
+      },
+      "withdrawn": {
+        "zh": "已撤回",
+        "en": "Withdrawn"
+      }
+    },
+    "conflict_status": {
+      "open": {
+        "zh": "待裁决冲突",
+        "en": "Open Conflict"
+      },
+      "resolved": {
+        "zh": "已裁决",
+        "en": "Resolved"
+      }
+    },
+    "decision_status": {
+      "active": {
+        "zh": "现行生效",
+        "en": "Active"
+      },
+      "superseded": {
+        "zh": "已被替代",
+        "en": "Superseded"
+      },
+      "revoked": {
+        "zh": "已撤销",
+        "en": "Revoked"
+      }
+    }
+  }
+}

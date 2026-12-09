@@ -1,0 +1,88 @@
+{
+  "profile_name": "personal-dev",
+  "display_name": "个人项目开发模板包",
+  "version": "2.1.0",
+  "default_authority_mode": "git_main_authority",
+  "evidence_auto_host_max_bytes": 20971520,
+  "evidence_slice_max_bytes": 32768,
+  "enable_blinding": false,
+  "require_preregistered_threshold_for_formal": false,
+  "documents": [
+    {
+      "id": "README",
+      "filename": "README.md",
+      "title": "项目导航与索引",
+      "write_rule": "generated_readonly",
+      "numbered": false
+    },
+    {
+      "id": "TIMELINE",
+      "filename": "TIMELINE.md",
+      "title": "项目演进与迭代时间线",
+      "write_rule": "generated_readonly",
+      "numbered": false
+    },
+    {
+      "id": "00",
+      "filename": "00-项目愿景与范围.md",
+      "title": "项目愿景与范围",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "01",
+      "filename": "01-架构与技术选型.md",
+      "title": "架构与技术选型",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "04",
+      "filename": "02-待开发迭代与设计.md",
+      "title": "待开发迭代与设计",
+      "write_rule": "working_writable",
+      "numbered": true,
+      "sections": {
+        "draft": "working_writable",
+        "frozen": "append_only"
+      }
+    },
+    {
+      "id": "05",
+      "filename": "03-已完成迭代与测试验证.md",
+      "title": "已完成迭代与测试验证",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "06",
+      "filename": "04-已知缺陷与避坑录.md",
+      "title": "已知缺陷与避坑录",
+      "write_rule": "append_only",
+      "numbered": true
+    },
+    {
+      "id": "07",
+      "filename": "05-重要架构决策ADR.md",
+      "title": "重要架构决策（ADR）",
+      "write_rule": "append_only",
+      "numbered": true,
+      "sections": {
+        "index": "generated_readonly",
+        "body": "append_only"
+      }
+    },
+    {
+      "id": "08",
+      "filename": "06-当前项目进度.md",
+      "title": "当前项目进度",
+      "write_rule": "generated_readonly",
+      "numbered": true
+    }
+  ],
+  "optional_appendices": [
+    "接口契约说明",
+    "性能基准测试报告",
+    "发布与回滚手册"
+  ]
+}

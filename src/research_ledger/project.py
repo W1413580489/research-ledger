@@ -1,0 +1,215 @@
+"""Project scaffolding, append-only document projection, and zero-LLM reconciliation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .db import ResearchLedger
+from .hashing import file_sha256
+from .profiles import Profile, load_profile
+from .render import INDEX_END, INDEX_START, render_all_readonly_views
+
+_AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
+
+本工作区由 `research-ledger`（V2.1）治理，所有接入本项目的 Agent 必须遵守以下规则：
+
+1. **接手必读**：开始任务前先读 `{doc08}`（唯一现行入口）与 `TIMELINE.md`（演进脉络），记住当前台账版本号 `seq`。
+2. **严禁手改只读视图**：`{doc08}`、`README.md`、`TIMELINE.md` 与 `{doc07}` 顶部状态索引表由台账自动生成并带校验签名，严禁直接编辑。
+3. **只追加留痕红线**：不得删除或篡改 `{doc00}`、`{doc01}`、`{doc05}`、`{doc06}` 与 `{doc07}` 已有历史条目；更正必须通过新记录替代旧项。
+4. **写作引用红线**：只有结论引用状态为「可引用（正式口径）」或「受限可引用（必须带解释边界）」的指标才允许写入论文/正式交付；严禁引用「未核准」或「暂缓引用」的数字；严禁把「低于预登记门槛（待复盘归因）」直接解读为“方法无效”。
+5. **无打扰提议**：仅当形成具体可执行变更提议时提交/更新候选决策卡（同事项复用同一 `topic_key`），不打断用户讨论思路；审批必须由人类通过独立审批通道完成。
+6. **路径红线**：严禁在文档或台账中写入本机绝对路径，一律使用 `ev://` 逻辑索引或相对路径。
+7. **任务收尾对账**：子任务结束前执行 `lab reconcile`（零额外模型调用）检查是否有未入账清单。
+"""
+
+
+def init_project(
+    root: Path,
+    *,
+    project_name: str,
+    objective_summary: str,
+    plan_summary: str,
+    profile_name: str = "academic-research",
+    authority_mode: str = "git_main_authority",
+) -> ResearchLedger:
+    """Scaffold a full project workspace according to the selected domain profile."""
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    profile: Profile = load_profile(profile_name, authority_mode=authority_mode)
+    ledger = ResearchLedger(root, profile=profile)
+    ledger.initialize(
+        project_name=project_name,
+        objective_summary=objective_summary,
+        plan_summary=plan_summary,
+        profile=profile,
+    )
+
+    (root / "appendices").mkdir(exist_ok=True)
+    (root / "evidence" / "runs").mkdir(parents=True, exist_ok=True)
+    (root / "evidence" / "datasets").mkdir(parents=True, exist_ok=True)
+    (root / "evidence" / "audits").mkdir(parents=True, exist_ok=True)
+
+    # Ensure .gitignore protects local rebuildable SQLite in git_main_authority mode
+    gitignore = root / ".gitignore"
+    gi_entries = [
+        ".research-lab/ledger.sqlite",
+        ".research-lab/ledger.sqlite-wal",
+        ".research-lab/ledger.sqlite-shm",
+        ".research-lab/outbox/",
+        ".env",
+    ]
+    existing_gi = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    missing_gi = [e for e in gi_entries if e not in existing_gi]
+    if missing_gi:
+        prefix = existing_gi.rstrip("\n") + ("\n" if existing_gi.strip() else "")
+        gitignore.write_text(prefix + "\n".join(missing_gi) + "\n", encoding="utf-8")
+
+    # Scaffold core editable & append-only markdown documents
+    for doc in profile.documents:
+        if doc.write_rule == "generated_readonly":
+            continue
+        p = root / doc.filename
+        if p.exists():
+            continue
+        if doc.id == "00":
+            p.write_text(
+                f"# {doc.title}\n\n## 立项初始版本\n\n{plan_summary.strip()}\n\n## 后续修订与补录（只追加留痕）\n",
+                encoding="utf-8",
+            )
+        elif doc.id == "01":
+            p.write_text(
+                f"# {doc.title}\n\n## 初始核心目标\n\n{objective_summary.strip()}\n\n## 演进修订与补录（只追加留痕）\n",
+                encoding="utf-8",
+            )
+        elif doc.id == "04":
+            p.write_text(
+                f"# {doc.title}\n\n## 草稿区（自由编辑）\n\n## 已定稿与执行记录（只追加分叉）\n",
+                encoding="utf-8",
+            )
+        elif doc.id == "07":
+            p.write_text(
+                f"# {doc.title}\n\n{INDEX_START}\n{INDEX_END}\n\n## 决策正文（只追加留痕）\n",
+                encoding="utf-8",
+            )
+        else:
+            rule_zh = ledger.vocab.label("doc_write_rule", doc.write_rule)
+            p.write_text(f"# {doc.title}\n\n> 写入规则：{rule_zh}\n\n", encoding="utf-8")
+
+    # Write AGENTS.md
+    doc00 = profile.doc_by_id("00").filename if profile.doc_by_id("00") else "00"
+    doc01 = profile.doc_by_id("01").filename if profile.doc_by_id("01") else "01"
+    doc05 = profile.doc_by_id("05").filename if profile.doc_by_id("05") else "05"
+    doc06 = profile.doc_by_id("06").filename if profile.doc_by_id("06") else "06"
+    doc07 = profile.doc_by_id("07").filename if profile.doc_by_id("07") else "07"
+    doc08 = profile.doc_by_id("08").filename if profile.doc_by_id("08") else "08"
+    (root / "AGENTS.md").write_text(
+        _AGENTS_MD_TEMPLATE.format(
+            doc00=doc00, doc01=doc01, doc05=doc05, doc06=doc06, doc07=doc07, doc08=doc08
+        ),
+        encoding="utf-8",
+    )
+
+    render_all_readonly_views(ledger)
+    return ledger
+
+
+def sync_append_only_projections(ledger: ResearchLedger) -> dict[str, int]:
+    """Deterministically append newly committed decisions, batches, failures & history into markdown docs.
+    Uses idempotent HTML entry markers so repeated syncs never duplicate lines and never require re-approval.
+    """
+    state = ledger.fetch_all_state()
+    vocab = ledger.vocab
+    counts = {"00": 0, "01": 0, "05": 0, "06": 0, "07": 0}
+
+    def _append_once(doc_id: str, marker_id: str, block: str) -> None:
+        doc = ledger.profile.doc_by_id(doc_id)
+        if not doc:
+            return
+        path = ledger.root / doc.filename
+        if not path.exists():
+            return
+        marker = f"<!-- ENTRY:{marker_id} -->"
+        text = path.read_text(encoding="utf-8")
+        if marker in text:
+            return
+        sep = "" if text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+        path.write_text(f"{text}{sep}{marker}\n{block.rstrip()}\n", encoding="utf-8")
+        if doc_id in counts:
+            counts[doc_id] += 1
+
+    for h in state["history_entries"]:
+        _append_once(
+            h["doc_id"],
+            h["entry_id"],
+            f"### 历史补录：{h['title']}（{h['recorded_at']}）\n\n{h['body']}\n\n- 出处：`{h['source_ref']}`",
+        )
+
+    for d in state["decisions"]:
+        type_zh = vocab.label("gated_event_type", d["event_type"]) if d["event_type"] in vocab.enums["gated_event_type"] else d["event_type"]
+        _append_once(
+            "07",
+            d["decision_id"],
+            f"### `{d['decision_id']}` {d['title']}（{d['recorded_at']}）\n\n"
+            f"- **事件类别**：{type_zh}\n"
+            f"- **授权范围**：`{d['grant_scope']}`\n"
+            f"- **审批凭据**：`{d['receipt_id'] or '直通同步'}`\n"
+            f"- **摘要**：{d['summary'] or '（详见台账事件）'}",
+        )
+
+    for b in state["batches"]:
+        _append_once(
+            "05",
+            f"batch:{b['batch_id']}",
+            f"### 批次 `{b['batch_id']}`（方案 `{b['plan_id']}` · {b['recorded_at']}）\n\n"
+            f"- **运行状态**：{vocab.label('execution_status', b['execution_status'])} ｜ "
+            f"**工件校验**：{vocab.label('verification_status', b['verification_status'])}\n"
+            f"- **配置版本**：`{b['config_version']}` ｜ **清单指纹**：`{b['manifest_sha256']}`",
+        )
+
+    for f in state["failures"]:
+        _append_once(
+            "06",
+            f["failure_id"],
+            f"### `{f['failure_id']}` {vocab.label('failure_kind', f['failure_kind'])}（{f['recorded_at']}）\n\n"
+            f"- **归因状态**：{vocab.label('failure_attribution', f['attribution_status'])}\n"
+            f"- **关联批次/结论**：`{f['batch_id'] or '—'}` / `{f['claim_id'] or '—'}`\n"
+            f"- **说明**：{f['summary']}",
+        )
+
+    render_all_readonly_views(ledger)
+    return counts
+
+
+def reconcile_workspace(ledger: ResearchLedger) -> dict[str, Any]:
+    """Zero-LLM-call task-end reconciliation: scan evidence/runs/**/run_manifest.json and ingest any new batches."""
+    runs_dir = ledger.root / "evidence" / "runs"
+    ingested: list[str] = []
+    if runs_dir.exists():
+        state = ledger.fetch_all_state()
+        known_batches = {b["batch_id"]: b["manifest_sha256"] for b in state["batches"]}
+        for manifest_path in sorted(runs_dir.rglob("run_manifest.json")):
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            batch_id = manifest["batch_id"]
+            digest = manifest.get("manifest_sha256") or file_sha256(manifest_path)
+            if known_batches.get(batch_id) == digest:
+                continue
+            ledger.record_batch(
+                batch_id=batch_id,
+                plan_id=manifest["plan_id"],
+                execution_status=manifest.get("execution_status", "finished"),
+                verification_status=manifest.get("verification_status", "pending_verify"),
+                manifest_sha256=digest,
+                config_version=manifest.get("config_version", "v1"),
+                dataset_ref=manifest.get("dataset_ref"),
+                protocol_ref=manifest.get("protocol_ref"),
+                summary=manifest.get("summary", {}),
+                actor="reconcile_script",
+            )
+            ingested.append(batch_id)
+
+    if ingested:
+        sync_append_only_projections(ledger)
+        return {"changed": True, "ingested_batches": ingested, "ledger_seq": ledger.get_ledger_seq()}
+    return {"changed": False, "ingested_batches": [], "ledger_seq": ledger.get_ledger_seq()}

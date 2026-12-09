@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+venv/
+.env
+# In git_main_authority mode, local SQLite is a deterministic rebuildable view:
+.research-lab/ledger.sqlite
+.research-lab/ledger.sqlite-wal
+.research-lab/ledger.sqlite-shm
+.research-lab/outbox/

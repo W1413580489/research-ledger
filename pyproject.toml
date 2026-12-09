@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "research-ledger"
+version = "0.2.1"
+description = "Multi-agent research & project ledger with SQLite single-transaction core, Git/MCP dual authority, and read-only evidence governance."
+readme = "README.md"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+tui = ["rich>=13.0"]
+
+[project.scripts]
+lab = "research_ledger.cli:main"
+research-ledger-mcp = "research_ledger.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+research_ledger = ["data/*.json", "data/templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
