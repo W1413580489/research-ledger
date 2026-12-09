@@ -31,6 +31,34 @@ It ships with two pluggable domain profiles sharing the exact same zero-dependen
 
 ![Proposal Review and 08 Current Progress](docs/images/workflow-preview-en.jpg)
 
+## Document Skeleton (`00~08` & Profile Mapping)
+
+### Research Profile (`academic-research`, default)
+
+Every workspace combines unnumbered auto-generated entrypoints, the fixed `00~08` core research documents, optional project-specific appendices, and read-only evidence:
+
+| File | Purpose | Write Rule |
+| --- | --- | --- |
+| `AGENTS.md` | Multi-agent operating rules, guardrails, and handoff checklist | Fixed Spec |
+| `README.md` | Navigation index, verified relative links, and registered evidence overview | Generated (Read-Only) |
+| `TIMELINE.md` | Chronological milestone and evolution timeline across all phases | Generated (Read-Only) |
+| `00-研究计划.md` *(00 Research Plan)* | Initial project roadmap, milestones, and approved scope revisions | Append-Only *(active pointer gated)* |
+| `01-核心研究目的.md` *(01 Core Objectives)* | Research questions, hypotheses, and explanation boundaries | Append-Only *(active pointer gated)* |
+| `02-相关文献.md` *(02 Related Literature)* | Literature notes, method comparisons, and citation traceability | Working (Writable) |
+| `03-数据集来源及预处理.md` *(03 Datasets & Preprocessing)* | Frozen dataset manifests, inclusion/exclusion rules, SHA-256 versions & isolation | Append-Only *(version switch gated)* |
+| `04-待开展实验及具体设计.md` *(04 Planned Experiments)* | Draft ideas (`working_writable`) + frozen specs with pre-registered thresholds (`append_only` forks) | Sectioned *(freeze gated)* |
+| `05-已完成实验配置及结果路径.md` *(05 Completed Experiments)* | Objective run ledger with Batch (`execution`/`verification`) & Claim 5-tuple citability | Append-Only |
+| `06-失败实验负面结果及原因.md` *(06 Failures & Negative Findings)* | Tech failures, neutral below-threshold review items, validity downgrades & abandoned routes | Append-Only *(linked to `05`)* |
+| `07-重要决策修改记录.md` *(07 Key Decisions)* | Auto-generated status index at top + append-only decision body below (zero double-approval) | Hybrid *(Index Read-Only + Body Append-Only)* |
+| `08-当前研究进度.md` *(08 Current Progress)* | **Single active entry point**: `ledger_seq`, active versions, scoped conflicts, citable & held claims | Generated (Read-Only) |
+| `appendices/` | Optional project-specific documents (naming tables, protocols, independent audits) | Optional |
+| `evidence/` | Immutable raw artifacts (`runs/`, `datasets/`, `audits/`) referenced via `ev://` or relative paths | Read-Only Archive |
+
+### Personal Software Profile (`personal-dev`)
+
+Switch with `--profile personal-dev` to use a lightweight software engineering skeleton on the exact same engine:
+`00-项目愿景与范围.md` (Vision & Scope) · `01-架构与技术选型.md` (Architecture) · `02-待开发迭代与设计.md` (Planned Iterations) · `03-已完成迭代与测试验证.md` (Completed Iterations & Tests) · `04-已知缺陷与避坑录.md` (Known Issues & Pitfalls) · `05-重要架构决策ADR.md` (Architecture Decision Records) · `06-当前项目进度.md` (Current Progress, auto-generated).
+
 ## Core Capabilities
 
 | Capability | Design Guarantee |

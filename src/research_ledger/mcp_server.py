@@ -805,6 +805,9 @@ class LedgerMCPServer:
 
     def serve_stdio(self, *, auth_token: str | None = None) -> None:
         """Standard MCP stdio JSON-RPC loop."""
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
         for line in sys.stdin:
             line = line.strip()
             if not line:

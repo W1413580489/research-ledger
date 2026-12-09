@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 from pathlib import Path
 
@@ -11,7 +12,14 @@ from research_ledger.project import init_project, sync_append_only_projections
 from research_ledger.render import render_08_current_status
 
 
+def _configure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def run_demo() -> None:
+    _configure_utf8_stdio()
     with tempfile.TemporaryDirectory(prefix="research-ledger-demo-") as td:
         base = Path(td)
 
