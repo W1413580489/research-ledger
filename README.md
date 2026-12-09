@@ -2,9 +2,9 @@
 
 # Research Ledger
 
-**Multi-Agent Research & Project Governance Engine**
+**Multi-Agent Lab Notebook & Cross-Client Handoff Kit**
 
-Single-Transaction SQLite Authority · Role-Isolated MCP · Content-Bound Approvals · Deterministic Views
+Ships with **Local Skill + Git Guardrails** & **Cross-Client MCP Server** (`stdio` / Streamable HTTP)
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-zero-10B981)](#quick-start)
@@ -17,11 +17,24 @@ Single-Transaction SQLite Authority · Role-Isolated MCP · Content-Bound Approv
 
 ---
 
-**Research Ledger** solves context drift, overwritten experiment history, unverified verbal claims, and broken local links when collaborating across multiple AI agent sessions or heterogeneous clients (**Antigravity**, **Codex CLI**, **TRAE**, **WorkBuddy**, **DeepSeek Harness**, **Claude Code**, **Cursor**).
+## What Is This? (Skill + MCP Included)
 
-It ships with two pluggable domain profiles sharing the exact same zero-dependency Python engine:
-- **`academic-research`**: Full `00~08` research skeleton with dataset freeze gates, pre-registered thresholds, claim lineage, and blind-review isolation.
-- **`personal-dev`**: Lightweight `00~06` software engineering skeleton (vision, architecture, ADRs, iterations, known pitfalls, current progress).
+This repository packages two ready-to-use collaboration modes built on the same zero-dependency Python core:
+- **Local Workspace Mode (`Skill + Git Template + CLI`)** — for multi-agent workflows sharing a local repository.
+- **Cross-Client Mode (Standard `MCP Server`)** — for working across separate AI clients or machines without a shared folder (**Antigravity**, **Codex CLI**, **TRAE**, **WorkBuddy**, **DeepSeek Harness**, **Claude Code**, **Cursor**).
+
+### Why Build It?
+
+When running long-horizon research experiments or iterative software projects across multiple AI sessions and clients, researchers and developers quickly get stuck manually relaying context between agents. Conversations drift from ground truth, agents overwrite historical logs, brainstorms blur into binding decisions, and fresh sessions keep repeating dead ends.
+
+**Research Ledger** turns scattered runs and decisions into a verifiable, single-source-of-truth project record:
+
+- **For Research & Paper Experiments (`academic-research` profile)**:
+  - **Paper Drafting Support**: Separates run status from claim citability — writing agents only cite verified, approved numbers (explicitly avoiding `unapproved` or `citation_hold` metrics), with every table figure traceable back to its frozen dataset, artifact hash, and adjudication record.
+  - **Research Retrospectives & Independent Review**: Preserves initial plans, frozen pools, negative results, post-hoc validity downgrades, and decision rationales without overwriting history, and exports self-contained review packages with zero broken links or host-specific paths.
+  - **Next-Round Experiment Design**: Records failures, below-threshold pending-review findings, and abandoned approaches with explicit attribution states so newly handed-off agents can design the next iteration from a single auto-generated `08 Current Progress` view without re-proposing debunked ideas.
+- **For Personal & Engineering Projects (`personal-dev` profile)**:
+  - Switch via `--profile personal-dev` to get a lightweight multi-agent handoff hub tracking project vision, Architecture Decision Records (ADRs), planned vs. verified iterations, and known pitfalls.
 
 ## Architecture Overview
 
