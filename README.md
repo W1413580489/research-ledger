@@ -17,15 +17,9 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 ---
 
-## What Is Research Ledger? (Includes Both Skill + MCP)
+## Why Use Research Ledger?
 
-This repository ships **two drop-in integration modes** powered by the exact same zero-dependency Python engine:
-- **Local `Skill` + Git Workflow (`SKILL.md` + `AGENTS.md` + `lab` CLI + Git hooks)**: for multi-agent setups sharing a local workspace or Git repository.
-- **Cross-Client `MCP` Server (`research-ledger-mcp`, `stdio` & Streamable HTTP)**: for collaborating across different AI clients (**Antigravity**, **Codex CLI**, **TRAE**, **WorkBuddy**, **DeepSeek Harness**, **Claude Code**, **Cursor**) or across separate machines without a shared folder.
-
-### Why Use It?
-
-During empirical research or complex software engineering, you rarely finish everything inside one chat window. One agent runs experiments, another audits results, a third drafts the paper, and another implements the next iteration — often across different tools. Without a shared verifiable ledger, you end up manually forwarding context between sessions while risking overwritten history, contradictory metrics, repeated dead ends, and broken local links.
+During empirical research or complex software engineering, you rarely finish everything inside one chat window. **One agent runs experiments, another audits results, a third drafts the paper, and another implements the next iteration** — often across different tools. Without a shared verifiable ledger, you end up manually forwarding context between sessions while risking overwritten history, contradictory metrics, repeated dead ends, and broken local links.
 
 **Research Ledger turns multi-agent chaos into a verifiable, self-maintaining memory layer:**
 - **Paper Drafting Support**: Every citable number is indexed by `(pool, comparison, metric, evidence_version, batch)` with explicit citability states (`Citable`, `Citable (Restricted)`, `Citation Hold`, `Unapproved`), so writing agents always cite verified numbers with their exact boundaries.
@@ -33,13 +27,29 @@ During empirical research or complex software engineering, you rarely finish eve
 - **Next-Round Experiment Design & Zero-Retelling Handoffs**: Any newly joined agent reads a single auto-generated entry page (`08-current-progress.md`) to immediately see the active objective, frozen baselines, isolated conflicts, and next planned runs.
 - **Works for Personal Software Projects Too**: Pass `--profile personal-dev` to switch the same engine into a lightweight project memory assistant (vision, architecture, ADRs, completed iterations, known pitfalls, and live progress).
 
+### End-to-End Flow: Run Experiment → Auto-Ingest → Next Agent Handoff
+
+![End-to-End Flow: Run Experiment to Auto-Ingest to Next Agent Handoff](docs/images/lifecycle-flow-en.jpg)
+
+## Two Drop-In Integration Modes (Skill + MCP)
+
+This repository ships **two drop-in integration modes** powered by the exact same zero-dependency Python engine:
+- **Local `Skill` + Git Workflow (`SKILL.md` + `AGENTS.md` + `lab` CLI + Git hooks)**: for multi-agent setups sharing a local workspace or Git repository.
+- **Cross-Client `MCP` Server (`research-ledger-mcp`, `stdio` & Streamable HTTP)**: for collaborating across different AI clients (**Antigravity**, **Codex CLI**, **TRAE**, **WorkBuddy**, **DeepSeek Harness**, **Claude Code**, **Cursor**) or across separate machines without a shared folder.
+
 ## Architecture Overview
 
 ![Research Ledger Architecture](docs/images/architecture-overview-en.jpg)
 
 ## Proposal Review & Auto-Generated Progress Preview
 
+**1. Pending Proposal Review Card & Auto-Generated `08` Current Progress:**
+
 ![Proposal Review and 08 Current Progress](docs/images/workflow-preview-en.jpg)
+
+**2. Multi-State Proposal Decision Cards (`Approved`, `PROPOSAL_STALE` Diff Guard, `403 Blocked`, `Deferred` & `Dismissed`):**
+
+![Multi-State Proposal Decision Cards](docs/images/decision-cards-states-en.jpg)
 
 ## Document Skeleton (`00~08` & Profile Mapping)
 
