@@ -588,11 +588,17 @@ class LedgerMCPServer:
         if name == "record_batch":
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色无权写入批次（403 Forbidden）")
+            ver_status = str(args["verification_status"])
+            if ver_status == "verified" and role not in ("evaluator", "human_approver"):
+                raise PermissionDeniedError(
+                    f"角色 {role!r} 无权将批次直接标为 verified（403 Forbidden）；"
+                    "请先以 pending_verify 上报，再由 evaluator 或 human_approver 独立核验"
+                )
             res = self.ledger.record_batch(
                 batch_id=str(args["batch_id"]),
                 plan_id=str(args["plan_id"]),
                 execution_status=str(args["execution_status"]),
-                verification_status=str(args["verification_status"]),
+                verification_status=ver_status,
                 manifest_sha256=str(args["manifest_sha256"]),
                 config_version=str(args.get("config_version", "v1")),
                 dataset_ref=args.get("dataset_ref"),

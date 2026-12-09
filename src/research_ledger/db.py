@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import sqlite3
 import subprocess
 import uuid
@@ -1816,9 +1817,10 @@ class ResearchLedger:
         """Record batch execution & verification status (deterministic, 0 LLM calls)."""
         self.vocab.validate("execution_status", execution_status)
         self.vocab.validate("verification_status", verification_status)
-        if not manifest_sha256 or len(manifest_sha256.strip()) < 8:
+        clean_digest = manifest_sha256.strip() if isinstance(manifest_sha256, str) else ""
+        if not re.fullmatch(r"[0-9a-fA-F]{16,64}", clean_digest):
             raise PrerequisiteError(
-                "批次入账前置缺失：缺少有效工件指纹（manifest_sha256）",
+                "批次入账前置缺失：manifest_sha256 必须为 16~64 位有效十六进制摘要",
                 missing=["manifest_sha256"],
             )
         if check_prerun:
@@ -1835,10 +1837,10 @@ class ResearchLedger:
                 "config_version": config_version,
                 "dataset_ref": dataset_ref,
                 "protocol_ref": protocol_ref,
-                "manifest_sha256": manifest_sha256.strip(),
+                "manifest_sha256": clean_digest.lower(),
                 "summary": summary or {},
             },
-            idempotency_key=f"batch:{batch_id}:{execution_status}:{verification_status}:{manifest_sha256.strip()}",
+            idempotency_key=f"batch:{batch_id}:{execution_status}:{verification_status}:{clean_digest.lower()}",
         )
 
     def record_claim(

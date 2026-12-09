@@ -335,11 +335,14 @@ def export_review_pack(
                         "visibility": rec["visibility"],
                         "availability": "hosted_available",
                         "pack_path": pack_rel,
+                        "summary_included": True,
+                        "artifact_included": True,
                         "verified": True,
+                        "verification_state": "artifact_sha256_verified",
                     }
                 )
             else:
-                # local_only (>20MB) artifact: export verified precomputed summary metadata stub
+                # local_only (>20MB) artifact: export summary metadata stub ONLY; raw bytes NOT verified in pack
                 stub_rel = f"evidence/summaries/{safe_id}.summary.json"
                 stub_dst = ensure_within_root(staging, staging / stub_rel)
                 stub_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +357,8 @@ def export_review_pack(
                     "availability": "local_only",
                     "source_host": rec["source_host"],
                     "summary": summary,
+                    "verification_state": "summary_only_unverified",
+                    "notice": "摘要已收录，原始件位于源主机且尚未在导出包内复核字节内容",
                 }
                 stub_dst.write_text(json.dumps(stub_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 packaged_ids.add(ev_id)
@@ -369,7 +374,10 @@ def export_review_pack(
                         "availability": "local_only",
                         "source_host": rec["source_host"],
                         "pack_path": stub_rel,
-                        "verified": True,
+                        "summary_included": True,
+                        "artifact_included": False,
+                        "verified": False,
+                        "verification_state": "summary_only_unverified",
                     }
                 )
 
@@ -431,6 +439,7 @@ def export_review_pack(
         if broken_links:
             raise LedgerError(f"导出校验失败：检测到断链或未登记 ev:// 引用：{broken_links}")
 
+        unverified_local_only = [e["evidence_id"] for e in evidence_manifest if not e["verified"]]
         manifest = {
             "schema_version": "2.2.0",
             "project_name": state["meta"].get("project_name", ""),
@@ -442,6 +451,7 @@ def export_review_pack(
             "allowed_visibilities": sorted(allowed_vis_set),
             "in_scope_conflicts": [c["conflict_id"] for c in in_scope_conflicts],
             "evidence_manifest": evidence_manifest,
+            "unverified_local_only_evidence": unverified_local_only,
             "files": {
                 f.relative_to(staging).as_posix(): file_sha256(f)
                 for f in sorted(staging.rglob("*"))

@@ -393,13 +393,22 @@ def reconcile_workspace(
                 if batch_uris:
                     batch_summary["evidence_uris"] = batch_uris
 
+                # Remote reconcile separates upload/ingestion from independent verification:
+                # never blindly promote client-claimed `verified` to official `verified` over remote agent sync.
+                client_ver = str(manifest.get("verification_status") or "pending_verify")
+                if client_ver == "verified":
+                    batch_summary["client_claimed_verification_status"] = client_ver
+                    remote_ver = "pending_verify"
+                else:
+                    remote_ver = client_ver
+
                 b_res = client.call_tool(
                     "record_batch",
                     {
                         "batch_id": batch_id,
                         "plan_id": manifest["plan_id"],
                         "execution_status": manifest.get("execution_status", "finished"),
-                        "verification_status": manifest.get("verification_status", "pending_verify"),
+                        "verification_status": remote_ver,
                         "manifest_sha256": digest,
                         "config_version": manifest.get("config_version", "v1"),
                         "dataset_ref": manifest.get("dataset_ref"),

@@ -22,6 +22,7 @@ from research_ledger import (
     EvidenceSecurityError,
     LedgerError,
     PermissionDeniedError,
+    PrerequisiteError,
     ResearchLedger,
 )
 from research_ledger.auth import (
@@ -650,6 +651,62 @@ def test_gap5_real_two_machine_http_reconcile_and_over_20mb_streaming_push(tmp_p
             ]
         )
         assert rc_rec == 0
+
+        # Remote agent reconcile MUST record pending_verify (never blindly trust client-claimed verified)
+        srv_batches = {b["batch_id"]: b for b in server_ledger.fetch_all_state()["batches"]}
+        assert srv_batches["batch-net-01"]["verification_status"] == "pending_verify"
+        assert json.loads(srv_batches["batch-net-01"]["summary_json"])["client_claimed_verification_status"] == "verified"
+
+        # Agent attempting to self-mark verified directly via MCP record_batch -> 403 Forbidden!
+        with RemoteMCPClient(url, bearer_token=tokens["agent"]) as laptop_a_mcp:
+            with pytest.raises(PermissionDeniedError):
+                laptop_a_mcp.call_tool(
+                    "record_batch",
+                    {
+                        "batch_id": "batch-net-01",
+                        "plan_id": "plan-net",
+                        "execution_status": "finished",
+                        "verification_status": "verified",
+                        "manifest_sha256": "a1b2c3d4e5f60718",
+                    },
+                )
+
+        # Export BEFORE pushing the 21 MiB raw file: hosted summary is verified=True, local_only stub is verified=False!
+        pre_push_pack = tmp_path / "pack_before_push"
+        export_review_pack(server_ledger, pre_push_pack, mode="formal")
+        pre_manifest = json.loads((pre_push_pack / "REVIEW_PACK_MANIFEST.json").read_text(encoding="utf-8"))
+        by_ev = {e["evidence_id"]: e for e in pre_manifest["evidence_manifest"]}
+        assert by_ev["batch-net-01--summary.json"]["verified"] is True
+        assert by_ev["batch-net-01--summary.json"]["verification_state"] == "artifact_sha256_verified"
+        assert by_ev["batch-net-01--raw_trace_21mb.jsonl"]["verified"] is False
+        assert by_ev["batch-net-01--raw_trace_21mb.jsonl"]["summary_included"] is True
+        assert by_ev["batch-net-01--raw_trace_21mb.jsonl"]["artifact_included"] is False
+        assert by_ev["batch-net-01--raw_trace_21mb.jsonl"]["verification_state"] == "summary_only_unverified"
+        assert pre_manifest["unverified_local_only_evidence"] == ["batch-net-01--raw_trace_21mb.jsonl"]
+
+        # Non-hex or too-short manifest_sha256 is rejected by record_batch
+        with pytest.raises(PrerequisiteError, match="十六进制摘要"):
+            server_ledger.record_batch(
+                batch_id="bad-digest-batch",
+                plan_id="plan-net",
+                execution_status="finished",
+                verification_status="pending_verify",
+                manifest_sha256="not-a-hex-digest!",
+            )
+
+        # Independent evaluator role CAN promote batch to verified once checked
+        with RemoteMCPClient(url, bearer_token=tokens["evaluator"]) as eval_client:
+            eval_client.call_tool(
+                "record_batch",
+                {
+                    "batch_id": "batch-net-01",
+                    "plan_id": "plan-net",
+                    "execution_status": "finished",
+                    "verification_status": "verified",
+                    "manifest_sha256": srv_batches["batch-net-01"]["manifest_sha256"],
+                },
+            )
+        assert {b["batch_id"]: b for b in server_ledger.fetch_all_state()["batches"]}["batch-net-01"]["verification_status"] == "verified"
 
         # 2. Laptop B (pure remote HTTP client) immediately inspects batch & evidence
         with RemoteMCPClient(url, bearer_token=tokens["agent"]) as laptop_b:
