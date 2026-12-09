@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -453,6 +454,7 @@ def test_gap4_git_main_commit_history_authority_ordering_and_branch_isolation(tm
     _git(tmp_path, "init", "-b", "main")
     _git(tmp_path, "config", "user.email", "tester@example.com")
     _git(tmp_path, "config", "user.name", "Research Tester")
+    _git(tmp_path, "config", "commit.gpgsign", "false")
 
     ledger = init_project(
         tmp_path,
@@ -793,3 +795,20 @@ def test_gap5_real_two_machine_http_reconcile_and_over_20mb_streaming_push(tmp_p
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_examples_run_demo_end_to_end() -> None:
+    """Ensure the 30-second CI demo script stays in sync with approval & export guardrails."""
+    repo_root = Path(__file__).resolve().parent.parent
+    res = subprocess.run(
+        [sys.executable, str(repo_root / "examples" / "run_demo.py")],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    assert res.returncode == 0, f"run_demo.py failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+    assert "Demo Benchmark Study" in res.stdout
+    assert "Personal Notes Sync CLI" in res.stdout

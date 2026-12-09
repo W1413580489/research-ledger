@@ -45,7 +45,7 @@ def run_demo() -> None:
             expected_content_sha256=pr["content_sha256"],
             approver_id="demo-pi",
             role="human_approver",
-            verification_source="demo_script",
+            verification_source="local_cli",
         )
 
         ev_file = res_dir / "evidence" / "runs" / "summary.json"
@@ -82,7 +82,7 @@ def run_demo() -> None:
             expected_content_sha256=pr2["content_sha256"],
             approver_id="demo-pi",
             role="human_approver",
-            verification_source="demo_script",
+            verification_source="local_cli",
         )
         sync_append_only_projections(ledger)
         pack = export_review_pack(ledger, base / "exported-pack", mode="formal")
