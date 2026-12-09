@@ -181,3 +181,47 @@ def test_phase4_personal_dev_profile_zero_code_change(tmp_path: Path) -> None:
     assert "个人项目开发模板包" in doc06
     assert "Freeze Iteration 01: CSV Importer" in adr
     assert run_ci_merge_check(ledger)["ok"] is True
+
+
+def test_phase4_english_language_mode_end_to_end(tmp_path: Path) -> None:
+    """Verify `--lang en` generates pure English 00~08 filenames and pure English rendered views."""
+    rc = cli_main([
+        "--root", str(tmp_path),
+        "init",
+        "--name", "English Benchmark Study",
+        "--objective", "Verify reproducible claims across heterogeneous AI agents",
+        "--plan", "Freeze dataset -> run main batch -> adjudicate -> export",
+        "--profile", "academic-research",
+        "--authority", "git_main_authority",
+        "--lang", "en",
+    ])
+    assert rc == 0
+
+    expected_files = [
+        "00-research-plan.md",
+        "01-core-objectives.md",
+        "02-related-literature.md",
+        "03-datasets-and-preprocessing.md",
+        "04-planned-experiments.md",
+        "05-completed-experiments.md",
+        "06-failures-and-negative-findings.md",
+        "07-key-decisions.md",
+        "08-current-progress.md",
+        "TIMELINE.md",
+        "README.md",
+        "AGENTS.md",
+    ]
+    for fname in expected_files:
+        assert (tmp_path / fname).exists(), f"Missing English file: {fname}"
+
+    doc08 = (tmp_path / "08-current-progress.md").read_text(encoding="utf-8")
+    tl = (tmp_path / "TIMELINE.md").read_text(encoding="utf-8")
+    rm = (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert "# Current Research Progress" in doc08
+    assert "## 1. Active Mainline & Frozen Versions" in doc08
+    assert "# Research Evolution & Milestone Timeline" in tl
+    assert "08-current-progress.md" in rm
+    # Ensure zero Chinese characters leaked into pure English rendered outputs
+    for text in (doc08, tl, rm):
+        assert not any("\u4e00" <= ch <= "\u9fff" for ch in text)
+

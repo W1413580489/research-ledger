@@ -1,4 +1,4 @@
-"""Deterministic read-only view renderers (08, README, TIMELINE, 07 status index)."""
+"""Deterministic read-only view renderers (08, README, TIMELINE, 07 status index) supporting ZH and EN."""
 
 from __future__ import annotations
 
@@ -39,19 +39,129 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
     state = ledger.fetch_all_state()
     meta = state["meta"]
     vocab = ledger.vocab
+    lang = ledger.profile.lang
+    is_en = lang == "en"
     seq = meta["ledger_seq"]
     doc08 = ledger.profile.doc_by_id("08")
-    title = doc08.title if doc08 else "当前研究进度"
+    title = doc08.title if doc08 else ("Current Research Progress" if is_en else "当前研究进度")
 
     open_conflicts = [c for c in state["conflicts"] if c["status"] == "open"]
     conflict_by_target = {c["target_id"]: c for c in open_conflicts}
+    citable_claims = [c for c in state["claims"] if c["status"] in ("citable", "citable_restricted")]
+    hold_claims = [c for c in state["claims"] if c["status"] == "citation_hold"]
+    unapproved_claims = [c for c in state["claims"] if c["status"] == "unapproved"]
+    active_plans = [p for p in state["plans"] if p["status"] in ("draft", "frozen", "running")]
+    pending_props = [p for p in state["proposals"] if p["status"] in ("pending", "deferred")]
 
-    lines: list[str] = [
+    auth_lbl = vocab.label("authority_mode", meta.get("authority_mode", ledger.profile.authority_mode), lang=lang)
+
+    if is_en:
+        lines: list[str] = [
+            f"# {title}",
+            "",
+            f"> **Project**: {meta.get('project_name', '')} | **Profile**: {ledger.profile.display_name} | "
+            f"**Authority**: {auth_lbl} | **Ledger Version**: `seq={seq}`",
+            "",
+            "## 1. Active Mainline & Frozen Versions",
+            "",
+            f"- **Active Plan / Scope**: {meta.get('active_plan', '(TBD)')}",
+            f"- **Active Objective / Architecture**: {meta.get('active_objective', '(TBD)')}",
+            f"- **Active Frozen Dataset / Baseline**: {meta.get('active_dataset') or '(Not frozen yet)'}",
+            f"- **Active Frozen Protocol**: {meta.get('active_protocol') or '(Not frozen yet)'}",
+            "",
+        ]
+        if open_conflicts:
+            lines.extend([
+                "## 2. Open Scoped Conflicts (Isolated — Does Not Block Other Modules)",
+                "",
+                "| Conflict ID | Scope | Existing Value | Incoming Value | Status |",
+                "| --- | --- | --- | --- | --- |",
+            ])
+            for c in open_conflicts:
+                ex = json.loads(c["existing_json"])
+                inc = json.loads(c["incoming_json"])
+                lines.append(
+                    f"| `{c['conflict_id']}` | `{c['scope_key']}` | {ex.get('value_text', ex)} "
+                    f"| {inc.get('value_text', inc)} | **{vocab.label('conflict_status', c['status'], lang='en')}** |"
+                )
+            lines.append("")
+
+        lines.extend(["## 3. Citable Claims (Sole Whitelist for Paper / Formal Writing)", ""])
+        if citable_claims:
+            lines.extend([
+                "| Pool / Suite | Comparison | Metric | Value | Evidence | Citability | Boundary |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
+            ])
+            for c in citable_claims:
+                boundary = c["boundary_note"] or "Primary citable scope"
+                lines.append(
+                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
+                    f"| `{c['evidence_version']}` | {vocab.label('claim_status', c['status'], lang='en')} | {boundary} |"
+                )
+        else:
+            lines.append("No approved citable claims yet (new claims default to Unapproved until adjudicated).")
+        lines.append("")
+
+        if hold_claims:
+            lines.extend([
+                "## 4. Citation Hold (Visible for Traceability — Do Not Cite)",
+                "",
+                "| Pool / Suite | Comparison | Metric | Original Value | Status | Reason |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ])
+            for c in hold_claims:
+                conf = conflict_by_target.get(c["claim_id"])
+                reason = f"Open conflict `{conf['conflict_id']}`" if conf else "Cascaded from upstream revision/conflict"
+                lines.append(
+                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
+                    f"| **{vocab.label('claim_status', c['status'], lang='en')}** | {reason} |"
+                )
+            lines.append("")
+
+        lines.extend(["## 5. Batch Execution & Verification Overview", ""])
+        if state["batches"]:
+            lines.extend([
+                "| Batch ID | Plan ID | Execution | Verification | Config | Manifest SHA-256 |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ])
+            for b in state["batches"]:
+                lines.append(
+                    f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'], lang='en')} "
+                    f"| {vocab.label('verification_status', b['verification_status'], lang='en')} | {b['config_version']} "
+                    f"| `{b['manifest_sha256'][:12]}` |"
+                )
+        else:
+            lines.append("No recorded batches yet.")
+        if unapproved_claims:
+            lines.append(f"\n> Note: **{len(unapproved_claims)}** recorded claim(s) remain Unapproved and are excluded from Section 3.")
+        lines.append("")
+
+        lines.extend(["## 6. Planned Work & Pending Proposals", ""])
+        if active_plans:
+            for p in active_plans:
+                kind = "Exploratory" if p["is_exploratory"] else "Formal"
+                lines.append(
+                    f"- `{p['plan_id']}` (v{p['version']} · {kind} · **{vocab.label('plan_status', p['status'], lang='en')}**): {p['title']}"
+                )
+        else:
+            lines.append("- No active or planned specs.")
+        if pending_props:
+            lines.append("")
+            lines.append(f"**{len(pending_props)}** pending proposal(s) awaiting human review (`lab review`):")
+            for pr in pending_props:
+                lines.append(
+                    f"- `{pr['proposal_id']}` (v{pr['proposal_revision']} · {vocab.label('proposal_status', pr['status'], lang='en')}): "
+                    f"{pr['title']} (scope: `{pr['grant_scope']}`)"
+                )
+        lines.append("")
+        return _sign_generated("\n".join(lines), seq)
+
+    # Chinese rendering (default)
+    lines = [
         f"# {title}",
         "",
         f"> **项目**：{meta.get('project_name', '')} ｜ **模板包**：{ledger.profile.display_name} ｜ "
-        f"**权威模式**：{vocab.label('authority_mode', meta.get('authority_mode', ledger.profile.authority_mode))} ｜ "
-        f"**台账版本**：`seq={seq}`",
+        f"**权威模式**：{auth_lbl} ｜ **台账版本**：`seq={seq}`",
         "",
         "## 一、现行主线与有效版本",
         "",
@@ -62,7 +172,6 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
         "",
     ]
 
-    # Top Open Conflicts Banner (scoped isolation: transparent without blocking 08)
     if open_conflicts:
         lines.extend([
             "## 二、当前待裁决冲突（按作用域隔离，不阻塞其他模块）",
@@ -79,15 +188,7 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
             )
         lines.append("")
 
-    # Citable Claims (STRICT whitelist: only citable & citable_restricted)
-    citable_claims = [c for c in state["claims"] if c["status"] in ("citable", "citable_restricted")]
-    hold_claims = [c for c in state["claims"] if c["status"] == "citation_hold"]
-    unapproved_claims = [c for c in state["claims"] if c["status"] == "unapproved"]
-
-    lines.extend([
-        "## 三、正式可引用结论（写作唯一准入区）",
-        "",
-    ])
+    lines.extend(["## 三、正式可引用结论（写作唯一准入区）", ""])
     if citable_claims:
         lines.extend([
             "| 题池 | 对照/臂 | 指标 | 数值 | 证据版本 | 引用状态 | 解释边界 |",
@@ -104,7 +205,6 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
         lines.append("暂无已核准的正式可引用结论（所有新跑批次结论默认为「未核准」，须经核准后方可引用）。")
     lines.append("")
 
-    # Citation Hold Claims (visible for trace, explicitly blocked from citation)
     if hold_claims:
         lines.extend([
             "## 四、暂缓引用结论（原口径保留追溯，严禁写作引用）",
@@ -121,11 +221,7 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
             )
         lines.append("")
 
-    # Batches overview (Execution + Verification ONLY — separated from citability)
-    lines.extend([
-        "## 五、实验批次运行与校验概况",
-        "",
-    ])
+    lines.extend(["## 五、实验批次运行与校验概况", ""])
     if state["batches"]:
         lines.extend([
             "| 批次编号 | 关联方案 | 运行状态 | 工件校验状态 | 配置版本 | 工件指纹 |",
@@ -143,9 +239,6 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
         lines.append(f"\n> 提示：当前另有 **{len(unapproved_claims)}** 条已登记但处于「未核准」的指标，未进入上方正式可引用表。")
     lines.append("")
 
-    # Active Plans & Pending Proposals
-    active_plans = [p for p in state["plans"] if p["status"] in ("draft", "frozen", "running")]
-    pending_props = [p for p in state["proposals"] if p["status"] in ("pending", "deferred")]
     lines.extend(["## 六、待开展计划与待审事项", ""])
     if active_plans:
         for p in active_plans:
@@ -170,46 +263,74 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
 
 
 def render_timeline(ledger: ResearchLedger) -> str:
-    """Deterministically render TIMELINE.md from ledger milestones (05/06/07/decisions)."""
+    """Deterministically render TIMELINE.md from ledger milestones (ZH or EN)."""
     state = ledger.fetch_all_state()
     meta = state["meta"]
     vocab = ledger.vocab
+    lang = ledger.profile.lang
+    is_en = lang == "en"
     seq = meta["ledger_seq"]
     doc_tl = ledger.profile.doc_by_id("TIMELINE")
-    title = doc_tl.title if doc_tl else "研究演进与里程碑时间线"
+    title = doc_tl.title if doc_tl else ("Research Evolution Timeline" if is_en else "研究演进与里程碑时间线")
 
-    lines = [
-        f"# {title}",
-        "",
-        f"> 本文件由唯一台账（`seq={seq}`）按时间顺序自动汇总，禁止手工修改。",
-        "",
-        "| 序号 | 发生时间 | 事件类型 | 核心摘要 |",
-        "| ---: | --- | --- | --- |",
-    ]
+    if is_en:
+        lines = [
+            f"# {title}",
+            "",
+            f"> Auto-generated from ledger (`seq={seq}`). Do not hand-edit.",
+            "",
+            "| Seq | Timestamp | Event Type | Summary |",
+            "| ---: | --- | --- | --- |",
+        ]
+    else:
+        lines = [
+            f"# {title}",
+            "",
+            f"> 本文件由唯一台账（`seq={seq}`）按时间顺序自动汇总，禁止手工修改。",
+            "",
+            "| 序号 | 发生时间 | 事件类型 | 核心摘要 |",
+            "| ---: | --- | --- | --- |",
+        ]
+
     for ev in state["events"]:
         p = json.loads(ev["payload_json"])
         etype = ev["event_type"]
         if etype in vocab.enums["gated_event_type"]:
-            type_label = vocab.label("gated_event_type", etype)
+            type_label = vocab.label("gated_event_type", etype, lang=lang)
             summary = p.get("title") or p.get("summary") or etype
         elif etype == "batch_recorded":
-            type_label = "实验批次记录"
+            type_label = "Batch Recorded" if is_en else "实验批次记录"
+            ex_l = vocab.label("execution_status", p["execution_status"], lang=lang)
+            vf_l = vocab.label("verification_status", p["verification_status"], lang=lang)
             summary = (
-                f"批次 `{p['batch_id']}`（运行：{vocab.label('execution_status', p['execution_status'])}，"
-                f"校验：{vocab.label('verification_status', p['verification_status'])}）"
+                f"Batch `{p['batch_id']}` (execution: {ex_l}, verification: {vf_l})"
+                if is_en
+                else f"批次 `{p['batch_id']}`（运行：{ex_l}，校验：{vf_l}）"
             )
         elif etype == "failure_recorded":
-            type_label = vocab.label("failure_kind", p["failure_kind"])
+            type_label = vocab.label("failure_kind", p["failure_kind"], lang=lang)
             summary = p["summary"]
         elif etype == "conflict_opened":
-            type_label = "发现作用域冲突"
-            summary = f"作用域 `{p['scope_key']}` 存在冲突 `{p['conflict_id']}`"
+            type_label = "Scoped Conflict Opened" if is_en else "发现作用域冲突"
+            summary = (
+                f"Scope `{p['scope_key']}` conflict `{p['conflict_id']}`"
+                if is_en
+                else f"作用域 `{p['scope_key']}` 存在冲突 `{p['conflict_id']}`"
+            )
         elif etype == "project_initialized":
-            type_label = "项目初始化"
-            summary = f"初始化项目「{p['project_name']}」（{p['profile_name']} / {p['authority_mode']}）"
+            type_label = "Project Initialized" if is_en else "项目初始化"
+            summary = (
+                f"Initialized '{p['project_name']}' ({p['profile_name']} / {p['authority_mode']})"
+                if is_en
+                else f"初始化项目「{p['project_name']}」（{p['profile_name']} / {p['authority_mode']}）"
+            )
         elif etype == "history_backfill":
-            type_label = "历史补录"
-            summary = f"补录至文档 {p['doc_id']}：{p['title']}（出处：{p['source_ref']}）"
+            type_label = "History Backfill" if is_en else "历史补录"
+            summary = (
+                f"Backfilled doc {p['doc_id']}: {p['title']} (source: {p['source_ref']})"
+                if is_en
+                else f"补录至文档 {p['doc_id']}：{p['title']}（出处：{p['source_ref']}）"
+            )
         else:
             continue
         lines.append(f"| {ev['ledger_seq']} | {ev['occurred_at']} | {type_label} | {summary} |")
@@ -219,56 +340,81 @@ def render_timeline(ledger: ResearchLedger) -> str:
 
 
 def render_readme(ledger: ResearchLedger) -> str:
-    """Deterministically render README.md navigation index with verified relative links."""
+    """Deterministically render README.md navigation index with verified relative links (ZH or EN)."""
     state = ledger.fetch_all_state()
     meta = state["meta"]
     vocab = ledger.vocab
+    lang = ledger.profile.lang
+    is_en = lang == "en"
     seq = meta["ledger_seq"]
     doc08 = ledger.profile.doc_by_id("08")
+    auth_lbl = vocab.label("authority_mode", meta.get("authority_mode", ledger.profile.authority_mode), lang=lang)
 
-    lines = [
-        f"# {meta.get('project_name', '研究项目')} · 资料索引",
-        "",
-        f"> **台账版本**：`seq={seq}` ｜ **模板包**：{ledger.profile.display_name} ｜ "
-        f"**权威模式**：{vocab.label('authority_mode', meta.get('authority_mode', ledger.profile.authority_mode))}",
-        "",
-        f"**阅读顺序**：接手或审阅请先读 [{doc08.title}]({doc08.filename})（唯一现行状态入口），"
-        f"再按时间线查看 [演进时间线](TIMELINE.md) 及下方各核心文档。",
-        "",
-        "## 核心文档导航",
-        "",
-        "| 文档 | 写入规则 | 链接 |",
-        "| --- | --- | --- |",
-    ]
+    if is_en:
+        lines = [
+            f"# {meta.get('project_name', 'Research Project')} · Navigation Index",
+            "",
+            f"> **Ledger Version**: `seq={seq}` | **Profile**: {ledger.profile.display_name} | **Authority**: {auth_lbl}",
+            "",
+            f"**Reading Order**: Start with [{doc08.title}]({doc08.filename}) (single active status entry point), "
+            f"then review [Timeline](TIMELINE.md) and the core documents below.",
+            "",
+            "## Core Documents",
+            "",
+            "| Document | Write Rule | Link |",
+            "| --- | --- | --- |",
+        ]
+    else:
+        lines = [
+            f"# {meta.get('project_name', '研究项目')} · 资料索引",
+            "",
+            f"> **台账版本**：`seq={seq}` ｜ **模板包**：{ledger.profile.display_name} ｜ **权威模式**：{auth_lbl}",
+            "",
+            f"**阅读顺序**：接手或审阅请先读 [{doc08.title}]({doc08.filename})（唯一现行状态入口），"
+            f"再按时间线查看 [演进时间线](TIMELINE.md) 及下方各核心文档。",
+            "",
+            "## 核心文档导航",
+            "",
+            "| 文档 | 写入规则 | 链接 |",
+            "| --- | --- | --- |",
+        ]
+
     for doc in ledger.profile.documents:
         if doc.id == "README":
             continue
-        rule_zh = vocab.label("doc_write_rule", doc.write_rule)
-        lines.append(f"| {doc.title} | {rule_zh} | [{doc.filename}]({doc.filename}) |")
+        rule_lbl = vocab.label("doc_write_rule", doc.write_rule, lang=lang)
+        lines.append(f"| {doc.title} | {rule_lbl} | [{doc.filename}]({doc.filename}) |")
 
-    # Optional appendices auto-discovered from appendices/
     appendices_dir = ledger.root / "appendices"
     if appendices_dir.exists():
         app_files = sorted(p for p in appendices_dir.rglob("*") if p.is_file())
         if app_files:
-            lines.extend(["", "## 已启用可选扩展材料", ""])
+            lines.extend(["", "## Optional Appendices" if is_en else "## 已启用可选扩展材料", ""])
             for af in app_files:
                 rel = af.relative_to(ledger.root).as_posix()
                 lines.append(f"- [{af.name}]({rel})")
 
-    # Evidence registry summary
     if state["evidence"]:
-        lines.extend([
-            "",
-            "## 已登记只读证据概览",
-            "",
-            "| 证据索引 | 可见性 | 跨端可达性 | SHA-256（前 12 位） |",
-            "| --- | --- | --- | --- |",
-        ])
+        if is_en:
+            lines.extend([
+                "",
+                "## Registered Read-Only Evidence",
+                "",
+                "| Evidence URI | Visibility | Availability | SHA-256 (prefix) |",
+                "| --- | --- | --- | --- |",
+            ])
+        else:
+            lines.extend([
+                "",
+                "## 已登记只读证据概览",
+                "",
+                "| 证据索引 | 可见性 | 跨端可达性 | SHA-256（前 12 位） |",
+                "| --- | --- | --- | --- |",
+            ])
         for ev in state["evidence"]:
             lines.append(
-                f"| `{ev['uri']}` | {vocab.label('evidence_visibility', ev['visibility'])} "
-                f"| {vocab.label('evidence_availability', ev['availability'])} | `{ev['sha256'][:12]}` |"
+                f"| `{ev['uri']}` | {vocab.label('evidence_visibility', ev['visibility'], lang=lang)} "
+                f"| {vocab.label('evidence_availability', ev['availability'], lang=lang)} | `{ev['sha256'][:12]}` |"
             )
 
     lines.append("")
@@ -276,27 +422,45 @@ def render_readme(ledger: ResearchLedger) -> str:
 
 
 def render_07_decision_index_block(ledger: ResearchLedger) -> str:
-    """Deterministically render the auto-managed top decision index block inside 07."""
+    """Deterministically render the auto-managed top decision index block inside 07 (ZH or EN)."""
     state = ledger.fetch_all_state()
     vocab = ledger.vocab
+    lang = ledger.profile.lang
+    is_en = lang == "en"
     seq = state["meta"]["ledger_seq"]
-    lines = [
-        INDEX_START,
-        f"> 以下决策状态索引由台账（`seq={seq}`）自动刷新，严禁手工改写；下方决策正文按时间只追加留痕。",
-        "",
-        "| 决策编号 | 决策事项 | 事件类别 | 现行状态 | 替代旧项 | 授权范围 |",
-        "| --- | --- | --- | --- | --- | --- |",
-    ]
+
+    if is_en:
+        lines = [
+            INDEX_START,
+            f"> Auto-generated from ledger (`seq={seq}`). Do not hand-edit; decision body below is append-only.",
+            "",
+            "| Decision ID | Title | Event Type | Status | Supersedes | Grant Scope |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+    else:
+        lines = [
+            INDEX_START,
+            f"> 以下决策状态索引由台账（`seq={seq}`）自动刷新，严禁手工改写；下方决策正文按时间只追加留痕。",
+            "",
+            "| 决策编号 | 决策事项 | 事件类别 | 现行状态 | 替代旧项 | 授权范围 |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+
     if state["decisions"]:
         for d in state["decisions"]:
-            type_zh = vocab.label("gated_event_type", d["event_type"]) if d["event_type"] in vocab.enums["gated_event_type"] else d["event_type"]
-            status_zh = vocab.label("decision_status", d["status"])
+            type_lbl = (
+                vocab.label("gated_event_type", d["event_type"], lang=lang)
+                if d["event_type"] in vocab.enums["gated_event_type"]
+                else d["event_type"]
+            )
+            status_lbl = vocab.label("decision_status", d["status"], lang=lang)
             sup = f"`{d['supersedes_id']}`" if d["supersedes_id"] else "—"
             lines.append(
-                f"| `{d['decision_id']}` | {d['title']} | {type_zh} | **{status_zh}** | {sup} | `{d['grant_scope']}` |"
+                f"| `{d['decision_id']}` | {d['title']} | {type_lbl} | **{status_lbl}** | {sup} | `{d['grant_scope']}` |"
             )
     else:
-        lines.append("| — | 暂无已生效决策 | — | — | — | — |")
+        empty_msg = "No committed decisions yet" if is_en else "暂无已生效决策"
+        lines.append(f"| — | {empty_msg} | — | — | — | — |")
     lines.append(INDEX_END)
     return "\n".join(lines)
 
@@ -304,6 +468,7 @@ def render_07_decision_index_block(ledger: ResearchLedger) -> str:
 def render_all_readonly_views(ledger: ResearchLedger) -> dict[str, Path]:
     """Write all deterministic read-only views (08, README, TIMELINE, 07 index block)."""
     written: dict[str, Path] = {}
+    is_en = ledger.profile.lang == "en"
 
     doc08 = ledger.profile.doc_by_id("08")
     if doc08:
@@ -327,6 +492,7 @@ def render_all_readonly_views(ledger: ResearchLedger) -> dict[str, Path]:
     if doc07:
         p07 = ledger.root / doc07.filename
         index_block = render_07_decision_index_block(ledger)
+        body_hdr = "## Decision Body (Append-Only)\n" if is_en else "## 决策正文（只追加留痕）\n"
         if p07.exists():
             old_text = p07.read_text(encoding="utf-8")
             if INDEX_START in old_text and INDEX_END in old_text:
@@ -336,7 +502,7 @@ def render_all_readonly_views(ledger: ResearchLedger) -> dict[str, Path]:
             else:
                 new_text = f"# {doc07.title}\n\n{index_block}\n\n{old_text}"
         else:
-            new_text = f"# {doc07.title}\n\n{index_block}\n\n## 决策正文（只追加留痕）\n"
+            new_text = f"# {doc07.title}\n\n{index_block}\n\n{body_hdr}"
         p07.write_text(new_text, encoding="utf-8")
         written["07"] = p07
 

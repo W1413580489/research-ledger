@@ -25,6 +25,20 @@ _AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
 """
 
 
+_AGENTS_MD_TEMPLATE_EN = """# AGENTS.md · Multi-Agent Workspace Protocol
+
+This workspace is governed by `research-ledger` (V2.1). All connected agents must follow these rules:
+
+1. **Read Active Entry Point First**: Always read `{doc08}` and `TIMELINE.md` before starting a task, noting the current ledger version `seq`.
+2. **Never Hand-Edit Read-Only Views**: `{doc08}`, `README.md`, `TIMELINE.md`, and the top status index of `{doc07}` are auto-rendered with SHA-256 checksums. Refresh via `lab render`.
+3. **Append-Only History**: Never delete or mutate existing entries in `{doc00}`, `{doc01}`, `{doc05}`, `{doc06}`, or `{doc07}`. Corrections must append a superseding entry.
+4. **Citation Whitelist**: Only cite claims with status `Citable (Primary)` or `Citable (Restricted)` (with boundary note). Never cite `Unapproved` or `Citation Hold` numbers, and never interpret `Below Pre-Registered Threshold (Pending Review)` as "method invalid".
+5. **Non-Intrusive Proposals**: Only submit/update a proposal card when a concrete executable change is formed (reuse `topic_key` for the same topic). Human approval happens through an independent approval channel (`lab review`).
+6. **Path Hygiene**: Never write host-specific absolute paths; always use `ev://` logical URIs or relative paths.
+7. **Zero-LLM Reconciliation**: Run `lab reconcile` at task boundaries to ingest new run manifests cleanly.
+"""
+
+
 def init_project(
     root: Path,
     *,
@@ -33,11 +47,12 @@ def init_project(
     plan_summary: str,
     profile_name: str = "academic-research",
     authority_mode: str = "git_main_authority",
+    lang: str = "zh",
 ) -> ResearchLedger:
-    """Scaffold a full project workspace according to the selected domain profile."""
+    """Scaffold a full project workspace according to the selected domain profile and language (zh/en)."""
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    profile: Profile = load_profile(profile_name, authority_mode=authority_mode)
+    profile: Profile = load_profile(profile_name, authority_mode=authority_mode, lang=lang)
     ledger = ResearchLedger(root, profile=profile)
     ledger.initialize(
         project_name=project_name,
@@ -67,6 +82,7 @@ def init_project(
         gitignore.write_text(prefix + "\n".join(missing_gi) + "\n", encoding="utf-8")
 
     # Scaffold core editable & append-only markdown documents
+    is_en = profile.lang == "en"
     for doc in profile.documents:
         if doc.write_rule == "generated_readonly":
             continue
@@ -74,28 +90,37 @@ def init_project(
         if p.exists():
             continue
         if doc.id == "00":
-            p.write_text(
-                f"# {doc.title}\n\n## 立项初始版本\n\n{plan_summary.strip()}\n\n## 后续修订与补录（只追加留痕）\n",
-                encoding="utf-8",
+            body = (
+                f"# {doc.title}\n\n## Initial Plan\n\n{plan_summary.strip()}\n\n## Revisions & Backfills (Append-Only)\n"
+                if is_en
+                else f"# {doc.title}\n\n## 立项初始版本\n\n{plan_summary.strip()}\n\n## 后续修订与补录（只追加留痕）\n"
             )
+            p.write_text(body, encoding="utf-8")
         elif doc.id == "01":
-            p.write_text(
-                f"# {doc.title}\n\n## 初始核心目标\n\n{objective_summary.strip()}\n\n## 演进修订与补录（只追加留痕）\n",
-                encoding="utf-8",
+            body = (
+                f"# {doc.title}\n\n## Initial Core Objectives\n\n{objective_summary.strip()}\n\n## Evolution & Backfills (Append-Only)\n"
+                if is_en
+                else f"# {doc.title}\n\n## 初始核心目标\n\n{objective_summary.strip()}\n\n## 演进修订与补录（只追加留痕）\n"
             )
+            p.write_text(body, encoding="utf-8")
         elif doc.id == "04":
-            p.write_text(
-                f"# {doc.title}\n\n## 草稿区（自由编辑）\n\n## 已定稿与执行记录（只追加分叉）\n",
-                encoding="utf-8",
+            body = (
+                f"# {doc.title}\n\n## Draft Section (Working Writable)\n\n## Frozen & Executed Plans (Append-Only Forks)\n"
+                if is_en
+                else f"# {doc.title}\n\n## 草稿区（自由编辑）\n\n## 已定稿与执行记录（只追加分叉）\n"
             )
+            p.write_text(body, encoding="utf-8")
         elif doc.id == "07":
-            p.write_text(
-                f"# {doc.title}\n\n{INDEX_START}\n{INDEX_END}\n\n## 决策正文（只追加留痕）\n",
-                encoding="utf-8",
+            body = (
+                f"# {doc.title}\n\n{INDEX_START}\n{INDEX_END}\n\n## Decision Body (Append-Only)\n"
+                if is_en
+                else f"# {doc.title}\n\n{INDEX_START}\n{INDEX_END}\n\n## 决策正文（只追加留痕）\n"
             )
+            p.write_text(body, encoding="utf-8")
         else:
-            rule_zh = ledger.vocab.label("doc_write_rule", doc.write_rule)
-            p.write_text(f"# {doc.title}\n\n> 写入规则：{rule_zh}\n\n", encoding="utf-8")
+            rule_lbl = ledger.vocab.label("doc_write_rule", doc.write_rule, lang=profile.lang)
+            prefix = "Write Rule" if is_en else "写入规则"
+            p.write_text(f"# {doc.title}\n\n> {prefix}: {rule_lbl}\n\n", encoding="utf-8")
 
     # Write AGENTS.md
     doc00 = profile.doc_by_id("00").filename if profile.doc_by_id("00") else "00"
@@ -104,8 +129,9 @@ def init_project(
     doc06 = profile.doc_by_id("06").filename if profile.doc_by_id("06") else "06"
     doc07 = profile.doc_by_id("07").filename if profile.doc_by_id("07") else "07"
     doc08 = profile.doc_by_id("08").filename if profile.doc_by_id("08") else "08"
+    tpl = _AGENTS_MD_TEMPLATE_EN if is_en else _AGENTS_MD_TEMPLATE
     (root / "AGENTS.md").write_text(
-        _AGENTS_MD_TEMPLATE.format(
+        tpl.format(
             doc00=doc00, doc01=doc01, doc05=doc05, doc06=doc06, doc07=doc07, doc08=doc08
         ),
         encoding="utf-8",

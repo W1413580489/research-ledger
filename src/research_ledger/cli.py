@@ -85,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="git_main_authority",
         choices=["git_main_authority", "mcp_server_authority"],
     )
+    s_init.add_argument("--lang", default="zh", choices=["zh", "en"], help="Document & rendered view language")
 
     sub.add_parser("status", help="Show current ledger metadata snapshot")
     sub.add_parser("render", help="Deterministically render 08, README, TIMELINE, and 07 index")
@@ -202,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
             plan_summary=args.plan,
             profile_name=args.profile,
             authority_mode=args.authority,
+            lang=args.lang,
         )
         _json_out({"initialized": str(ledger.root), "meta": ledger.get_meta_snapshot()})
         return 0

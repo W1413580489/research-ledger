@@ -1,6 +1,7 @@
 {
   "profile_name": "personal-dev",
   "display_name": "个人项目开发模板包",
+  "display_name_en": "Personal Software Dev Profile",
   "version": "2.1.0",
   "default_authority_mode": "git_main_authority",
   "evidence_auto_host_max_bytes": 20971520,
@@ -11,35 +12,45 @@
     {
       "id": "README",
       "filename": "README.md",
+      "filename_en": "README.md",
       "title": "项目导航与索引",
+      "title_en": "Project Navigation & Overview",
       "write_rule": "generated_readonly",
       "numbered": false
     },
     {
       "id": "TIMELINE",
       "filename": "TIMELINE.md",
+      "filename_en": "TIMELINE.md",
       "title": "项目演进与迭代时间线",
+      "title_en": "Project Evolution & Iteration Timeline",
       "write_rule": "generated_readonly",
       "numbered": false
     },
     {
       "id": "00",
       "filename": "00-项目愿景与范围.md",
+      "filename_en": "00-vision-and-scope.md",
       "title": "项目愿景与范围",
+      "title_en": "Project Vision & Scope",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "01",
       "filename": "01-架构与技术选型.md",
+      "filename_en": "01-architecture-and-stack.md",
       "title": "架构与技术选型",
+      "title_en": "Architecture & Tech Stack",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "04",
       "filename": "02-待开发迭代与设计.md",
+      "filename_en": "02-planned-iterations.md",
       "title": "待开发迭代与设计",
+      "title_en": "Planned Iterations & Design",
       "write_rule": "working_writable",
       "numbered": true,
       "sections": {
@@ -50,21 +61,27 @@
     {
       "id": "05",
       "filename": "03-已完成迭代与测试验证.md",
+      "filename_en": "03-completed-iterations.md",
       "title": "已完成迭代与测试验证",
+      "title_en": "Completed Iterations & Verification",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "06",
       "filename": "04-已知缺陷与避坑录.md",
+      "filename_en": "04-known-issues-and-pitfalls.md",
       "title": "已知缺陷与避坑录",
+      "title_en": "Known Issues & Pitfalls",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "07",
       "filename": "05-重要架构决策ADR.md",
+      "filename_en": "05-architecture-decisions-adr.md",
       "title": "重要架构决策（ADR）",
+      "title_en": "Architecture Decision Records (ADR)",
       "write_rule": "append_only",
       "numbered": true,
       "sections": {
@@ -75,14 +92,16 @@
     {
       "id": "08",
       "filename": "06-当前项目进度.md",
+      "filename_en": "06-current-progress.md",
       "title": "当前项目进度",
+      "title_en": "Current Project Progress",
       "write_rule": "generated_readonly",
       "numbered": true
     }
   ],
   "optional_appendices": [
-    "接口契约说明",
-    "性能基准测试报告",
-    "发布与回滚手册"
+    "接口契约说明 / API Contract",
+    "性能基准测试报告 / Performance Benchmarks",
+    "发布与回滚手册 / Release & Rollback Runbook"
   ]
 }

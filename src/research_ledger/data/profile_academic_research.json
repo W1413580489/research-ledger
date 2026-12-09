@@ -1,6 +1,7 @@
 {
   "profile_name": "academic-research",
   "display_name": "科研与论文实验模板包",
+  "display_name_en": "Academic Research Profile",
   "version": "2.1.0",
   "default_authority_mode": "git_main_authority",
   "evidence_auto_host_max_bytes": 20971520,
@@ -11,49 +12,63 @@
     {
       "id": "README",
       "filename": "README.md",
+      "filename_en": "README.md",
       "title": "审阅索引与导航",
+      "title_en": "Navigation Index & Overview",
       "write_rule": "generated_readonly",
       "numbered": false
     },
     {
       "id": "TIMELINE",
       "filename": "TIMELINE.md",
+      "filename_en": "TIMELINE.md",
       "title": "研究演进与里程碑时间线",
+      "title_en": "Research Evolution & Milestone Timeline",
       "write_rule": "generated_readonly",
       "numbered": false
     },
     {
       "id": "00",
       "filename": "00-研究计划.md",
+      "filename_en": "00-research-plan.md",
       "title": "研究计划",
+      "title_en": "Research Plan",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "01",
       "filename": "01-核心研究目的.md",
+      "filename_en": "01-core-objectives.md",
       "title": "核心研究目的",
+      "title_en": "Core Research Objectives",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "02",
       "filename": "02-相关文献.md",
+      "filename_en": "02-related-literature.md",
       "title": "相关文献",
+      "title_en": "Related Literature",
       "write_rule": "working_writable",
       "numbered": true
     },
     {
       "id": "03",
       "filename": "03-数据集来源及预处理.md",
+      "filename_en": "03-datasets-and-preprocessing.md",
       "title": "数据集来源及预处理",
+      "title_en": "Datasets, Sources & Preprocessing",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "04",
       "filename": "04-待开展实验及具体设计.md",
+      "filename_en": "04-planned-experiments.md",
       "title": "待开展实验及具体设计",
+      "title_en": "Planned Experiments & Design",
       "write_rule": "working_writable",
       "numbered": true,
       "sections": {
@@ -64,21 +79,27 @@
     {
       "id": "05",
       "filename": "05-已完成实验配置及结果路径.md",
+      "filename_en": "05-completed-experiments.md",
       "title": "已完成实验配置及结果路径",
+      "title_en": "Completed Experiments, Configs & Results",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "06",
       "filename": "06-失败实验负面结果及原因.md",
+      "filename_en": "06-failures-and-negative-findings.md",
       "title": "失败实验负面结果及原因",
+      "title_en": "Failed Experiments, Negative Findings & Root Causes",
       "write_rule": "append_only",
       "numbered": true
     },
     {
       "id": "07",
       "filename": "07-重要决策修改记录.md",
+      "filename_en": "07-key-decisions.md",
       "title": "重要决策修改记录",
+      "title_en": "Key Decisions & Change Log",
       "write_rule": "append_only",
       "numbered": true,
       "sections": {
@@ -89,15 +110,17 @@
     {
       "id": "08",
       "filename": "08-当前研究进度.md",
+      "filename_en": "08-current-progress.md",
       "title": "当前研究进度",
+      "title_en": "Current Research Progress",
       "write_rule": "generated_readonly",
       "numbered": true
     }
   ],
   "optional_appendices": [
-    "方法与版本命名对照表",
-    "正式评测协议",
-    "独立验收与盲核报告",
-    "公开数据接入指南"
+    "方法与版本命名对照表 / Method & Version Registry",
+    "正式评测协议 / Formal Evaluation Protocol",
+    "独立验收与盲核报告 / Independent Audit & Blind Review Report",
+    "公开数据接入指南 / Public Dataset Intake Guide"
   ]
 }

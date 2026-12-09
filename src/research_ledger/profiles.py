@@ -1,4 +1,4 @@
-"""Domain profile loader (academic-research, personal-dev, or custom profile.json)."""
+"""Domain profile loader (academic-research, personal-dev, or custom profile.json) with ZH / EN language support."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ class Profile:
     display_name: str
     version: str
     authority_mode: str
+    lang: str
     evidence_auto_host_max_bytes: int
     evidence_slice_max_bytes: int
     enable_blinding: bool
@@ -59,6 +60,7 @@ class Profile:
             "display_name": self.display_name,
             "version": self.version,
             "authority_mode": self.authority_mode,
+            "lang": self.lang,
             "evidence_auto_host_max_bytes": self.evidence_auto_host_max_bytes,
             "evidence_slice_max_bytes": self.evidence_slice_max_bytes,
             "enable_blinding": self.enable_blinding,
@@ -82,6 +84,7 @@ def load_profile(
     name_or_path: str | Path = "academic-research",
     *,
     authority_mode: str | None = None,
+    lang: str | None = None,
 ) -> Profile:
     path = Path(name_or_path)
     if str(name_or_path) in BUILTIN_PROFILES:
@@ -95,6 +98,13 @@ def load_profile(
     mode = authority_mode or raw.get("authority_mode") or raw.get("default_authority_mode", "git_main_authority")
     DEFAULT_VOCAB.validate("authority_mode", mode)
 
+    resolved_lang = lang or raw.get("lang", "zh")
+    if resolved_lang not in ("zh", "en"):
+        raise ValidationError(f"Unsupported language {resolved_lang!r}; allowed: zh, en")
+
+    use_en = resolved_lang == "en"
+    display_name = raw.get("display_name_en", raw["display_name"]) if use_en else raw["display_name"]
+
     docs = []
     for d in raw["documents"]:
         DEFAULT_VOCAB.validate("doc_write_rule", d["write_rule"])
@@ -105,8 +115,8 @@ def load_profile(
         docs.append(
             DocumentSpec(
                 id=d["id"],
-                filename=d["filename"],
-                title=d["title"],
+                filename=d.get("filename_en", d["filename"]) if use_en else d["filename"],
+                title=d.get("title_en", d["title"]) if use_en else d["title"],
                 write_rule=d["write_rule"],
                 numbered=bool(d.get("numbered", False)),
                 sections=sections,
@@ -115,9 +125,10 @@ def load_profile(
 
     return Profile(
         profile_name=raw["profile_name"],
-        display_name=raw["display_name"],
+        display_name=display_name,
         version=raw["version"],
         authority_mode=mode,
+        lang=resolved_lang,
         evidence_auto_host_max_bytes=int(raw.get("evidence_auto_host_max_bytes", 20 * 1024 * 1024)),
         evidence_slice_max_bytes=int(raw.get("evidence_slice_max_bytes", 32 * 1024)),
         enable_blinding=bool(raw.get("enable_blinding", True)),
