@@ -50,6 +50,12 @@ class PermissionDeniedError(LedgerError):
     status_code = 403
 
 
+class AuthenticationError(PermissionDeniedError):
+    """Raised when client credentials are missing or invalid (HTTP 401)."""
+
+    status_code = 401
+
+
 class EvidenceSecurityError(LedgerError):
     """Raised when an evidence upload or read violates one of the 5 hard defenses."""
 

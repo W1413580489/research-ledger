@@ -2,6 +2,7 @@
 
 from .db import ResearchLedger
 from .errors import (
+    AuthenticationError,
     AuthorityModeError,
     ConflictBlockedError,
     EvidenceSecurityError,
@@ -15,6 +16,7 @@ from .profiles import Profile, load_profile
 from .vocab import DEFAULT_VOCAB, Vocabulary
 
 __all__ = [
+    "AuthenticationError",
     "AuthorityModeError",
     "ConflictBlockedError",
     "DEFAULT_VOCAB",

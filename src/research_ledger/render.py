@@ -339,7 +339,12 @@ def render_timeline(ledger: ResearchLedger) -> str:
     return _sign_generated("\n".join(lines), seq)
 
 
-def render_readme(ledger: ResearchLedger) -> str:
+def render_readme(
+    ledger: ResearchLedger,
+    *,
+    allowed_visibilities: set[str] | frozenset[str] | None = None,
+    evidence_ids: set[str] | frozenset[str] | None = None,
+) -> str:
     """Deterministically render README.md navigation index with verified relative links (ZH or EN)."""
     state = ledger.fetch_all_state()
     meta = state["meta"]
@@ -394,7 +399,13 @@ def render_readme(ledger: ResearchLedger) -> str:
                 rel = af.relative_to(ledger.root).as_posix()
                 lines.append(f"- [{af.name}]({rel})")
 
-    if state["evidence"]:
+    visible_evidence = [
+        ev
+        for ev in state["evidence"]
+        if (allowed_visibilities is None or ev["visibility"] in allowed_visibilities)
+        and (evidence_ids is None or ev["evidence_id"] in evidence_ids)
+    ]
+    if visible_evidence:
         if is_en:
             lines.extend([
                 "",
@@ -411,7 +422,7 @@ def render_readme(ledger: ResearchLedger) -> str:
                 "| 证据索引 | 可见性 | 跨端可达性 | SHA-256（前 12 位） |",
                 "| --- | --- | --- | --- |",
             ])
-        for ev in state["evidence"]:
+        for ev in visible_evidence:
             lines.append(
                 f"| `{ev['uri']}` | {vocab.label('evidence_visibility', ev['visibility'], lang=lang)} "
                 f"| {vocab.label('evidence_availability', ev['availability'], lang=lang)} | `{ev['sha256'][:12]}` |"

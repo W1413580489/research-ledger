@@ -73,12 +73,12 @@
 
 | 核心能力 | 工程与验收保障 |
 | --- | --- |
-| **唯一权威定序** | 支持 `git_main_authority`（分支提交不可变 `.research-lab/events/*.json`，本地 `.sqlite` 自动忽略并从 `main` 确定性重建）与 `mcp_server_authority`（中心 SQLite 单事务原子定序 + 离线 `outbox` ACK 回执）。 |
-| **零二次审批与防篡改** | 文档写入规则（`自动生成只读` / `自由编辑` / `只追加留痕`）与 4 类人工审批事件彻底解耦。审批凭据绑定 `content_sha256` 与 `grant_scope`，提交前若被修改则返回 `PROPOSAL_STALE` 与精确 Diff；已批准同步与历史补录无需二次审批。 |
+| **唯一权威定序** | 支持 `git_main_authority`（分支提交不可变 `.research-lab/events/*.json`；`lab rebuild` 严格按 `main` 首父合并历史经 `git log`/`git show` 重建，完全隔离未合入分支与工作区脏事件，后合入事件绝不改写既有 `ledger_seq`）与 `mcp_server_authority`（中心 SQLite 单事务原子定序 + 离线 `outbox` ACK 回执）。 |
+| **远程强认证与服务端可核验审批** | 远程 Streamable HTTP 默认强制要求有效 Bearer Token（缺省或无效凭据一律返回 `401`，会话绑定已认证角色）。审批凭据由本地 gitignore 保护的服务端密钥（`.research-lab/approval_secret.key`）进行 HMAC-SHA256 签发并绑定 `content_sha256` 与 `grant_scope`；审批复用仅接受服务端已签发记录或可独立 HMAC 验签的凭据（伪造/篡改直接 `403` 拦截），同时保留零二次审批与 TOCTOU `PROPOSAL_STALE` 精确 Diff。 |
 | **批次与结论分层级联** | `Batch` 只挂工程状态（运行/校验）；`Claim` 按 5 元组主键独立挂接 6 态引用状态（含 **`暂缓引用`**），更正仅沿 `derived_from` 精准级联派生指标，不连坐无关指标。 |
 | **未达门槛中性处理** | 低于预登记门槛只记录中性事实 `低于预登记门槛（待复盘归因）`，严禁脚本自动定性“方法无效”误导写作 Agent。 |
-| **作用域冲突隔离** | 局部冲突绑定具体 `scope_key`，透明展示在 `08` 顶部，绝不阻塞其他模块更新与范围外正式审阅包导出。 |
-| **跨端证据五道硬防线** | ≤20MB 核心证据自动托管内容寻址存储（`已托管可用`）；>20MB 大文件留源机传摘要按需 `lab evidence push`。强制逻辑 `ev://` 索引防路径穿越、入库脱敏、角色可见性隔离（防破盲/泄题）、32KB 分页限流与不可信数据边界标记。 |
+| **按范围/可见性选料的原子导出** | 局部冲突绑定具体 `scope_key`，透明展示在 `08` 顶部，绝不阻塞范围外模块。`lab export` 不再整目录复制 `evidence/`，默认仅允许 `public` 可见性，按范围清单从内容寻址库打包并逐项复核 SHA-256、解析校验全部 `ev://` 链接，先在暂存目录完成全量校验，全部通过后再原子发布（校验失败不破坏已有导出目录）。 |
+| **不可变证据版本与跨机 >20 MB 补传** | 每个 `ev://<id>` 永久固定到不可变 SHA-256 内容版本（同版本允许从 `local_only` 升级为 `hosted_available`，禁止覆写；内容变动用 `--new-version` 签发 `@v2`/`@vN` 并保留旧引用，支持 `ev://<id>@sha256:<prefix>` 摘要校验）。`lab reconcile --remote <url>` 经真实 HTTP 自动上传 ≤20 MB 证据并登记 >20 MB `local_only` 摘要；`lab evidence push --remote <url>` 经 `PUT /evidence/<id>/upload`（`Expect: 100-continue`）流式补传 >20 MB 原始件，配套流式脱敏、角色隔离、32 KB 分页限流与不可信数据边界标记。 |
 | **全记录零额外模型调用** | 工件上报、哈希校验、门槛比对、任务收尾对账、视图渲染与审阅包导出 100% 由确定性脚本完成。 |
 
 ## 多客户端适配矩阵
@@ -116,7 +116,7 @@ lab --root ./my-study init \
   --authority git_main_authority \
   --lang zh
 
-# 2. 一键生成隔离的 4 角色凭据（自动写入 .gitignore）
+# 2. 一键生成隔离的 4 角色凭据与 HMAC 审批签名密钥（均自动写入 .gitignore）
 lab --root ./my-study auth init
 
 # 3. 一键生成对应客户端标准配置
@@ -125,11 +125,16 @@ lab --root ./my-study setup-client codex --transport stdio
 # 4. 打开零端口终端交互审批面板（支持本地或 --remote 远程审批）
 lab --root ./my-study review
 
-# 5. 任务结束零模型对账 & 导出阶段审阅包
+# 5. 任务结束零模型对账（支持本地，或 --remote 跨机自动上传 ≤20MB 并登记 >20MB 摘要）
 lab --root ./my-study reconcile
-lab --root ./my-study export --out ./review-pack --mode formal
+# 跨机自动上报与 >20MB 原始件流式远程补传：
+# lab --root ./my-study reconcile --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
+# lab --root ./my-study evidence push <evidence_id> <raw_file> --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
 
-# 6. 启动 MCP 服务端（stdio 或 Streamable HTTP 2025-03-26）
+# 6. 按范围与可见性导出阶段审阅包（默认仅含 public，暂存校验通过后原子发布）
+lab --root ./my-study export --out ./review-pack --mode formal --visibility public
+
+# 7. 启动 MCP 服务端（HTTP 默认强制 Bearer Token 认证，需先执行 lab auth init）
 research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8765
 ```
 

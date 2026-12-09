@@ -129,9 +129,14 @@ def run_ci_merge_check(ledger: ResearchLedger) -> dict[str, Any]:
             seen_idem.add(idem)
 
         if not errors and event_files:
-            # Verify deterministic rebuild succeeds cleanly
+            # Verify deterministic rebuild succeeds cleanly (preferring Git main commit history when available)
             try:
-                ledger.rebuild_from_git_events()
+                rebuild_info = ledger.rebuild_from_git_events()
+                if rebuild_info.get("excluded_working_tree_events"):
+                    warnings.append(
+                        "工作区存在尚未合入 main 的事件文件（重建正式顺序时已隔离排除）："
+                        + ", ".join(rebuild_info["excluded_working_tree_events"])
+                    )
             except Exception as exc:
                 errors.append(f"确定性重建 SQLite 失败: {exc}")
 

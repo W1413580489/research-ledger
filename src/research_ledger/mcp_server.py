@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hmac
 import json
 import secrets
 import sys
 import tempfile
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,7 @@ from typing import Any
 from .auth import load_token_to_role_map
 from .db import ResearchLedger
 from .errors import (
+    AuthenticationError,
     EvidenceSecurityError,
     LedgerError,
     PermissionDeniedError,
@@ -280,19 +283,26 @@ class LedgerMCPServer:
         *,
         role_tokens: dict[str, str] | None = None,
         default_role: str = "agent",
+        require_auth: bool = False,
     ) -> None:
         self.ledger = ledger
         self.evidence = EvidenceStore(ledger)
         self.role_tokens: dict[str, str] = dict(role_tokens or {})
         self.default_role = default_role
+        self.require_auth = require_auth
         self.sessions: dict[str, dict[str, Any]] = {}
 
-    def resolve_role(self, auth_token: str | None) -> str:
-        if auth_token is None:
+    def resolve_role(self, auth_token: str | None, *, require_auth: bool | None = None) -> str:
+        enforce = self.require_auth if require_auth is None else require_auth
+        if auth_token is None or not str(auth_token).strip():
+            if enforce:
+                raise AuthenticationError("缺少客户端认证凭据（401 Unauthorized）：远程服务要求提供有效 Bearer Token")
             return self.default_role
-        if auth_token in self.role_tokens:
-            return self.role_tokens[auth_token]
-        raise PermissionDeniedError("无效的客户端认证凭据（403 Forbidden）")
+        token_str = str(auth_token)
+        for known_tok, role in self.role_tokens.items():
+            if hmac.compare_digest(known_tok, token_str):
+                return role
+        raise AuthenticationError("无效的客户端认证凭据（401 Unauthorized）")
 
     def create_session(self, role: str) -> str:
         sid = f"rls-{secrets.token_hex(16)}"
@@ -351,6 +361,7 @@ class LedgerMCPServer:
                         "sha256": {"type": "string"},
                         "source_host": {"type": "string"},
                         "summary": {"type": "object"},
+                        "on_content_change": {"type": "string", "enum": ["error", "new_version"], "default": "error"},
                     },
                 },
             },
@@ -508,9 +519,10 @@ class LedgerMCPServer:
         arguments: dict[str, Any] | None = None,
         *,
         auth_token: str | None = None,
+        require_auth: bool | None = None,
     ) -> dict[str, Any]:
         args = arguments or {}
-        role = self.resolve_role(auth_token)
+        role = self.resolve_role(auth_token, require_auth=require_auth)
 
         if name == "get_current_status":
             snap = self.ledger.get_meta_snapshot()
@@ -539,6 +551,7 @@ class LedgerMCPServer:
             visibility = str(args["visibility"])
             summary = dict(args.get("summary") or {})
             source_host = str(args.get("source_host") or "remote-client")
+            on_content_change = str(args.get("on_content_change") or "error")
 
             if "content_base64" in args and args["content_base64"] is not None:
                 raw = base64.b64decode(str(args["content_base64"]))
@@ -556,38 +569,21 @@ class LedgerMCPServer:
                         summary=summary,
                         source_host=source_host,
                         expected_sha256=args.get("sha256"),
+                        on_content_change=on_content_change,
                         actor=role,
                     )
 
-            size_bytes = int(args.get("size_bytes", 0))
-            sha256_hex = str(args.get("sha256", ""))
-            if not sha256_hex or not summary:
-                raise PrerequisiteError(
-                    "大体积 local_only 证据登记必须提供 sha256 与预计算 summary",
-                    missing=["sha256", "summary"],
-                )
-            ev_id = str(args.get("evidence_id") or f"ev-{sha256_hex[:10]}")
-            summary.setdefault("filename", Path(filename).name)
-            summary.setdefault("size_bytes", size_bytes)
-            summary.setdefault("suffix", Path(filename).suffix.lower())
-            res = self.ledger.commit_event(
-                event_type="evidence_registered",
+            return self.evidence.register_local_only(
+                filename=filename,
+                size_bytes=int(args.get("size_bytes", 0)),
+                sha256_hex=str(args.get("sha256", "")),
+                visibility=visibility,
+                summary=summary,
+                evidence_id=args.get("evidence_id"),
+                source_host=source_host,
+                on_content_change=on_content_change,
                 actor=role,
-                payload={
-                    "evidence_id": ev_id,
-                    "uri": f"ev://{ev_id}",
-                    "sha256": sha256_hex,
-                    "size_bytes": size_bytes,
-                    "visibility": visibility,
-                    "availability": "local_only",
-                    "source_host": source_host,
-                    "summary": summary,
-                    "rel_path": None,
-                    "store_rel_path": None,
-                },
-                idempotency_key=f"evidence:{ev_id}:{sha256_hex}:local_only:{visibility}",
             )
-            return {"evidence_id": ev_id, "uri": f"ev://{ev_id}", "availability": "local_only", **res}
 
         if name == "record_batch":
             if role == "blind_reviewer":
@@ -700,6 +696,7 @@ class LedgerMCPServer:
         request: dict[str, Any],
         *,
         auth_token: str | None = None,
+        require_auth: bool | None = None,
     ) -> dict[str, Any] | None:
         """Process a single JSON-RPC 2.0 MCP message. Returns None for notifications."""
         method = request.get("method", "")
@@ -707,10 +704,12 @@ class LedgerMCPServer:
 
         # Notifications (no id, e.g. notifications/initialized) require no JSON-RPC body
         if "id" not in request or method.startswith("notifications/"):
+            self.resolve_role(auth_token, require_auth=require_auth)
             return None
 
         req_id = request.get("id")
         try:
+            self.resolve_role(auth_token, require_auth=require_auth)
             if method == "initialize":
                 return {
                     "jsonrpc": "2.0",
@@ -761,7 +760,9 @@ class LedgerMCPServer:
             if method == "tools/call":
                 tool_name = str(params["name"])
                 tool_args = dict(params.get("arguments") or {})
-                result = self.call_tool(tool_name, tool_args, auth_token=auth_token)
+                result = self.call_tool(
+                    tool_name, tool_args, auth_token=auth_token, require_auth=require_auth
+                )
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
@@ -775,6 +776,12 @@ class LedgerMCPServer:
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "error": {"code": -32601, "message": f"Method not found: {method}"},
+            }
+        except AuthenticationError as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32001, "message": str(exc), "data": {"http_status": 401}},
             }
         except PermissionDeniedError as exc:
             return {
@@ -819,84 +826,298 @@ class LedgerMCPServer:
             sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
             sys.stdout.flush()
 
-    def build_http_server(self, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-        """Build a spec-compliant MCP Streamable HTTP (2025-03-26) ThreadingHTTPServer."""
+    def build_http_server(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8765,
+        *,
+        require_auth: bool = True,
+        max_push_bytes: int = 2 * 1024 * 1024 * 1024,
+    ) -> ThreadingHTTPServer:
+        """Build a spec-compliant MCP Streamable HTTP (2025-03-26) ThreadingHTTPServer.
+
+        Remote HTTP enforces valid Bearer token authentication by default (`require_auth=True`).
+        """
         mcp_server = self
 
         class _StreamableHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def handle_expect_100(self) -> bool:
+                # Defer 100 Continue until do_PUT verifies auth, role, existence & SHA-256
+                return True
+
             def _cors(self) -> None:
                 self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Methods", "POST, DELETE, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
+                self.send_header("Access-Control-Allow-Methods", "POST, PUT, DELETE, OPTIONS")
+                self.send_header(
+                    "Access-Control-Allow-Headers",
+                    "Content-Type, Authorization, Mcp-Session-Id, X-Evidence-Sha256",
+                )
                 self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+
+            def _extract_bearer(self) -> str | None:
+                auth_header = self.headers.get("Authorization", "")
+                if auth_header.startswith("Bearer "):
+                    val = auth_header[7:].strip()
+                    return val or None
+                return None
+
+            def _send_json(
+                self,
+                status: int,
+                payload: dict[str, Any],
+                *,
+                extra_headers: dict[str, str] | None = None,
+                close_connection: bool = False,
+            ) -> None:
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self._cors()
+                if close_connection:
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                if extra_headers:
+                    for k, v in extra_headers.items():
+                        self.send_header(k, v)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
             def do_OPTIONS(self) -> None:  # noqa: N802
                 self.send_response(204)
                 self._cors()
+                self.send_header("Content-Length", "0")
                 self.end_headers()
 
             def do_DELETE(self) -> None:  # noqa: N802
+                token = self._extract_bearer()
+                try:
+                    role = mcp_server.resolve_role(token, require_auth=require_auth)
+                except AuthenticationError as exc:
+                    self._send_json(
+                        401,
+                        {"error": {"code": -32001, "message": str(exc)}},
+                        extra_headers={"WWW-Authenticate": "Bearer"},
+                    )
+                    return
+
                 sid = self.headers.get("Mcp-Session-Id")
-                if not sid or not mcp_server.delete_session(sid):
+                session = mcp_server.sessions.get(sid) if sid else None
+                if not sid or session is None:
                     self.send_response(404)
                     self._cors()
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
+                if session["role"] != role and role != "human_approver":
+                    self._send_json(403, {"error": {"code": -32003, "message": "无权关闭其他角色的会话（403 Forbidden）"}})
+                    return
+                mcp_server.delete_session(sid)
                 self.send_response(204)
                 self._cors()
+                self.send_header("Content-Length", "0")
                 self.end_headers()
 
-            def do_POST(self) -> None:  # noqa: N802
-                length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length)
-                req = json.loads(raw.decode("utf-8"))
-
-                auth_header = self.headers.get("Authorization", "")
-                token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else None
-                sid = self.headers.get("Mcp-Session-Id")
-
-                # Validate explicit session ID if client supplied one on non-initialize calls
-                method = req.get("method", "")
-                if method != "initialize" and sid and sid not in mcp_server.sessions:
-                    self.send_response(404)
-                    self._cors()
-                    self.end_headers()
+            def do_PUT(self) -> None:  # noqa: N802
+                """Streaming binary upload endpoint for >20MB evidence push: PUT /evidence/<id>/upload."""
+                token = self._extract_bearer()
+                try:
+                    role = mcp_server.resolve_role(token, require_auth=require_auth)
+                except AuthenticationError as exc:
+                    self._send_json(
+                        401,
+                        {"error": {"code": -32001, "message": str(exc)}},
+                        extra_headers={"WWW-Authenticate": "Bearer"},
+                        close_connection=True,
+                    )
                     return
 
-                resp = mcp_server.handle_jsonrpc(req, auth_token=token)
+                if role == "blind_reviewer":
+                    self._send_json(
+                        403,
+                        {"error": {"code": -32003, "message": "盲核审阅角色禁止上传或补传证据（403 Forbidden）"}},
+                        close_connection=True,
+                    )
+                    return
+
+                parsed_path = urllib.parse.urlsplit(self.path).path.rstrip("/")
+                parts = [p for p in parsed_path.split("/") if p]
+                # Accept /evidence/<id>/upload or /<prefix>/evidence/<id>/upload
+                if len(parts) < 3 or parts[-1] != "upload" or parts[-3] != "evidence":
+                    self._send_json(
+                        404,
+                        {"error": {"code": -32004, "message": f"未知上传路径：{parsed_path}"}},
+                        close_connection=True,
+                    )
+                    return
+                ev_id = urllib.parse.unquote(parts[-2])
+
+                raw_len = self.headers.get("Content-Length")
+                if raw_len is None:
+                    self._send_json(
+                        411,
+                        {"error": {"code": -32000, "message": "缺少 Content-Length 请求头"}},
+                        close_connection=True,
+                    )
+                    return
+                try:
+                    content_length = int(raw_len)
+                except ValueError:
+                    self._send_json(
+                        400,
+                        {"error": {"code": -32000, "message": "非法 Content-Length 请求头"}},
+                        close_connection=True,
+                    )
+                    return
+                if content_length < 0 or content_length > max_push_bytes:
+                    self._send_json(
+                        413,
+                        {"error": {"code": -32000, "message": f"补传文件大小超限：{content_length} > {max_push_bytes}"}},
+                        close_connection=True,
+                    )
+                    return
+
+                state = mcp_server.ledger.fetch_all_state()
+                rec = next((e for e in state["evidence"] if e["evidence_id"] == ev_id), None)
+                if rec is None:
+                    self._send_json(
+                        404,
+                        {"error": {"code": -32004, "message": f"未找到已登记证据：{ev_id}（请先登记 local_only 摘要）"}},
+                        close_connection=True,
+                    )
+                    return
+
+                declared_sha = (self.headers.get("X-Evidence-Sha256") or "").strip()
+                if declared_sha and declared_sha != rec["sha256"]:
+                    self._send_json(
+                        422,
+                        {
+                            "error": {
+                                "code": -32000,
+                                "message": f"补传 SHA-256 与已登记指纹不匹配：声明 {declared_sha}，已登记 {rec['sha256']}",
+                            }
+                        },
+                        close_connection=True,
+                    )
+                    return
+
+                if (self.headers.get("Expect") or "").lower() == "100-continue":
+                    self.wfile.write(b"HTTP/1.1 100 Continue\r\n\r\n")
+                    self.wfile.flush()
+
+                summary = json.loads(rec["summary_json"])
+                fname = Path(str(summary.get("filename") or f"{ev_id}.bin")).name
+                try:
+                    with tempfile.TemporaryDirectory() as td:
+                        tmp_path = Path(td) / fname
+                        remaining = content_length
+                        with tmp_path.open("wb") as fh:
+                            while remaining > 0:
+                                chunk = self.rfile.read(min(512 * 1024, remaining))
+                                if not chunk:
+                                    break
+                                fh.write(chunk)
+                                remaining -= len(chunk)
+                        if remaining != 0:
+                            self._send_json(
+                                400,
+                                {"error": {"code": -32000, "message": "上传数据流提前中断，字节数不足"}},
+                            )
+                            return
+                        result = mcp_server.evidence.push_local_evidence(
+                            evidence_id=ev_id,
+                            source_path=tmp_path,
+                            actor=role,
+                        )
+                        sync_append_only_projections(mcp_server.ledger)
+                        self._send_json(200, result)
+                except PermissionDeniedError as exc:
+                    self._send_json(403, {"error": {"code": -32003, "message": str(exc)}})
+                except EvidenceSecurityError as exc:
+                    self._send_json(422, {"error": {"code": -32000, "message": str(exc)}})
+                except LedgerError as exc:
+                    self._send_json(400, {"error": {"code": -32000, "message": str(exc)}})
+
+            def do_POST(self) -> None:  # noqa: N802
+                token = self._extract_bearer()
+                length = int(self.headers.get("Content-Length", "0"))
+                try:
+                    role = mcp_server.resolve_role(token, require_auth=require_auth)
+                except AuthenticationError as exc:
+                    if 0 < length <= 65536:
+                        self.rfile.read(length)
+                    self._send_json(
+                        401,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32001, "message": str(exc), "data": {"http_status": 401}},
+                        },
+                        extra_headers={"WWW-Authenticate": "Bearer"},
+                        close_connection=True,
+                    )
+                    return
+
+                raw = self.rfile.read(length)
+                req = json.loads(raw.decode("utf-8"))
+                sid = self.headers.get("Mcp-Session-Id")
+
+                # Validate explicit session ID and role binding on non-initialize calls
+                method = req.get("method", "")
+                if method != "initialize" and sid:
+                    session = mcp_server.sessions.get(sid)
+                    if session is None:
+                        self.send_response(404)
+                        self._cors()
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if session["role"] != role:
+                        self._send_json(
+                            403,
+                            {
+                                "jsonrpc": "2.0",
+                                "id": req.get("id"),
+                                "error": {
+                                    "code": -32003,
+                                    "message": "会话角色与当前认证凭据不匹配（403 Forbidden）",
+                                    "data": {"http_status": 403},
+                                },
+                            },
+                        )
+                        return
+
+                resp = mcp_server.handle_jsonrpc(req, auth_token=token, require_auth=require_auth)
                 if resp is None:
                     # Per MCP Streamable HTTP spec, notifications return 202 Accepted
                     self.send_response(202)
                     self._cors()
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
 
                 new_sid: str | None = None
                 if method == "initialize" and "result" in resp:
-                    try:
-                        role = mcp_server.resolve_role(token)
-                    except PermissionDeniedError:
-                        role = mcp_server.default_role
                     new_sid = mcp_server.create_session(role)
 
-                status = 403 if resp.get("error", {}).get("data", {}).get("http_status") == 403 else 200
-                body = json.dumps(resp, ensure_ascii=False).encode("utf-8")
-                self.send_response(status)
-                self._cors()
+                err_status = resp.get("error", {}).get("data", {}).get("http_status")
+                status = int(err_status) if err_status in (401, 403) else 200
+                extra: dict[str, str] = {}
                 if new_sid:
-                    self.send_header("Mcp-Session-Id", new_sid)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                    extra["Mcp-Session-Id"] = new_sid
+                if status == 401:
+                    extra["WWW-Authenticate"] = "Bearer"
+                self._send_json(status, resp, extra_headers=extra or None)
 
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 return
 
         return ThreadingHTTPServer((host, port), _StreamableHandler)
 
-    def serve_http(self, host: str = "127.0.0.1", port: int = 8765) -> None:
-        httpd = self.build_http_server(host=host, port=port)
+    def serve_http(self, host: str = "127.0.0.1", port: int = 8765, *, require_auth: bool = True) -> None:
+        httpd = self.build_http_server(host=host, port=port, require_auth=require_auth)
         httpd.serve_forever()
 
 
@@ -910,6 +1131,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--human-token", default=None)
     parser.add_argument("--blind-token", default=None)
     parser.add_argument("--eval-token", default=None)
+    parser.add_argument(
+        "--allow-unauthenticated",
+        action="store_true",
+        help="Disable mandatory Bearer token auth on HTTP transport (local dev only)",
+    )
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
@@ -923,12 +1149,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.eval_token:
         tokens[args.eval_token] = "evaluator"
 
+    require_http_auth = not args.allow_unauthenticated
+    if args.transport == "http" and require_http_auth and not tokens:
+        raise LedgerError(
+            "远程 HTTP 模式默认要求有效认证凭据，但未找到任何角色 Token；"
+            "请先执行 `lab --root <dir> auth init` 或通过 --agent-token 等参数传入凭据"
+        )
+
     ledger = ResearchLedger(root)
-    srv = LedgerMCPServer(ledger, role_tokens=tokens, default_role="agent")
+    srv = LedgerMCPServer(
+        ledger,
+        role_tokens=tokens,
+        default_role="agent",
+        require_auth=(args.transport == "http" and require_http_auth),
+    )
     if args.transport == "stdio":
         srv.serve_stdio()
     else:
-        srv.serve_http(host=args.host, port=args.port)
+        srv.serve_http(host=args.host, port=args.port, require_auth=require_http_auth)
     return 0
 
 

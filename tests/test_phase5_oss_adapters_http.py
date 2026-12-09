@@ -146,15 +146,28 @@ def test_streamable_http_lifecycle_auth_and_remote_review(tmp_path: Path) -> Non
         assert stats["approved"] == 1
         assert ledger.get_meta_snapshot()["active_dataset"] == "suite-alpha@remote1"
 
-        # 6. DELETE /mcp terminates session with 204; subsequent request with old sid returns 404
-        req_del = urllib.request.Request(url, headers={"Mcp-Session-Id": sid}, method="DELETE")
+        # 6. DELETE /mcp requires valid Bearer auth and terminates session with 204; subsequent request returns 404
+        req_del_unauth = urllib.request.Request(url, headers={"Mcp-Session-Id": sid}, method="DELETE")
+        with pytest.raises(urllib.error.HTTPError) as exc_unauth:
+            urllib.request.urlopen(req_del_unauth, timeout=5)
+        assert exc_unauth.value.code == 401
+
+        req_del = urllib.request.Request(
+            url,
+            headers={"Mcp-Session-Id": sid, "Authorization": f"Bearer {tokens['agent']}"},
+            method="DELETE",
+        )
         with urllib.request.urlopen(req_del, timeout=5) as resp:
             assert resp.status == 204
 
         req_after = urllib.request.Request(
             url,
             data=json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping", "params": {}}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Mcp-Session-Id": sid},
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {tokens['agent']}",
+                "Mcp-Session-Id": sid,
+            },
             method="POST",
         )
         with pytest.raises(urllib.error.HTTPError) as exc_after:

@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import sqlite3
+import subprocess
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .auth import (
+    TRUSTED_APPROVAL_SOURCES,
+    get_or_create_approval_secret,
+    load_approval_secret,
+    sign_approval_receipt,
+    verify_approval_receipt_signature,
+)
 from .errors import (
     AuthorityModeError,
+    EvidenceSecurityError,
     LedgerError,
     PermissionDeniedError,
     PrerequisiteError,
@@ -170,6 +180,9 @@ CREATE TABLE IF NOT EXISTS conflicts (
 CREATE TABLE IF NOT EXISTS evidence (
     evidence_id TEXT PRIMARY KEY,
     uri TEXT NOT NULL UNIQUE,
+    logical_key TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    supersedes_evidence_id TEXT,
     sha256 TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
     visibility TEXT NOT NULL,
@@ -294,7 +307,25 @@ class ResearchLedger:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
+        self._ensure_evidence_version_columns(conn)
         return conn
+
+    @staticmethod
+    def _ensure_evidence_version_columns(conn: sqlite3.Connection) -> None:
+        """Backward-compatible schema upgrade for pre-existing ledger.sqlite databases."""
+        tbl = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='evidence'"
+        ).fetchone()
+        if tbl is None:
+            return
+        cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(evidence)").fetchall()}
+        if "logical_key" not in cols:
+            conn.execute("ALTER TABLE evidence ADD COLUMN logical_key TEXT NOT NULL DEFAULT ''")
+            conn.execute("UPDATE evidence SET logical_key = evidence_id WHERE logical_key = ''")
+        if "version" not in cols:
+            conn.execute("ALTER TABLE evidence ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+        if "supersedes_evidence_id" not in cols:
+            conn.execute("ALTER TABLE evidence ADD COLUMN supersedes_evidence_id TEXT")
 
     @contextmanager
     def _tx(self) -> Iterator[sqlite3.Connection]:
@@ -377,25 +408,18 @@ class ResearchLedger:
         )
         return {"status": "migrated", "authority_mode": target_mode, "ledger_seq": res["ledger_seq"]}
 
-    def rebuild_from_git_events(self) -> dict[str, Any]:
-        """Deterministically rebuild SQLite from immutable .research-lab/events/*.json files."""
-        if self.profile.authority_mode != "git_main_authority":
-            raise AuthorityModeError(
-                "仅 git_main_authority 模式允许从 events/ 文本事件包重建 SQLite"
-            )
-        event_files = sorted(self.events_dir.glob("*.json"))
-        if not event_files:
-            raise LedgerError("events/ 目录为空，无法重建台账")
-
-        events = [json.loads(p.read_text(encoding="utf-8")) for p in event_files]
-        # Deterministic causal topological sort (respecting parent_event_ids, tie-break by occurred_at, event_id)
+    @staticmethod
+    def _sort_events_causally(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Deterministic causal topological sort within a single commit/batch."""
+        if len(events) <= 1:
+            return list(events)
         by_id = {e["event_id"]: e for e in events}
         in_degree: dict[str, int] = {eid: 0 for eid in by_id}
         children: dict[str, list[str]] = {eid: [] for eid in by_id}
         for e in events:
             eid = e["event_id"]
             for pid in e.get("parent_event_ids", []):
-                if pid in by_id:
+                if pid in by_id and pid != eid:
                     in_degree[eid] += 1
                     children[pid].append(eid)
 
@@ -412,7 +436,169 @@ class ResearchLedger:
                 if in_degree[ch_id] == 0:
                     ready.append(by_id[ch_id])
             ready.sort(key=lambda e: (e["occurred_at"], e["event_id"]))
-        events = ordered if len(ordered) == len(events) else sorted(events, key=lambda e: (e["occurred_at"], e["event_id"]))
+        if len(ordered) == len(events):
+            return ordered
+        return sorted(events, key=lambda e: (e["occurred_at"], e["event_id"]))
+
+    def _run_git(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+
+    def _resolve_git_authority_ref(self, git_ref: str | None) -> tuple[Path, str] | None:
+        """Return (git_root, resolved_ref) if inside a Git repo with an authoritative main ref."""
+        top = self._run_git(["rev-parse", "--show-toplevel"])
+        if top.returncode != 0 or not top.stdout.strip():
+            return None
+        git_root = Path(top.stdout.strip()).resolve()
+        if git_ref is not None:
+            chk = self._run_git(["rev-parse", "--verify", f"{git_ref}^{{commit}}"])
+            if chk.returncode != 0:
+                raise AuthorityModeError(f"指定的 Git 权威分支/引用不存在或无提交：{git_ref}")
+            return git_root, git_ref
+
+        for candidate in ("refs/heads/main", "refs/remotes/origin/main", "refs/heads/master", "refs/remotes/origin/master"):
+            chk = self._run_git(["rev-parse", "--verify", f"{candidate}^{{commit}}"])
+            if chk.returncode == 0:
+                return git_root, candidate
+        return None
+
+    def _load_events_from_git_main(
+        self,
+        *,
+        git_root: Path,
+        resolved_ref: str,
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """Read immutable event files strictly from Git main's first-parent merge history.
+
+        - Unmerged branch commits & dirty/untracked working-tree event files are excluded.
+        - Official ledger_seq order follows main's first-parent merge order so later merges
+          with earlier client clocks can NEVER reorder previously merged main events.
+        """
+        events_rel = self.events_dir.resolve().relative_to(git_root).as_posix()
+
+        ls_res = self._run_git(["ls-tree", "-r", "--name-only", resolved_ref, "--", events_rel])
+        if ls_res.returncode != 0:
+            raise AuthorityModeError(f"读取 Git 引用 {resolved_ref} 事件树失败：{ls_res.stderr.strip()}")
+        committed_paths = {
+            ln.strip()
+            for ln in ls_res.stdout.splitlines()
+            if ln.strip().endswith(".json")
+        }
+
+        working_files = [
+            p.resolve().relative_to(git_root).as_posix()
+            for p in sorted(self.events_dir.glob("*.json"))
+        ] if self.events_dir.exists() else []
+        excluded_working = [p for p in working_files if p not in committed_paths]
+
+        if not committed_paths:
+            return [], excluded_working
+
+        log_res = self._run_git(
+            [
+                "log",
+                "--root",
+                "-m",
+                "--first-parent",
+                "--reverse",
+                "--diff-filter=A",
+                "--name-only",
+                "--format=COMMIT:%H",
+                resolved_ref,
+                "--",
+                events_rel,
+            ]
+        )
+        if log_res.returncode != 0:
+            raise AuthorityModeError(f"读取 Git {resolved_ref} 合入历史失败：{log_res.stderr.strip()}")
+
+        commit_batches: list[list[str]] = []
+        current_batch: list[str] | None = None
+        seen_paths: set[str] = set()
+        for raw_line in log_res.stdout.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("COMMIT:"):
+                if current_batch:
+                    commit_batches.append(current_batch)
+                current_batch = []
+                continue
+            if line in committed_paths and line not in seen_paths:
+                seen_paths.add(line)
+                if current_batch is None:
+                    current_batch = []
+                current_batch.append(line)
+        if current_batch:
+            commit_batches.append(current_batch)
+
+        remaining = sorted(committed_paths - seen_paths)
+        if remaining:
+            commit_batches.append(remaining)
+
+        ordered_events: list[dict[str, Any]] = []
+        for batch_paths in commit_batches:
+            batch_events: list[dict[str, Any]] = []
+            for rel_p in batch_paths:
+                show_res = self._run_git(["show", f"{resolved_ref}:{rel_p}"])
+                if show_res.returncode != 0:
+                    raise LedgerError(f"读取 Git 已合入事件失败 {resolved_ref}:{rel_p}: {show_res.stderr.strip()}")
+                ev = json.loads(show_res.stdout)
+                if "ledger_seq" in ev:
+                    raise AuthorityModeError(
+                        f"Git 事件文件 {rel_p} 不得自带 ledger_seq（正式顺序由 {resolved_ref} 合入历史唯一分配）"
+                    )
+                batch_events.append(ev)
+            ordered_events.extend(self._sort_events_causally(batch_events))
+
+        return ordered_events, excluded_working
+
+    def rebuild_from_git_events(
+        self,
+        *,
+        git_ref: str | None = None,
+        require_git_main: bool = False,
+    ) -> dict[str, Any]:
+        """Deterministically rebuild SQLite from immutable Git main merge history (or working-tree fallback outside Git)."""
+        if self.profile.authority_mode != "git_main_authority":
+            raise AuthorityModeError(
+                "仅 git_main_authority 模式允许从 events/ 文本事件包重建 SQLite"
+            )
+
+        authority_source = "working_tree_fallback"
+        resolved_ref: str | None = None
+        excluded_working: list[str] = []
+        events: list[dict[str, Any]] = []
+
+        git_info = self._resolve_git_authority_ref(git_ref)
+        if git_info is not None:
+            git_root, resolved_ref = git_info
+            git_events, excluded_working = self._load_events_from_git_main(
+                git_root=git_root, resolved_ref=resolved_ref
+            )
+            if git_events:
+                events = git_events
+                authority_source = "git_main_history"
+            elif require_git_main:
+                raise AuthorityModeError(
+                    f"Git 权威分支 {resolved_ref} 尚未合入任何 .research-lab/events/*.json 事件"
+                )
+        elif require_git_main:
+            raise AuthorityModeError("当前目录不是 Git 仓库或缺少 main 分支，无法按 Git main 提交历史权威重建")
+
+        if authority_source == "working_tree_fallback":
+            event_files = sorted(self.events_dir.glob("*.json"))
+            if not event_files:
+                raise LedgerError("events/ 目录为空，无法重建台账")
+            raw_events = [json.loads(p.read_text(encoding="utf-8")) for p in event_files]
+            events = self._sort_events_causally(raw_events)
 
         if self.db_path.exists():
             self.db_path.unlink()
@@ -434,7 +620,13 @@ class ResearchLedger:
             for ev in events:
                 self._apply_event_in_tx(conn, ev, persist_git_file=False)
 
-        return {"rebuilt_events": len(events), "ledger_seq": self.get_ledger_seq()}
+        return {
+            "rebuilt_events": len(events),
+            "ledger_seq": self.get_ledger_seq(),
+            "authority_source": authority_source,
+            "git_ref": resolved_ref,
+            "excluded_working_tree_events": excluded_working,
+        }
 
     def export_jsonl(self, target_path: Path | None = None) -> Path:
         """Export ordered events as JSONL audit snapshot."""
@@ -763,24 +955,68 @@ class ResearchLedger:
                 ),
             )
         elif etype == "evidence_registered":
-            conn.execute(
-                "INSERT OR REPLACE INTO evidence(evidence_id, uri, sha256, size_bytes, visibility, "
-                "availability, source_host, summary_json, rel_path, store_rel_path, registered_at) "
-                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    p["evidence_id"],
-                    p["uri"],
-                    p["sha256"],
-                    int(p["size_bytes"]),
-                    p["visibility"],
-                    p["availability"],
-                    p["source_host"],
-                    canonical_json(p.get("summary", {})),
-                    p.get("rel_path"),
-                    p.get("store_rel_path"),
-                    now,
-                ),
-            )
+            existing_ev = conn.execute(
+                "SELECT * FROM evidence WHERE evidence_id = ?",
+                (p["evidence_id"],),
+            ).fetchone()
+            if existing_ev is not None:
+                if existing_ev["sha256"] != p["sha256"]:
+                    raise EvidenceSecurityError(
+                        f"证据编号 {p['evidence_id']!r} 已固定到 SHA-256={existing_ev['sha256'][:12]}，"
+                        f"禁止覆写为 {p['sha256'][:12]}；内容变动请登记新版本以保留旧引用"
+                    )
+                if existing_ev["visibility"] != p["visibility"]:
+                    raise EvidenceSecurityError(
+                        f"证据编号 {p['evidence_id']!r} 的可见性已固定为 {existing_ev['visibility']!r}，"
+                        f"禁止变更为 {p['visibility']!r}"
+                    )
+                # Same content version: allow local_only -> hosted_available promotion (never downgrade)
+                new_avail = (
+                    "hosted_available"
+                    if (existing_ev["availability"] == "hosted_available" or p["availability"] == "hosted_available")
+                    else "local_only"
+                )
+                new_store_rel = p.get("store_rel_path") or existing_ev["store_rel_path"]
+                new_rel = p.get("rel_path") or existing_ev["rel_path"]
+                merged_summary = json.loads(existing_ev["summary_json"])
+                merged_summary.update(p.get("summary") or {})
+                conn.execute(
+                    "UPDATE evidence SET availability = ?, store_rel_path = ?, rel_path = ?, summary_json = ? "
+                    "WHERE evidence_id = ?",
+                    (
+                        new_avail,
+                        new_store_rel,
+                        new_rel,
+                        canonical_json(merged_summary),
+                        p["evidence_id"],
+                    ),
+                )
+            else:
+                logical_key = str(p.get("logical_key") or p["evidence_id"])
+                version = int(p.get("version") or 1)
+                supersedes_id = p.get("supersedes_evidence_id")
+                conn.execute(
+                    "INSERT INTO evidence(evidence_id, uri, logical_key, version, supersedes_evidence_id, "
+                    "sha256, size_bytes, visibility, availability, source_host, summary_json, rel_path, "
+                    "store_rel_path, registered_at) "
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        p["evidence_id"],
+                        p["uri"],
+                        logical_key,
+                        version,
+                        supersedes_id,
+                        p["sha256"],
+                        int(p["size_bytes"]),
+                        p["visibility"],
+                        p["availability"],
+                        p["source_host"],
+                        canonical_json(p.get("summary", {})),
+                        p.get("rel_path"),
+                        p.get("store_rel_path"),
+                        now,
+                    ),
+                )
         elif etype == "conflict_opened":
             conn.execute(
                 "INSERT OR IGNORE INTO conflicts(conflict_id, scope_key, target_type, target_id, status, "
@@ -1162,6 +1398,78 @@ class ResearchLedger:
                 missing=["committed_decision_for_version_change"],
             )
 
+    def verify_approval_receipt(
+        self,
+        approval_receipt: dict[str, Any],
+        *,
+        expected_content_sha256: str,
+        expected_grant_scope: str,
+    ) -> dict[str, Any]:
+        """Verify an explicit approval receipt against server-issued records or server HMAC secret.
+
+        Preserves "approve once" reuse while blocking forged or tampered receipts from untrusted clients.
+        """
+        if not isinstance(approval_receipt, dict):
+            raise PermissionDeniedError("审批凭据格式非法（403 Forbidden）")
+
+        receipt_id = str(approval_receipt.get("receipt_id") or "").strip()
+        verification_source = str(approval_receipt.get("verification_source") or "").strip()
+        approver_id = str(approval_receipt.get("approver_id") or "").strip()
+        incoming_sig = str(approval_receipt.get("signature") or "").strip()
+
+        if not receipt_id or not verification_source or not approver_id or not incoming_sig:
+            raise PermissionDeniedError("审批凭据缺少服务端验签必需字段（receipt_id/approver_id/verification_source/signature）")
+        if verification_source not in TRUSTED_APPROVAL_SOURCES:
+            raise PermissionDeniedError(
+                f"审批凭据来源 {verification_source!r} 不在可信审批渠道白名单内（403 Forbidden）"
+            )
+        if (
+            approval_receipt.get("content_sha256") != expected_content_sha256
+            or approval_receipt.get("grant_scope") != expected_grant_scope
+        ):
+            raise ProposalStaleError(
+                "提交的授权凭据与当前内容哈希或授权范围不匹配",
+                proposal_id=str(approval_receipt.get("proposal_id", "")),
+                expected_sha256=str(approval_receipt.get("content_sha256", "")),
+                current_sha256=expected_content_sha256,
+                diff={
+                    "content_sha256": {
+                        "approved": approval_receipt.get("content_sha256"),
+                        "current": expected_content_sha256,
+                    }
+                },
+            )
+
+        # 1. Check whether this exact receipt was already issued and recorded by the authoritative ledger
+        with self._tx() as conn:
+            stored_row = conn.execute(
+                "SELECT * FROM approval_receipts WHERE receipt_id = ?",
+                (receipt_id,),
+            ).fetchone()
+
+        if stored_row is not None:
+            stored = dict(stored_row)
+            fields_match = (
+                stored["content_sha256"] == expected_content_sha256
+                and stored["grant_scope"] == expected_grant_scope
+                and stored["approver_id"] == approver_id
+                and stored["verification_source"] == verification_source
+                and stored["approved_at"] == str(approval_receipt.get("approved_at", ""))
+                and hmac.compare_digest(str(stored["signature"]), incoming_sig)
+            )
+            if not fields_match:
+                raise PermissionDeniedError("审批凭据与服务端已签发记录不一致，疑似篡改（403 Forbidden）")
+            return stored
+
+        # 2. Otherwise require independent server-side HMAC-SHA256 verification
+        secret = load_approval_secret(self.root)
+        if secret and verify_approval_receipt_signature(approval_receipt, secret):
+            return dict(approval_receipt)
+
+        raise PermissionDeniedError(
+            "审批凭据未通过服务端验签，且不在服务端已签发记录中（403 Forbidden）；请经由独立人类审批通道批复"
+        )
+
     def submit_gated_change(
         self,
         *,
@@ -1174,7 +1482,7 @@ class ResearchLedger:
         approval_receipt: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Dual authorization path:
-        - Path A: verifiable matching receipt (or existing matching receipt) -> direct sync commit (0 re-approval)
+        - Path A: server-verified matching receipt (or existing server-issued receipt) -> direct sync commit (0 re-approval)
         - Path B: no verifiable matching receipt -> upsert pending proposal by topic_key (updates existing card)
         """
         self.vocab.validate("gated_event_type", event_type)
@@ -1187,48 +1495,45 @@ class ResearchLedger:
             event_type=event_type, title=title, grant_scope=grant_scope, payload=payload
         )
 
-        # Path A1: explicit verifiable approval receipt matches current content hash & grant scope
+        # Path A1: explicit approval receipt MUST pass server-side record/HMAC verification
         if approval_receipt is not None:
-            if not approval_receipt.get("verification_source") or not approval_receipt.get("approver_id"):
-                raise PermissionDeniedError("审批凭据缺少可验证批准来源，请走独立审批入口")
-            if (
-                approval_receipt.get("content_sha256") != content_sha
-                or approval_receipt.get("grant_scope") != grant_scope
-            ):
-                raise ProposalStaleError(
-                    "提交的授权凭据与当前内容哈希或授权范围不匹配",
-                    proposal_id=str(approval_receipt.get("proposal_id", "")),
-                    expected_sha256=str(approval_receipt.get("content_sha256", "")),
-                    current_sha256=content_sha,
-                    diff={"content_sha256": {"approved": approval_receipt.get("content_sha256"), "current": content_sha}},
-                )
+            verified_receipt = self.verify_approval_receipt(
+                approval_receipt,
+                expected_content_sha256=content_sha,
+                expected_grant_scope=grant_scope,
+            )
             committed = self.commit_event(
                 event_type=event_type,
                 actor=actor,
                 payload={**payload, "title": title, "grant_scope": grant_scope},
                 idempotency_key=f"gated:{event_type}:{content_sha}:{grant_scope}",
-                approval_receipt=approval_receipt,
+                approval_receipt=verified_receipt,
             )
             return {"mode": "direct_sync_committed", "content_sha256": content_sha, **committed}
 
-        # Path A2: reuse existing matching receipt from ledger (zero duplicate approval!)
+        # Path A2: reuse existing matching server-recorded receipt from ledger (zero duplicate approval!)
         with self._tx() as conn:
-            existing_receipt = conn.execute(
-                "SELECT * FROM approval_receipts WHERE content_sha256 = ? AND grant_scope = ? LIMIT 1",
+            existing_rows = conn.execute(
+                "SELECT * FROM approval_receipts WHERE content_sha256 = ? AND grant_scope = ?",
                 (content_sha, grant_scope),
-            ).fetchone()
+            ).fetchall()
+        existing_receipt: dict[str, Any] | None = None
+        for row in existing_rows:
+            cand = dict(row)
+            if cand.get("verification_source") in TRUSTED_APPROVAL_SOURCES:
+                existing_receipt = cand
+                break
         if existing_receipt is not None:
-            receipt_dict = dict(existing_receipt)
             committed = self.commit_event(
                 event_type=event_type,
                 actor=actor,
                 payload={**payload, "title": title, "grant_scope": grant_scope},
                 idempotency_key=f"gated:{event_type}:{content_sha}:{grant_scope}",
-                approval_receipt=receipt_dict,
+                approval_receipt=existing_receipt,
             )
             return {
                 "mode": "reused_existing_approval",
-                "reused_receipt_id": receipt_dict["receipt_id"],
+                "reused_receipt_id": existing_receipt["receipt_id"],
                 "content_sha256": content_sha,
                 **committed,
             }
@@ -1346,6 +1651,10 @@ class ResearchLedger:
             raise PermissionDeniedError(
                 f"角色 {role!r} 无审批权限（403 Forbidden）；审批必须经由独立人类审批通道"
             )
+        if verification_source not in TRUSTED_APPROVAL_SOURCES:
+            raise PermissionDeniedError(
+                f"审批来源 {verification_source!r} 不在可信审批渠道白名单内（403 Forbidden）"
+            )
 
         with self._tx() as conn:
             row = conn.execute(
@@ -1399,16 +1708,9 @@ class ResearchLedger:
                 "approver_id": approver_id,
                 "approved_at": now,
                 "verification_source": verification_source,
-                "signature": canonical_sha256(
-                    {
-                        "proposal_id": proposal_id,
-                        "content_sha256": final_sha,
-                        "grant_scope": final_scope,
-                        "approver_id": approver_id,
-                        "verification_source": verification_source,
-                    }
-                ),
             }
+            signing_secret = get_or_create_approval_secret(self.root)
+            receipt["signature"] = sign_approval_receipt(receipt, signing_secret)
 
             conn.execute(
                 "UPDATE proposals SET title = ?, grant_scope = ?, proposal_revision = ?, "

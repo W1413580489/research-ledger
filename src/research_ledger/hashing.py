@@ -97,6 +97,29 @@ def scan_for_secrets(filename: str, content: bytes) -> list[str]:
     return findings
 
 
+def scan_file_for_secrets(path: Path, filename: str | None = None, *, chunk_size: int = 1024 * 1024) -> list[str]:
+    """Stream-scan a file of arbitrary size (including >20MB pushes) for secret filenames/patterns."""
+    findings: list[str] = []
+    check_name = filename or path.name
+    lower_name = Path(check_name).name.lower()
+    if lower_name in _BLOCKED_FILENAMES or lower_name.startswith(".env."):
+        findings.append(f"Blocked secret filename: {check_name}")
+
+    seen_labels: set[str] = set()
+    overlap = b""
+    overlap_len = 1024
+    with path.open("rb") as fh:
+        while chunk := fh.read(chunk_size):
+            window = overlap + chunk
+            text = window.decode("utf-8", errors="ignore")
+            for label, pattern in _SECRET_PATTERNS:
+                if label not in seen_labels and pattern.search(text):
+                    seen_labels.add(label)
+                    findings.append(f"Detected potential secret: {label}")
+            overlap = chunk[-overlap_len:] if len(chunk) > overlap_len else chunk
+    return findings
+
+
 def find_absolute_paths(text: str) -> list[str]:
     """Return any forbidden host-specific absolute paths in markdown/metadata text."""
     hits: list[str] = []

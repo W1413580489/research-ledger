@@ -73,12 +73,12 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 | Capability | Guarantee |
 | --- | --- |
-| **Single Authority Ordering** | Choose `git_main_authority` (branches commit immutable `.research-lab/events/*.json`; local `.sqlite` is `.gitignore`d & deterministically rebuilt from `main`) or `mcp_server_authority` (central SQLite single-transaction ordering + offline `outbox` ACK sync). |
-| **Zero Double-Approval & TOCTOU Guard** | Document write rules are decoupled from the 4 gated events. Approvals bind `content_sha256` + `grant_scope`; mid-flight edits raise `PROPOSAL_STALE` with an exact field diff. History backfills & re-syncing approved records require zero re-approval. |
+| **Single Authority Ordering** | Choose `git_main_authority` (branches commit immutable `.research-lab/events/*.json`; `lab rebuild` reads strictly from `main` first-parent merge history via `git log`/`git show`, isolating unmerged branch/working-tree events and locking prior `ledger_seq`) or `mcp_server_authority` (central SQLite single-transaction ordering + offline `outbox` ACK sync). |
+| **Mandatory Remote Auth & Verifiable Receipts** | Remote Streamable HTTP requires valid Bearer tokens by default (`401` on missing/invalid credentials; sessions bound to authenticated roles). Approvals are HMAC-SHA256 signed with a gitignored server secret (`.research-lab/approval_secret.key`) and bind `content_sha256` + `grant_scope`; receipt reuse accepts only server-issued or independently HMAC-verified receipts (`403` on forged/tampered receipts), while preserving zero double-approval and TOCTOU `PROPOSAL_STALE` diffs. |
 | **Batch vs. Claim 5-Tuple Lineage** | `Batch` holds engineering state; `Claim` holds citability (`unapproved`, `citable`, `citable_restricted`, `citation_hold`, `superseded`, `revoked`). Corrections cascade strictly along `derived_from` edges without affecting unrelated metrics. |
 | **Neutral Threshold Checks** | Results below a pre-registered threshold emit a neutral `below_threshold_pending_review` fact (`uninvestigated`) — never auto-labeling a method as invalid. |
-| **Scoped Conflict Isolation** | Conflicting submissions attach to a `scope_key`, stay transparently visible in `08`, and never block unrelated modules or out-of-scope formal review-pack exports. |
-| **20 MB Tiered Evidence + 5 Defenses** | Core artifacts (`<= 20 MB`) auto-upload to content-addressed storage (`hosted_available`); heavy raw files (`> 20 MB`) stay `local_only` with precomputed summaries until pushed via `lab evidence push`. Enforces logical `ev://` IDs only, upload secret scanning, role visibility isolation (`public` / `holdout_isolated` / `blind_restricted`), 32 KB slice cap & binary summary-only guard, and untrusted data boundary envelopes. |
+| **Scoped & Visibility-Filtered Atomic Export** | Conflicting submissions attach to a `scope_key`, stay transparently visible in `08`, and never block unrelated modules. `lab export` packages strictly by scope and allowed visibilities (default: `public` only), pulls & SHA-256 verifies referenced hosted `ev://` artifacts from content-addressed storage, validates every link in a staging directory, and atomically publishes only after all checks pass (preserving prior output on failure). |
+| **Immutable Evidence Versioning & Cross-Machine 20 MB Tiering** | Every `ev://<id>` is permanently pinned to an immutable SHA-256 content version (same version can promote `local_only` -> `hosted_available`; content changes mint `@v2`/`@vN` via `--new-version` while preserving old refs, and `ev://<id>@sha256:<prefix>` is supported). `lab reconcile --remote <url>` auto-uploads `<= 20 MB` artifacts over HTTP and registers `> 20 MB` raw files as `local_only` with summaries; `lab evidence push --remote <url>` streams `> 20 MB` files via HTTP `PUT /evidence/<id>/upload` (`Expect: 100-continue`). Enforces logical `ev://` IDs only, streaming secret scanning, role visibility isolation (`public` / `holdout_isolated` / `blind_restricted`), 32 KB slice cap & binary summary-only guard, and untrusted data envelopes. |
 | **Zero Extra LLM Calls** | Batch ingestion, hashing, threshold checks, reconciliation, view rendering (`08`, `README.md`, `TIMELINE.md`, `07` index), and review-pack export are 100% deterministic scripts. |
 
 ## Supported Clients
@@ -116,7 +116,7 @@ lab --root ./my-study init \
   --authority git_main_authority \
   --lang en
 
-# 2. Generate per-role MCP auth tokens (gitignored automatically)
+# 2. Generate per-role MCP auth tokens & HMAC approval signing key (gitignored automatically)
 lab --root ./my-study auth init
 
 # 3. Generate verified configuration for your AI client
@@ -125,11 +125,16 @@ lab --root ./my-study setup-client codex --transport stdio
 # 4. Open the zero-port interactive terminal approval panel (local or --remote)
 lab --root ./my-study review
 
-# 5. Reconcile manifests (0 LLM calls) & export a validated review package
+# 5. Reconcile manifests locally or over HTTP (auto-uploads <=20MB, registers >20MB local_only)
 lab --root ./my-study reconcile
-lab --root ./my-study export --out ./review-pack --mode formal
+# Or report from Laptop A to a central HTTP MCP server & push >20MB raw artifacts on demand:
+# lab --root ./my-study reconcile --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
+# lab --root ./my-study evidence push <evidence_id> <raw_file> --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
 
-# 6. Start the MCP server (stdio or Streamable HTTP 2025-03-26)
+# 6. Export a scoped, visibility-filtered, atomically published review package (defaults to public only)
+lab --root ./my-study export --out ./review-pack --mode formal --visibility public
+
+# 7. Start the MCP server (HTTP enforces Bearer token auth by default; run `lab auth init` first)
 research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8765
 ```
 

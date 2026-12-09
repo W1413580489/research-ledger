@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -14,8 +17,10 @@ from .auth import init_auth_tokens, load_auth_tokens
 from .db import ResearchLedger
 from .evidence_store import EvidenceStore
 from .exporter import export_review_pack
+from .hashing import file_sha256
 from .hooks import install_pre_commit_hook, run_ci_merge_check, validate_working_changes
 from .project import init_project, reconcile_workspace, sync_append_only_projections
+from .remote import RemoteMCPClient
 from .render import render_all_readonly_views
 from .tui import run_remote_review_tui, run_review_tui
 from .vocab import DEFAULT_VOCAB
@@ -89,8 +94,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="Show current ledger metadata snapshot")
     sub.add_parser("render", help="Deterministically render 08, README, TIMELINE, and 07 index")
-    sub.add_parser("reconcile", help="Zero-LLM scan of evidence/runs/**/run_manifest.json")
-    sub.add_parser("rebuild", help="Rebuild local SQLite from Git events/ (git_main_authority)")
+
+    s_rec = sub.add_parser("reconcile", help="Zero-LLM scan of evidence/runs/**/run_manifest.json (local or --remote)")
+    s_rec.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
+    s_rec.add_argument("--token", default=None, help="Bearer token for remote reconcile (or RESEARCH_LEDGER_TOKEN)")
+    s_rec.add_argument("--source-host", default=None, help="Logical source host name recorded for artifacts")
+
+    s_reb = sub.add_parser("rebuild", help="Rebuild local SQLite from Git main history (git_main_authority)")
+    s_reb.add_argument("--ref", default=None, help="Authoritative Git branch/ref (defaults to main)")
+    s_reb.add_argument("--require-git-main", action="store_true", help="Fail if Git main commit history is unavailable")
+
     sub.add_parser("merge-check", help="Run CI merge-check validation")
     sub.add_parser("install-hooks", help="Install local early-guardrail pre-commit Git hook")
     sub.add_parser("hook-pre-commit", help="Internal pre-commit hook handler")
@@ -136,6 +149,13 @@ def build_parser() -> argparse.ArgumentParser:
     s_exp.add_argument("--mode", default="formal", choices=["formal", "review_with_conflicts"])
     s_exp.add_argument("--pools", nargs="*", default=None)
     s_exp.add_argument("--batches", nargs="*", default=None)
+    s_exp.add_argument(
+        "--visibility",
+        nargs="+",
+        default=["public"],
+        choices=["public", "holdout_isolated", "blind_restricted"],
+        help="Allowed evidence visibilities to include (default: public only)",
+    )
 
     s_jsonl = sub.add_parser("export-jsonl", help="Export SQLite events to JSONL")
     s_jsonl.add_argument("--out", default=None)
@@ -145,14 +165,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_ev = sub.add_parser("evidence", help="Evidence registration and push commands")
     ev_sub = s_ev.add_subparsers(dest="ev_cmd", required=True)
-    ev_reg = ev_sub.add_parser("register", help="Register an evidence file")
+    ev_reg = ev_sub.add_parser("register", help="Register an evidence file (local or --remote)")
     ev_reg.add_argument("path")
     ev_reg.add_argument("--id", default=None)
     ev_reg.add_argument("--visibility", default="public", choices=["public", "holdout_isolated", "blind_restricted"])
     ev_reg.add_argument("--summary-json", default="{}")
-    ev_push = ev_sub.add_parser("push", help="Push a local_only large artifact to shared store")
+    ev_reg.add_argument("--new-version", action="store_true", help="Mint a new @vN version if content changed for existing ID")
+    ev_reg.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL")
+    ev_reg.add_argument("--token", default=None, help="Bearer token for remote upload")
+    ev_reg.add_argument("--source-host", default=None)
+    ev_push = ev_sub.add_parser("push", help="Push a local_only >20MB artifact to local or --remote central store")
     ev_push.add_argument("evidence_id")
     ev_push.add_argument("path")
+    ev_push.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
+    ev_push.add_argument("--token", default=None, help="Bearer token for remote push (or RESEARCH_LEDGER_TOKEN)")
 
     return p
 
@@ -217,9 +243,20 @@ def main(argv: list[str] | None = None) -> int:
         views = render_all_readonly_views(ledger)
         _json_out({"appended": written, "views": {k: str(v) for k, v in views.items()}})
     elif args.command == "reconcile":
-        _json_out(reconcile_workspace(ledger))
+        remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
+        tok = None
+        if remote_url:
+            tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+        _json_out(
+            reconcile_workspace(
+                ledger,
+                remote_url=remote_url,
+                auth_token=tok,
+                source_host=args.source_host,
+            )
+        )
     elif args.command == "rebuild":
-        res = ledger.rebuild_from_git_events()
+        res = ledger.rebuild_from_git_events(git_ref=args.ref, require_git_main=args.require_git_main)
         render_all_readonly_views(ledger)
         _json_out(res)
     elif args.command == "merge-check":
@@ -275,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
             scope_pools=args.pools,
             scope_batches=args.batches,
             mode=args.mode,
+            allowed_visibilities=args.visibility,
         )
         _json_out(res)
     elif args.command == "export-jsonl":
@@ -285,16 +323,51 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "evidence":
         store = EvidenceStore(ledger)
         if args.ev_cmd == "register":
-            _json_out(
-                store.register_file(
-                    source_path=Path(args.path),
-                    evidence_id=args.id,
-                    visibility=args.visibility,
-                    summary=json.loads(args.summary_json),
+            on_change = "new_version" if args.new_version else "error"
+            remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
+            if remote_url:
+                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+                src = Path(args.path).resolve()
+                size_bytes = src.stat().st_size
+                sha_hex = file_sha256(src)
+                summary = json.loads(args.summary_json)
+                summary.setdefault("filename", src.name)
+                summary.setdefault("size_bytes", size_bytes)
+                summary.setdefault("suffix", src.suffix.lower())
+                host = args.source_host or socket.gethostname()
+                with RemoteMCPClient(remote_url, bearer_token=tok) as client:
+                    tool_args: dict[str, Any] = {
+                        "evidence_id": args.id,
+                        "filename": src.name,
+                        "visibility": args.visibility,
+                        "sha256": sha_hex,
+                        "size_bytes": size_bytes,
+                        "source_host": host,
+                        "summary": summary,
+                        "on_content_change": on_change,
+                    }
+                    if size_bytes <= ledger.profile.evidence_auto_host_max_bytes:
+                        tool_args["content_base64"] = base64.b64encode(src.read_bytes()).decode("ascii")
+                    _json_out(client.call_tool("upload_evidence", tool_args))
+            else:
+                _json_out(
+                    store.register_file(
+                        source_path=Path(args.path),
+                        evidence_id=args.id,
+                        visibility=args.visibility,
+                        summary=json.loads(args.summary_json),
+                        source_host=args.source_host,
+                        on_content_change=on_change,
+                    )
                 )
-            )
         elif args.ev_cmd == "push":
-            _json_out(store.push_local_evidence(evidence_id=args.evidence_id, source_path=Path(args.path)))
+            remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
+            if remote_url:
+                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+                client = RemoteMCPClient(remote_url, bearer_token=tok)
+                _json_out(client.push_evidence_file(evidence_id=args.evidence_id, source_path=Path(args.path)))
+            else:
+                _json_out(store.push_local_evidence(evidence_id=args.evidence_id, source_path=Path(args.path)))
     return 0
 
 

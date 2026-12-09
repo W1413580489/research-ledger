@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import re
+import socket
 from pathlib import Path
 from typing import Any
 
 from .db import ResearchLedger
-from .hashing import file_sha256
+from .evidence_store import EvidenceStore
+from .hashing import ensure_within_root, file_sha256
 from .profiles import Profile, load_profile
+from .remote import RemoteMCPClient
 from .render import INDEX_END, INDEX_START, render_all_readonly_views
 
 _AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
@@ -73,6 +78,8 @@ def init_project(
         ".research-lab/ledger.sqlite-wal",
         ".research-lab/ledger.sqlite-shm",
         ".research-lab/outbox/",
+        ".research-lab/auth_tokens.json",
+        ".research-lab/approval_secret.key",
         ".env",
     ]
     existing_gi = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
@@ -208,19 +215,245 @@ def sync_append_only_projections(ledger: ResearchLedger) -> dict[str, int]:
     return counts
 
 
-def reconcile_workspace(ledger: ResearchLedger) -> dict[str, Any]:
-    """Zero-LLM-call task-end reconciliation: scan evidence/runs/**/run_manifest.json and ingest any new batches."""
+_TEXT_SUMMARY_EXTS = {".json", ".jsonl", ".txt", ".md", ".csv", ".tsv", ".log", ".yaml", ".yml"}
+_SAFE_SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _build_artifact_summary(
+    path: Path,
+    *,
+    batch_id: str,
+    manifest: dict[str, Any],
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Deterministically precompute lightweight summary metadata (streamed safely for >20MB files)."""
+    summary: dict[str, Any] = dict(extra or {})
+    summary.setdefault("filename", path.name)
+    summary.setdefault("size_bytes", path.stat().st_size)
+    summary.setdefault("suffix", path.suffix.lower())
+    summary.setdefault("batch_id", batch_id)
+    if manifest.get("pool_id"):
+        summary.setdefault("pool_id", manifest["pool_id"])
+    if path.suffix.lower() in _TEXT_SUMMARY_EXTS and "line_count" not in summary:
+        lines = 0
+        with path.open("rb") as fh:
+            while chunk := fh.read(1024 * 1024):
+                lines += chunk.count(b"\n")
+        summary["line_count"] = lines
+    return summary
+
+
+def _discover_batch_artifacts(
+    ledger_root: Path,
+    run_dir: Path,
+    batch_id: str,
+    manifest: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Collect artifacts declared in run_manifest.json or sibling files under run_dir."""
+    items: list[dict[str, Any]] = []
+    declared = manifest.get("artifacts")
+    if isinstance(declared, list):
+        for entry in declared:
+            if isinstance(entry, str):
+                entry = {"path": entry}
+            raw_rel = str(entry["path"])
+            candidate = Path(raw_rel)
+            if not candidate.is_absolute():
+                candidate = (run_dir / candidate) if (run_dir / candidate).exists() else (ledger_root / candidate)
+            src = ensure_within_root(ledger_root, candidate)
+            if not src.exists() or not src.is_file():
+                continue
+            slug = _SAFE_SLUG_RE.sub("-", src.relative_to(run_dir).as_posix() if src.is_relative_to(run_dir) else src.name).strip("-")
+            items.append(
+                {
+                    "path": src,
+                    "evidence_id": str(entry.get("evidence_id") or f"{batch_id}--{slug}"),
+                    "visibility": str(entry.get("visibility") or "public"),
+                    "summary": dict(entry.get("summary") or {}),
+                    "on_content_change": str(entry.get("on_content_change") or "error"),
+                }
+            )
+        return items
+
+    for f in sorted(run_dir.rglob("*")):
+        if not f.is_file() or f.name == "run_manifest.json" or f.name.startswith("."):
+            continue
+        rel_in_run = f.relative_to(run_dir).as_posix()
+        slug = _SAFE_SLUG_RE.sub("-", rel_in_run).strip("-")
+        items.append(
+            {
+                "path": f,
+                "evidence_id": f"{batch_id}--{slug}",
+                "visibility": "public",
+                "summary": {},
+                "on_content_change": "error",
+            }
+        )
+    return items
+
+
+def reconcile_workspace(
+    ledger: ResearchLedger,
+    *,
+    remote_url: str | None = None,
+    auth_token: str | None = None,
+    source_host: str | None = None,
+    upload_artifacts: bool = True,
+) -> dict[str, Any]:
+    """Zero-LLM-call task-end reconciliation: scan evidence/runs/**/run_manifest.json.
+
+    - Local mode (`remote_url=None`): ingests new batches into the local ledger (and registers declared artifacts).
+    - Remote mode (`remote_url=...`): uploads <=20MB artifacts over authenticated HTTP MCP, registers >20MB
+      artifacts as `local_only` with precomputed summary + SHA-256 + `source_host`, and submits batches to
+      the central MCP server so Laptop B can immediately inspect them.
+    """
     runs_dir = ledger.root / "evidence" / "runs"
     ingested: list[str] = []
+    uploaded_evidence: list[dict[str, Any]] = []
+    local_only_evidence: list[dict[str, Any]] = []
+    host = source_host or socket.gethostname()
+    max_auto = ledger.profile.evidence_auto_host_max_bytes
+
+    if remote_url:
+        if not auth_token:
+            raise ValueError("远程 reconcile 必须提供 auth_token（Bearer Token）")
+        if not runs_dir.exists():
+            return {
+                "changed": False,
+                "remote_url": remote_url,
+                "ingested_batches": [],
+                "uploaded_evidence": [],
+                "local_only_evidence": [],
+            }
+        with RemoteMCPClient(remote_url, bearer_token=auth_token) as client:
+            for manifest_path in sorted(runs_dir.rglob("run_manifest.json")):
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                batch_id = manifest["batch_id"]
+                digest = manifest.get("manifest_sha256") or file_sha256(manifest_path)
+                batch_summary = dict(manifest.get("summary") or {})
+                batch_uris: list[str] = []
+
+                if upload_artifacts:
+                    artifacts = _discover_batch_artifacts(ledger.root, manifest_path.parent, batch_id, manifest)
+                    for art in artifacts:
+                        src_file: Path = art["path"]
+                        size_bytes = src_file.stat().st_size
+                        sha_hex = file_sha256(src_file)
+                        summary = _build_artifact_summary(
+                            src_file, batch_id=batch_id, manifest=manifest, extra=art["summary"]
+                        )
+                        if size_bytes <= max_auto:
+                            raw_b64 = base64.b64encode(src_file.read_bytes()).decode("ascii")
+                            res = client.call_tool(
+                                "upload_evidence",
+                                {
+                                    "evidence_id": art["evidence_id"],
+                                    "filename": src_file.name,
+                                    "visibility": art["visibility"],
+                                    "content_base64": raw_b64,
+                                    "sha256": sha_hex,
+                                    "source_host": host,
+                                    "summary": summary,
+                                    "on_content_change": art["on_content_change"],
+                                },
+                            )
+                            uploaded_evidence.append(
+                                {
+                                    "evidence_id": res["evidence_id"],
+                                    "uri": res["uri"],
+                                    "availability": res["availability"],
+                                    "sha256": sha_hex,
+                                }
+                            )
+                        else:
+                            res = client.call_tool(
+                                "upload_evidence",
+                                {
+                                    "evidence_id": art["evidence_id"],
+                                    "filename": src_file.name,
+                                    "visibility": art["visibility"],
+                                    "size_bytes": size_bytes,
+                                    "sha256": sha_hex,
+                                    "source_host": host,
+                                    "summary": summary,
+                                    "on_content_change": art["on_content_change"],
+                                },
+                            )
+                            local_only_evidence.append(
+                                {
+                                    "evidence_id": res["evidence_id"],
+                                    "uri": res["uri"],
+                                    "availability": res["availability"],
+                                    "sha256": sha_hex,
+                                    "size_bytes": size_bytes,
+                                }
+                            )
+                        batch_uris.append(str(res["uri"]))
+
+                if batch_uris:
+                    batch_summary["evidence_uris"] = batch_uris
+
+                b_res = client.call_tool(
+                    "record_batch",
+                    {
+                        "batch_id": batch_id,
+                        "plan_id": manifest["plan_id"],
+                        "execution_status": manifest.get("execution_status", "finished"),
+                        "verification_status": manifest.get("verification_status", "pending_verify"),
+                        "manifest_sha256": digest,
+                        "config_version": manifest.get("config_version", "v1"),
+                        "dataset_ref": manifest.get("dataset_ref"),
+                        "protocol_ref": manifest.get("protocol_ref"),
+                        "summary": batch_summary,
+                    },
+                )
+                if not b_res.get("deduplicated"):
+                    ingested.append(batch_id)
+
+        return {
+            "changed": bool(ingested or uploaded_evidence or local_only_evidence),
+            "remote_url": remote_url,
+            "ingested_batches": ingested,
+            "uploaded_evidence": uploaded_evidence,
+            "local_only_evidence": local_only_evidence,
+        }
+
     if runs_dir.exists():
         state = ledger.fetch_all_state()
         known_batches = {b["batch_id"]: b["manifest_sha256"] for b in state["batches"]}
+        store = EvidenceStore(ledger)
         for manifest_path in sorted(runs_dir.rglob("run_manifest.json")):
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             batch_id = manifest["batch_id"]
             digest = manifest.get("manifest_sha256") or file_sha256(manifest_path)
             if known_batches.get(batch_id) == digest:
                 continue
+
+            batch_summary = dict(manifest.get("summary") or {})
+            if upload_artifacts and isinstance(manifest.get("artifacts"), list):
+                batch_uris = []
+                for art in _discover_batch_artifacts(ledger.root, manifest_path.parent, batch_id, manifest):
+                    src_file = art["path"]
+                    summary = _build_artifact_summary(
+                        src_file, batch_id=batch_id, manifest=manifest, extra=art["summary"]
+                    )
+                    res = store.register_file(
+                        source_path=src_file,
+                        evidence_id=art["evidence_id"],
+                        visibility=art["visibility"],
+                        summary=summary,
+                        source_host=host,
+                        on_content_change=art["on_content_change"],
+                        actor="reconcile_script",
+                    )
+                    batch_uris.append(res["uri"])
+                    if res["availability"] == "hosted_available":
+                        uploaded_evidence.append(res)
+                    else:
+                        local_only_evidence.append(res)
+                if batch_uris:
+                    batch_summary["evidence_uris"] = batch_uris
+
             ledger.record_batch(
                 batch_id=batch_id,
                 plan_id=manifest["plan_id"],
@@ -230,12 +463,24 @@ def reconcile_workspace(ledger: ResearchLedger) -> dict[str, Any]:
                 config_version=manifest.get("config_version", "v1"),
                 dataset_ref=manifest.get("dataset_ref"),
                 protocol_ref=manifest.get("protocol_ref"),
-                summary=manifest.get("summary", {}),
+                summary=batch_summary,
                 actor="reconcile_script",
             )
             ingested.append(batch_id)
 
     if ingested:
         sync_append_only_projections(ledger)
-        return {"changed": True, "ingested_batches": ingested, "ledger_seq": ledger.get_ledger_seq()}
-    return {"changed": False, "ingested_batches": [], "ledger_seq": ledger.get_ledger_seq()}
+        return {
+            "changed": True,
+            "ingested_batches": ingested,
+            "uploaded_evidence": uploaded_evidence,
+            "local_only_evidence": local_only_evidence,
+            "ledger_seq": ledger.get_ledger_seq(),
+        }
+    return {
+        "changed": False,
+        "ingested_batches": [],
+        "uploaded_evidence": uploaded_evidence,
+        "local_only_evidence": local_only_evidence,
+        "ledger_seq": ledger.get_ledger_seq(),
+    }
