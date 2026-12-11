@@ -299,10 +299,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_prop = sub.add_parser("propose", help="Submit or update a pending gated proposal by topic_key")
     s_prop.add_argument("--topic", required=True)
-    s_prop.add_argument("--event-type", required=True)
+    s_prop.add_argument(
+        "--event-type",
+        required=True,
+        choices=DEFAULT_VOCAB.allowed_values("gated_event_type"),
+        help="Gated event type",
+    )
     s_prop.add_argument("--title", required=True)
     s_prop.add_argument("--scope", required=True)
-    s_prop.add_argument("--payload-json", required=True)
+    s_prop.add_argument(
+        "--payload-json",
+        required=True,
+        help=(
+            "JSON object with required keys by --event-type — "
+            "activate_dataset_or_protocol: dataset_ref and/or protocol_ref (NOT dataset_id/protocol_id); "
+            "change_active_objective: objective_summary and/or plan_summary; "
+            "approve_experiment_plan: plan_id, title (plus dataset_ref/protocol_ref/thresholds); "
+            "adjudicate_claim_status: claim_id, new_status."
+        ),
+    )
 
     s_app = sub.add_parser("approve", help="Approve a proposal by ID and expected content SHA-256")
     s_app.add_argument("--proposal-id", required=True)
