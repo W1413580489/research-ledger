@@ -75,7 +75,7 @@ lab --root ./my-study reconcile
 # Agent 提交候选决策卡（同一议题反复修改会复用同一张卡，不刷屏）
 lab --root ./my-study propose \
   --topic freeze-suite-a \
-  --event-type freeze_dataset \
+  --event-type activate_dataset_or_protocol \
   --title "冻结 Suite A v1 为正式评测集" \
   --scope suite-a \
   --payload-json '{"dataset_ref":"suite-a@v1","protocol_ref":"proto-v1"}'

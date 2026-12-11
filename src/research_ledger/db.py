@@ -1471,6 +1471,85 @@ class ResearchLedger:
             "审批凭据未通过服务端验签，且不在服务端已签发记录中（403 Forbidden）；请经由独立人类审批通道批复"
         )
 
+    def _validate_gated_payload(
+        self,
+        event_type: str,
+        payload: dict[str, Any],
+        *,
+        conn: sqlite3.Connection | None = None,
+    ) -> None:
+        """Fail fast on missing required keys or common mistyped aliases to prevent silent no-op approvals."""
+        if not isinstance(payload, dict):
+            raise ValidationError(f"{event_type} 的 payload 必须是 JSON 对象（dict）")
+
+        if event_type == "activate_dataset_or_protocol":
+            typo_map = {
+                "dataset_id": "dataset_ref",
+                "dataset": "dataset_ref",
+                "dataset_version": "dataset_ref",
+                "active_dataset": "dataset_ref",
+                "protocol_id": "protocol_ref",
+                "protocol": "protocol_ref",
+                "protocol_version": "protocol_ref",
+                "active_protocol": "protocol_ref",
+            }
+            bad = [f"{k} -> 请改用 {typo_map[k]}" for k in payload if k in typo_map]
+            if bad:
+                raise ValidationError(
+                    "activate_dataset_or_protocol 的 payload 存在易混写字段："
+                    + "；".join(bad)
+                )
+            ds = str(payload.get("dataset_ref") or "").strip()
+            proto = str(payload.get("protocol_ref") or "").strip()
+            if not ds and not proto:
+                raise ValidationError(
+                    "activate_dataset_or_protocol 的 payload 必须至少包含非空的 "
+                    "'dataset_ref' 或 'protocol_ref'"
+                    f"（当前传入字段：{sorted(payload.keys())}）"
+                )
+            return
+
+        if event_type == "change_active_objective":
+            typo_map = {
+                "objective": "objective_summary",
+                "active_objective": "objective_summary",
+                "plan": "plan_summary",
+                "active_plan": "plan_summary",
+            }
+            bad = [f"{k} -> 请改用 {typo_map[k]}" for k in payload if k in typo_map]
+            if bad:
+                raise ValidationError(
+                    "change_active_objective 的 payload 存在易混写字段："
+                    + "；".join(bad)
+                )
+            obj = str(payload.get("objective_summary") or "").strip()
+            pln = str(payload.get("plan_summary") or "").strip()
+            if not obj and not pln:
+                raise ValidationError(
+                    "change_active_objective 的 payload 必须至少包含非空的 "
+                    "'objective_summary' 或 'plan_summary'"
+                    f"（当前传入字段：{sorted(payload.keys())}）"
+                )
+            return
+
+        if event_type == "approve_experiment_plan":
+            missing = [k for k in ("plan_id", "title") if not str(payload.get(k) or "").strip()]
+            if missing:
+                raise ValidationError(
+                    f"approve_experiment_plan 的 payload 缺少必填字段：{', '.join(missing)}"
+                )
+            self.check_plan_freeze_prerequisites(payload)
+            return
+
+        if event_type == "adjudicate_claim_status":
+            missing = [k for k in ("claim_id", "new_status") if not str(payload.get(k) or "").strip()]
+            if missing:
+                raise ValidationError(
+                    f"adjudicate_claim_status 的 payload 缺少必填字段：{', '.join(missing)}"
+                )
+            self._check_claim_adjudication_prerequisites(payload, conn=conn)
+            return
+
     def submit_gated_change(
         self,
         *,
@@ -1487,10 +1566,7 @@ class ResearchLedger:
         - Path B: no verifiable matching receipt -> upsert pending proposal by topic_key (updates existing card)
         """
         self.vocab.validate("gated_event_type", event_type)
-        if event_type == "approve_experiment_plan":
-            self.check_plan_freeze_prerequisites(payload)
-        if event_type == "adjudicate_claim_status":
-            self._check_claim_adjudication_prerequisites(payload)
+        self._validate_gated_payload(event_type, payload)
 
         content_sha = proposal_content_sha256(
             event_type=event_type, title=title, grant_scope=grant_scope, payload=payload
@@ -1691,6 +1767,7 @@ class ResearchLedger:
             final_title = edited_title or str(row["title"])
             final_scope = edited_grant_scope or str(row["grant_scope"])
             final_payload = edited_payload if edited_payload is not None else current_payload
+            self._validate_gated_payload(str(row["event_type"]), final_payload, conn=conn)
             final_rev = int(row["proposal_revision"]) + (1 if edited_payload is not None else 0)
             final_sha = proposal_content_sha256(
                 event_type=str(row["event_type"]),
@@ -1775,17 +1852,22 @@ class ResearchLedger:
             )
         return {"status": "dismissed", "proposal_id": proposal_id}
 
-    def _check_claim_adjudication_prerequisites(self, payload: dict[str, Any]) -> None:
+    def _check_claim_adjudication_prerequisites(
+        self, payload: dict[str, Any], *, conn: sqlite3.Connection | None = None
+    ) -> None:
         new_status = self.vocab.validate("claim_status", payload["new_status"])
         if new_status in ("citable", "citable_restricted"):
             claim_id = payload["claim_id"]
-            with self._tx() as conn:
-                row = conn.execute(
-                    "SELECT c.claim_id, b.verification_status "
-                    "FROM claims c JOIN batches b ON c.batch_id = b.batch_id "
-                    "WHERE c.claim_id = ?",
-                    (claim_id,),
-                ).fetchone()
+            query = (
+                "SELECT c.claim_id, b.verification_status "
+                "FROM claims c JOIN batches b ON c.batch_id = b.batch_id "
+                "WHERE c.claim_id = ?"
+            )
+            if conn is not None:
+                row = conn.execute(query, (claim_id,)).fetchone()
+            else:
+                with self._tx() as tx_conn:
+                    row = tx_conn.execute(query, (claim_id,)).fetchone()
             if row is None:
                 raise PrerequisiteError(f"未找到待核准结论：{claim_id}", missing=["claim_exists"])
             if row["verification_status"] != "verified":

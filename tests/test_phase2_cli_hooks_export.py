@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from research_ledger import ConflictBlockedError, LedgerError, ProposalStaleError
+from research_ledger import ConflictBlockedError, LedgerError, ProposalStaleError, ValidationError
 from research_ledger.exporter import export_review_pack
 from research_ledger.hooks import run_ci_merge_check, validate_working_changes
 from research_ledger.project import init_project, sync_append_only_projections
@@ -251,3 +251,86 @@ def test_phase2_hooks_and_ci_merge_check_catch_violations(tmp_path: Path) -> Non
     (tmp_path / "02-相关文献.md").write_text(doc02_abs, encoding="utf-8")
     with pytest.raises(LedgerError, match="本机绝对路径"):
         export_review_pack(ledger, tmp_path / "pack_bad_abs", mode="formal")
+
+
+def test_phase2_gated_payload_validation_blocks_silent_noop(tmp_path: Path) -> None:
+    """Mistyped or empty gated payloads fail fast at propose & approve time instead of silently no-oping."""
+    ledger = init_project(
+        tmp_path,
+        project_name="Payload Validation Guard",
+        objective_summary="Initial goal",
+        plan_summary="Initial plan",
+        authority_mode="git_main_authority",
+    )
+
+    # 1. activate_dataset_or_protocol: mistyped `dataset_id` or `protocol_id` or empty payload -> ValidationError
+    with pytest.raises(ValidationError, match="dataset_ref"):
+        ledger.submit_gated_change(
+            topic_key="freeze-bad-1",
+            event_type="activate_dataset_or_protocol",
+            title="Wrong key dataset_id",
+            grant_scope="suite-a",
+            payload={"dataset_id": "suite-a@v1"},
+        )
+    with pytest.raises(ValidationError, match="protocol_ref"):
+        ledger.submit_gated_change(
+            topic_key="freeze-bad-2",
+            event_type="activate_dataset_or_protocol",
+            title="Partial wrong key protocol_id",
+            grant_scope="suite-a",
+            payload={"dataset_ref": "suite-a@v1", "protocol_id": "proto-v1"},
+        )
+    with pytest.raises(ValidationError, match="dataset_ref"):
+        ledger.submit_gated_change(
+            topic_key="freeze-bad-3",
+            event_type="activate_dataset_or_protocol",
+            title="Empty payload",
+            grant_scope="suite-a",
+            payload={},
+        )
+
+    # 2. change_active_objective: mistyped `objective` / `plan` or empty payload -> ValidationError
+    with pytest.raises(ValidationError, match="objective_summary"):
+        ledger.submit_gated_change(
+            topic_key="obj-bad-1",
+            event_type="change_active_objective",
+            title="Wrong key objective",
+            grant_scope="global",
+            payload={"objective": "New goal"},
+        )
+    with pytest.raises(ValidationError, match="objective_summary"):
+        ledger.submit_gated_change(
+            topic_key="obj-bad-2",
+            event_type="change_active_objective",
+            title="Empty objective payload",
+            grant_scope="global",
+            payload={"summary": "Only notes"},
+        )
+
+    # 3. Valid proposal passes, and edited_payload during approval is ALSO validated
+    valid = ledger.submit_gated_change(
+        topic_key="freeze-good",
+        event_type="activate_dataset_or_protocol",
+        title="Valid Freeze",
+        grant_scope="suite-a",
+        payload={"dataset_ref": "suite-a@v1"},
+    )
+    with pytest.raises(ValidationError, match="dataset_ref"):
+        ledger.approve_proposal(
+            proposal_id=valid["proposal_id"],
+            expected_content_sha256=valid["content_sha256"],
+            approver_id="pi",
+            role="human_approver",
+            verification_source="local_cli",
+            edited_payload={"dataset_id": "suite-a@v2"},
+        )
+    assert ledger.get_meta_snapshot()["active_dataset"] == ""
+
+    ledger.approve_proposal(
+        proposal_id=valid["proposal_id"],
+        expected_content_sha256=valid["content_sha256"],
+        approver_id="pi",
+        role="human_approver",
+        verification_source="local_cli",
+    )
+    assert ledger.get_meta_snapshot()["active_dataset"] == "suite-a@v1"

@@ -72,7 +72,7 @@ When a milestone requires freezing a dataset, changing active direction, or prom
 ```bash
 lab --root ./my-study propose \
   --topic freeze-suite-a \
-  --event-type freeze_dataset \
+  --event-type activate_dataset_or_protocol \
   --title "Freeze Suite A v1 as official benchmark" \
   --scope suite-a \
   --payload-json '{"dataset_ref":"suite-a@v1","protocol_ref":"proto-v1"}'

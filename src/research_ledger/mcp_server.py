@@ -469,7 +469,16 @@ class LedgerMCPServer:
                             "topic_key": {"type": "string"},
                             "event_type": {"type": "string"},
                             "grant_scope": {"type": "string"},
-                            "payload": {"type": "object"},
+                            "payload": {
+                            "type": "object",
+                            "description": (
+                                "Required keys by event_type — "
+                                "activate_dataset_or_protocol: dataset_ref and/or protocol_ref (NOT dataset_id/protocol_id); "
+                                "change_active_objective: objective_summary and/or plan_summary; "
+                                "approve_experiment_plan: plan_id, title (plus dataset_ref/protocol_ref/thresholds); "
+                                "adjudicate_claim_status: claim_id, new_status."
+                            ),
+                        },
                         },
                     },
                 }
@@ -614,7 +623,16 @@ class LedgerMCPServer:
                         },
                         "title": {"type": "string"},
                         "grant_scope": {"type": "string"},
-                        "payload": {"type": "object"},
+                        "payload": {
+                            "type": "object",
+                            "description": (
+                                "Required keys by event_type — "
+                                "activate_dataset_or_protocol: dataset_ref and/or protocol_ref (NOT dataset_id/protocol_id); "
+                                "change_active_objective: objective_summary and/or plan_summary; "
+                                "approve_experiment_plan: plan_id, title (plus dataset_ref/protocol_ref/thresholds); "
+                                "adjudicate_claim_status: claim_id, new_status."
+                            ),
+                        },
                         "approval_receipt": {"type": "object"},
                     },
                 },
