@@ -48,21 +48,17 @@ Every bucket maps 1-to-1 to a physical folder under `notes/<bucket_id>/` (browsa
 
 ---
 
-## Three Capture Surfaces (All Writing the Same `notes/*.md`)
+## Three Ways to Capture (All Writing the Same `notes/*.md`)
 
-### 1. Interactive Bilingual Panel (`--lang zh` / `--lang en`)
-- **Antigravity (SEP-1865 MCP Apps)**: Install the optional [research-ledger-field-notes](../plugins/antigravity/research-ledger-field-notes) plugin (or pass `--with-notes` / `--mode full`) and open **Field Notes** from the side pane `+` menu or sidebar (`ui://research-ledger/field-notes-panel`).
-- **Other Clients (Cursor / TRAE / Codex / Web Chat)**: Run a user-initiated loopback-only (`127.0.0.1`) copy of the exact same responsive UI with per-launch CSRF token protection:
-  ```bash
-  lab --root ./my-study note ui --lang en   # or --lang zh
-  ```
+### 1. Native MCP Apps Side-Pane Panel (Antigravity, `--lang zh` / `--lang en`)
+- Install the optional [research-ledger-field-notes](../plugins/antigravity/research-ledger-field-notes) plugin (or pass `--with-notes` / `--mode full`) and open **Field Notes** from the side pane `+` menu or sidebar (`ui://research-ledger/field-notes-panel`).
 - **Compact Two-Column Capture & Card-Based Browse**: Left column has verbatim excerpt, dynamic bucket chips, and AI source chips (`Claude`, `Gemini`, `GPT`, `DeepSeek`, `Codex`, `Other` + custom input); right column has short intent + save button (automatically resets all fields and buttons after saving). Click **Browse / 查看** for a search-only header, clickable bucket cards with inline **Edit** (blue) / **Delete** (red, with popup confirmation for non-empty buckets), and clean plain-text note cards with red **Archive**.
 
 ### 2. In-Chat Verbatim Capture (Any MCP Client)
-Ask your agent to save only the specific 2–3 sentences you care about (e.g., *"Save point #3 above into the counter bucket"*). The agent calls `note_capture` with `excerpt_verbatim` and replies with a single confirmation line.
+Paste or point to only the specific 2–3 sentences you care about in your main agent chat (e.g., *"Save point #3 above into the counter bucket"*). The agent calls `note_capture` with `excerpt_verbatim` and replies with a single confirmation line.
 
-### 3. One-Line Clipboard Capture (Web Chats & Any Window)
-Highlight the useful sentences in any browser chat (`Ctrl+C`), then run:
+### 3. One-Line Clipboard Capture (`lab note clip`)
+Highlight the useful sentences anywhere (`Ctrl+C`), then run:
 ```bash
 # Zero-friction dump into default bucket
 lab --root ./my-study note clip

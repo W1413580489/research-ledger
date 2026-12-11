@@ -1,12 +1,9 @@
-"""Phase 7 Automated Acceptance Tests: Field Notes (Zero-Pollution Snapshots, Custom Buckets, Isolation, SEP-1865 UI & Local CSRF)."""
+"""Phase 7 Automated Acceptance Tests: Field Notes (Zero-Pollution Snapshots, Custom Buckets, Isolation, SEP-1865 UI & Setup Wizard)."""
 
 from __future__ import annotations
 
 import json
 import subprocess
-import threading
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -21,7 +18,6 @@ from research_ledger.adapters import build_antigravity_field_notes_plugin_bundle
 from research_ledger.cli import main as cli_main, run_setup_wizard
 from research_ledger.exporter import export_review_pack
 from research_ledger.mcp_server import MCP_APP_MIME_TYPE, MCP_NOTES_APP_URI, LedgerMCPServer
-from research_ledger.notes import build_local_notes_ui_server
 from research_ledger.project import init_project
 
 
@@ -273,8 +269,8 @@ def test_field_notes_security_isolation_export_exclusion_and_promote(tmp_path: P
     assert any(p["plan_id"] == "plan-probe-01" for p in ledger.fetch_all_state()["plans"])
 
 
-def test_field_notes_standalone_mode_sep1865_ui_local_csrf_and_cli(tmp_path: Path) -> None:
-    """Verify --mode notes-only (no ledger.sqlite), SEP-1865 UI constraints, localhost CSRF, and `lab note` CLI."""
+def test_field_notes_standalone_mode_sep1865_ui_setup_wizard_and_cli(tmp_path: Path) -> None:
+    """Verify --mode notes-only (no ledger.sqlite), SEP-1865 UI constraints, bilingual setup wizard, and `lab note` CLI."""
     # 1. Standalone MCP server without any 00~08 or ledger.sqlite
     srv = LedgerMCPServer(None, root=tmp_path, mode="notes-only")
     assert not (tmp_path / ".research-lab" / "ledger.sqlite").exists()
@@ -325,73 +321,7 @@ def test_field_notes_standalone_mode_sep1865_ui_local_csrf_and_cli(tmp_path: Pat
     assert "Ctrl+V or paste here" in html_en
     assert "Why this matters" in html_en
 
-    # 3. Localhost `lab note ui` server enforces 127.0.0.1, per-launch CSRF token, and Origin check
-    store = FieldNotesStore(tmp_path)
-    httpd, csrf_token = build_local_notes_ui_server(store, port=0)
-    port = httpd.server_address[1]
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    base = f"http://127.0.0.1:{port}"
-    try:
-        with urllib.request.urlopen(base + "/", timeout=5) as resp:
-            assert resp.status == 200
-            served_html = resp.read().decode("utf-8")
-            assert csrf_token in served_html
-
-        # Missing CSRF token -> 401
-        req_no_tok = urllib.request.Request(
-            base + "/api/rpc",
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "note_pull", "arguments": {}}}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with pytest.raises(urllib.error.HTTPError) as exc_401:
-            urllib.request.urlopen(req_no_tok, timeout=5)
-        assert exc_401.value.code == 401
-
-        # Cross-origin CSRF attempt -> 403
-        req_evil = urllib.request.Request(
-            base + "/api/rpc",
-            data=b"{}",
-            headers={
-                "Content-Type": "application/json",
-                "X-FieldNotes-Token": csrf_token,
-                "Origin": "http://evil.example",
-            },
-            method="POST",
-        )
-        with pytest.raises(urllib.error.HTTPError) as exc_403:
-            urllib.request.urlopen(req_evil, timeout=5)
-        assert exc_403.value.code == 403
-
-        # Valid loopback request with CSRF token -> 200 and captures note
-        req_ok = urllib.request.Request(
-            base + "/api/rpc",
-            data=json.dumps({
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {
-                    "name": "note_capture",
-                    "arguments": {
-                        "excerpt_verbatim": "Saved via loopback UI",
-                        "bucket": "paper",
-                        "source_tool": "DeepSeek",
-                    },
-                },
-            }).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-FieldNotes-Token": csrf_token},
-            method="POST",
-        )
-        with urllib.request.urlopen(req_ok, timeout=5) as resp:
-            assert resp.status == 200
-            body = json.loads(resp.read().decode("utf-8"))
-            assert body["result"]["structuredContent"]["bucket"] == "03_paper_material"
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
-
-    # 4. CLI `lab note`, `setup-client`, interactive `lab setup` wizard & optional Antigravity plugin
+    # 3. CLI `lab note`, `setup-client`, interactive `lab setup` wizard & optional Antigravity plugin
     assert cli_main(["--root", str(tmp_path), "note", "add", "--text", "CLI note excerpt", "-b", "support", "-s", "GPT"]) == 0
     assert cli_main(["--root", str(tmp_path), "note", "bucket", "add", "--label", "实验灵感", "--alias", "ideas"]) == 0
     assert cli_main(["--root", str(tmp_path), "note", "bucket", "delete", "ideas"]) == 0

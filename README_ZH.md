@@ -11,7 +11,7 @@
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
 
-[English README](README.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [可选扩展：科研现场笔记](docs/FIELD_NOTES.md) · [中英双语术语词典](docs/GLOSSARY.md) · [存量项目迁移指南](docs/MIGRATION.md)
+[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [可选扩展：科研现场笔记](docs/FIELD_NOTES.md) · [中英双语术语词典](docs/GLOSSARY.md) · [存量项目迁移指南](docs/MIGRATION.md)
 
 </div>
 
@@ -119,6 +119,8 @@
 详细配置步骤见 [多客户端接入指南](docs/CLIENT_SETUP.md)。
 
 ## 快速开始
+
+> 第一次使用？推荐先看 [5 分钟上手教程](docs/TUTORIAL_ZH.md)，按真实一天流程串完主账本与可选现场笔记扩展。
 
 ```bash
 # 安装（Python 3.11+，零外部运行时依赖）

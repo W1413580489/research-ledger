@@ -24,7 +24,7 @@ from .evidence_store import EvidenceStore
 from .exporter import export_review_pack
 from .hashing import file_sha256
 from .hooks import install_pre_commit_hook, run_ci_merge_check, validate_working_changes
-from .notes import FieldNotesStore, read_clipboard_text, serve_local_notes_ui
+from .notes import FieldNotesStore, read_clipboard_text
 from .project import init_project, reconcile_workspace, sync_append_only_projections
 from .remote import RemoteMCPClient
 from .render import render_all_readonly_views
@@ -400,11 +400,6 @@ def build_parser() -> argparse.ArgumentParser:
     n_prom.add_argument("--scope", default=None)
     n_prom.add_argument("--payload-json", default="{}")
 
-    n_ui = note_sub.add_parser("ui", help="Open loopback-only (127.0.0.1) Field Notes graphical UI in browser")
-    n_ui.add_argument("--port", type=int, default=8770)
-    n_ui.add_argument("--lang", default=None, choices=["zh", "en"], help="UI language (auto-detects ledger language if omitted)")
-    n_ui.add_argument("--no-browser", action="store_true")
-
     n_bkt = note_sub.add_parser("bucket", help="Manage customizable physical Field Notes buckets")
     bkt_sub = n_bkt.add_subparsers(dest="bucket_cmd", required=True)
     bkt_sub.add_parser("list", help="List configured physical buckets")
@@ -551,19 +546,6 @@ def main(argv: list[str] | None = None) -> int:
             if ledger_opt is not None:
                 sync_append_only_projections(ledger_opt)
             _json_out(res)
-        elif args.note_cmd == "ui":
-            ui_lang = args.lang
-            if ui_lang is None and ledger_opt is not None:
-                try:
-                    ui_lang = str(ledger_opt.get_meta_snapshot().get("language") or "zh")
-                except Exception:
-                    ui_lang = "zh"
-            serve_local_notes_ui(
-                store,
-                port=args.port,
-                open_browser=not args.no_browser,
-                lang=ui_lang or "zh",
-            )
         elif args.note_cmd == "bucket":
             if args.bucket_cmd == "list":
                 _json_out({"buckets": store.list_buckets(), "last_source_tool": store.get_last_source_tool()})

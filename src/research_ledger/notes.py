@@ -8,16 +8,12 @@ Works seamlessly in two modes:
 
 from __future__ import annotations
 
-import hmac
 import json
 import re
-import secrets
 import subprocess
 import sys
 import uuid
-import webbrowser
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -965,7 +961,7 @@ class FieldNotesStore:
 
 
 # ----------------------------------------------------------------------
-# Shared Single-File HTML UI (SEP-1865 MCP App + Localhost `lab note ui`)
+# Single-File HTML UI (SEP-1865 MCP Apps Side-Pane)
 # Zero <form>, zero prompt()/confirm(), zero localStorage, zero external CDN.
 # ----------------------------------------------------------------------
 
@@ -1436,10 +1432,8 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 
 <script>
 (() => {
-  const LOCAL_TOKEN = "__LOCAL_TOKEN__";
   const UI_LANG = "__UI_LANG__" === "en" ? "en" : "zh";
   const IS_EN = UI_LANG === "en";
-  const IS_LOCAL_HTTP = LOCAL_TOKEN.length > 0 && !LOCAL_TOKEN.startsWith("__LOCAL_");
   const OTHER_LABEL = IS_EN ? "Other" : "其他";
   const AI_PRESETS = ["Claude", "Gemini", "GPT", "DeepSeek", "Codex", OTHER_LABEL];
 
@@ -1632,16 +1626,6 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   }
 
   function postRpc(method, params) {
-    if (IS_LOCAL_HTTP) {
-      return fetch("/api/rpc", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-FieldNotes-Token": LOCAL_TOKEN },
-        body: JSON.stringify({ jsonrpc: "2.0", id: reqSeq++, method, params: params || {} })
-      }).then((r) => r.json()).then((msg) => {
-        if (msg.error) throw new Error(msg.error.message || JSON.stringify(msg.error));
-        return msg.result;
-      });
-    }
     const id = reqSeq++;
     return new Promise((resolve, reject) => {
       pendingRpc.set(id, { resolve, reject });
@@ -1650,7 +1634,6 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   }
 
   function postNotify(method, params) {
-    if (IS_LOCAL_HTTP) return;
     window.parent.postMessage({ jsonrpc: "2.0", method, params: params || {} }, "*");
   }
 
@@ -2443,18 +2426,14 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 
   applyStaticI18n();
   renderAiChips();
-  if (IS_LOCAL_HTTP) {
-    refreshAll().catch(() => {});
-  } else {
-    postRpc("ui/initialize", {
-      appInfo: { name: "research-ledger-field-notes", version: "1.0.0" },
-      appCapabilities: {}
-    }).then((initRes) => {
-      applyTheme(initRes && initRes.hostContext);
-      postNotify("ui/notifications/initialized", {});
-      refreshAll();
-    }).catch(() => {});
-  }
+  postRpc("ui/initialize", {
+    appInfo: { name: "research-ledger-field-notes", version: "1.0.0" },
+    appCapabilities: {}
+  }).then((initRes) => {
+    applyTheme(initRes && initRes.hostContext);
+    postNotify("ui/notifications/initialized", {});
+    refreshAll();
+  }).catch(() => {});
 })();
 </script>
 </body>
@@ -2462,192 +2441,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 """
 
 
-def render_field_notes_html(*, local_token: str | None = None, lang: str = "zh") -> str:
-    """Return single-file self-contained Field Notes HTML (for MCP Apps or localhost `lab note ui`)."""
+def render_field_notes_html(*, lang: str = "zh") -> str:
+    """Return single-file self-contained Field Notes HTML for SEP-1865 MCP Apps."""
     ui_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
-    html = _FIELD_NOTES_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)
-    if local_token:
-        return html.replace("__LOCAL_TOKEN__", local_token)
-    return html
-
-
-def build_local_notes_ui_server(
-    store: FieldNotesStore,
-    *,
-    port: int = 0,
-    lang: str = "zh",
-) -> tuple[ThreadingHTTPServer, str]:
-    """Build a strictly loopback-only (`127.0.0.1`) Field Notes UI server protected by per-launch CSRF token."""
-    token = secrets.token_urlsafe(24)
-    html_bytes = render_field_notes_html(local_token=token, lang=lang).encode("utf-8")
-
-    def _dispatch_note_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
-        if name == "note_capture":
-            known = {
-                "excerpt_verbatim",
-                "bucket",
-                "human_intent_verbatim",
-                "intent_input_mode",
-                "user_prompts_verbatim",
-                "source_tool",
-                "origin_ref",
-                "trigger_condition",
-                "capturer_id",
-            }
-            extra = {k: v for k, v in args.items() if k not in known}
-            return store.capture_note(
-                excerpt_verbatim=str(args.get("excerpt_verbatim") or ""),
-                bucket=args.get("bucket"),
-                human_intent_verbatim=str(args.get("human_intent_verbatim") or ""),
-                intent_input_mode=args.get("intent_input_mode"),
-                user_prompts_verbatim=args.get("user_prompts_verbatim"),
-                source_tool=str(args.get("source_tool") or ""),
-                origin_ref=str(args.get("origin_ref") or ""),
-                trigger_condition=str(args.get("trigger_condition") or ""),
-                capturer_id=str(args.get("capturer_id") or "self"),
-                extra_fields=extra or None,
-            )
-        if name == "note_pull":
-            return store.pull_notes(
-                bucket=args.get("bucket"),
-                status=args.get("status"),
-                linked_node=args.get("linked_node"),
-                query=args.get("query"),
-                min_seq=args.get("min_seq"),
-                max_seq=args.get("max_seq"),
-                limit=int(args.get("limit", 20)),
-                include_archived=bool(args.get("include_archived", False)),
-                include_ai_speculation=bool(args.get("include_ai_speculation", False)),
-            )
-        if name == "note_mark":
-            return store.mark_note(
-                note_id=str(args["note_id"]),
-                bucket=args.get("bucket"),
-                status=args.get("status"),
-                linked_nodes=args.get("linked_nodes"),
-                add_nodes=args.get("add_nodes"),
-                trigger_condition=args.get("trigger_condition"),
-            )
-        if name == "note_manage_buckets":
-            act = str(args.get("action") or "list")
-            if act == "list":
-                return {"buckets": store.list_buckets(), "last_source_tool": store.get_last_source_tool()}
-            if act == "create":
-                return store.create_bucket(
-                    bucket_id=args.get("bucket_id"),
-                    label=str(args.get("label") or ""),
-                    label_en=args.get("label_en"),
-                    alias=args.get("alias"),
-                    description=str(args.get("description") or ""),
-                )
-            if act == "update":
-                return store.update_bucket(
-                    bucket_ref=str(args["bucket_ref"]),
-                    label=args.get("label"),
-                    label_en=args.get("label_en"),
-                    alias=args.get("alias"),
-                    description=args.get("description"),
-                    new_id=args.get("new_id"),
-                )
-            if act == "delete":
-                return store.delete_bucket(
-                    bucket_ref=str(args["bucket_ref"]),
-                    move_notes_to=str(args.get("move_notes_to") or "archive_discarded"),
-                )
-            raise ValidationError(f"不支持的分桶操作：{act}")
-        raise ValidationError(f"未知本机工具：{name}")
-
-    class _LocalUIHandler(BaseHTTPRequestHandler):
-        def _is_valid_loopback_origin(self) -> bool:
-            host = (self.headers.get("Host") or "").strip().lower()
-            allowed_hosts = {
-                f"127.0.0.1:{self.server.server_address[1]}",
-                f"localhost:{self.server.server_address[1]}",
-            }
-            if host and host not in allowed_hosts:
-                return False
-            origin = (self.headers.get("Origin") or "").strip().lower()
-            if origin and origin not in {f"http://{h}" for h in allowed_hosts}:
-                return False
-            return True
-
-        def do_GET(self) -> None:  # noqa: N802
-            if not self._is_valid_loopback_origin():
-                self.send_response(403)
-                self.end_headers()
-                return
-            if self.path not in ("/", "/index.html"):
-                self.send_response(404)
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(html_bytes)))
-            self.end_headers()
-            self.wfile.write(html_bytes)
-
-        def do_POST(self) -> None:  # noqa: N802
-            length = int(self.headers.get("Content-Length", "0"))
-            if not self._is_valid_loopback_origin() or self.path != "/api/rpc":
-                if 0 < length <= 65536:
-                    self.rfile.read(length)
-                self.send_response(403)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-            supplied = (self.headers.get("X-FieldNotes-Token") or "").strip()
-            if not supplied or not hmac.compare_digest(supplied, token):
-                if 0 < length <= 65536:
-                    self.rfile.read(length)
-                body = json.dumps({"error": {"code": -32001, "message": "Invalid or missing CSRF token"}}).encode("utf-8")
-                self.send_response(401)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
-
-            raw = self.rfile.read(length)
-            req = json.loads(raw.decode("utf-8"))
-            req_id = req.get("id")
-            try:
-                params = req.get("params") or {}
-                res = _dispatch_note_tool(str(params["name"]), dict(params.get("arguments") or {}))
-                resp = {"jsonrpc": "2.0", "id": req_id, "result": {"structuredContent": res, "isError": False}}
-            except (ValidationError, EvidenceSecurityError, LedgerError) as exc:
-                resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}}
-
-            body = json.dumps(resp, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            return
-
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), _LocalUIHandler)
-    return httpd, token
-
-
-def serve_local_notes_ui(
-    store: FieldNotesStore, *, port: int = 8770, open_browser: bool = True, lang: str = "zh"
-) -> None:
-    """Launch user-initiated loopback-only Field Notes UI for non-MCP-Apps clients."""
-    httpd, _ = build_local_notes_ui_server(store, port=port, lang=lang)
-    actual_port = httpd.server_address[1]
-    url = f"http://127.0.0.1:{actual_port}/"
-    print(f"Field Notes local UI running at {url} (loopback 127.0.0.1 only, Ctrl+C to stop)")
-    if open_browser:
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        httpd.server_close()
+    return _FIELD_NOTES_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)

@@ -11,7 +11,7 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
 
-[中文文档](README_ZH.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Optional Extension: Field Notes](docs/FIELD_NOTES.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
+[中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Optional Extension: Field Notes](docs/FIELD_NOTES.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
 
 </div>
 
@@ -119,6 +119,8 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 See full configuration details in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
 
 ## Quick Start
+
+> New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and the optional Field Notes extension.
 
 ```bash
 # Install (Python 3.11+, zero runtime dependencies)
