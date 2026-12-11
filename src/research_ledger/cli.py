@@ -12,13 +12,19 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .adapters import SUPPORTED_CLIENTS, build_antigravity_plugin_bundle, generate_client_config
+from .adapters import (
+    SUPPORTED_CLIENTS,
+    build_antigravity_field_notes_plugin_bundle,
+    build_antigravity_plugin_bundle,
+    generate_client_config,
+)
 from .auth import init_auth_tokens, load_auth_tokens
 from .db import ResearchLedger
 from .evidence_store import EvidenceStore
 from .exporter import export_review_pack
 from .hashing import file_sha256
 from .hooks import install_pre_commit_hook, run_ci_merge_check, validate_working_changes
+from .notes import FieldNotesStore, read_clipboard_text, serve_local_notes_ui
 from .project import init_project, reconcile_workspace, sync_append_only_projections
 from .remote import RemoteMCPClient
 from .render import render_all_readonly_views
@@ -32,6 +38,155 @@ def _json_out(data: Any) -> None:
 
 def _load_ledger(root: str) -> ResearchLedger:
     return ResearchLedger(Path(root))
+
+
+def run_setup_wizard(
+    *,
+    project_root: str = ".",
+    lang: str | None = None,
+    mode: str | None = None,
+    with_notes: bool = False,
+    client: str | None = None,
+    transport: str | None = None,
+    remote_url: str = "http://127.0.0.1:8765/mcp",
+    out_dir: str | None = None,
+    non_interactive: bool = False,
+    input_fn: Any = input,
+    output_fn: Any = print,
+) -> dict[str, Any]:
+    """Interactive (or flag-driven) setup wizard to choose language, optional extensions, and MCP client."""
+
+    def _ask_choice(prompt_text: str, options: list[tuple[str, str]], default_val: str) -> str:
+        output_fn(prompt_text)
+        default_idx = 1
+        for idx, (val, desc) in enumerate(options, start=1):
+            marker = " [default]" if val == default_val else ""
+            output_fn(f"  {idx}. {desc}{marker}")
+            if val == default_val:
+                default_idx = idx
+        raw = str(input_fn(f"Select [1-{len(options)}] (Enter={default_idx}): ") or "").strip()
+        if not raw:
+            return default_val
+        if raw.isdigit():
+            i = int(raw)
+            if 1 <= i <= len(options):
+                return options[i - 1][0]
+        lower = raw.lower()
+        for val, _ in options:
+            if val.lower() == lower:
+                return val
+        return default_val
+
+    # 1. Language selection
+    if lang:
+        chosen_lang = "en" if lang.lower().startswith("en") else "zh"
+    elif non_interactive:
+        chosen_lang = "zh"
+    else:
+        chosen_lang = _ask_choice(
+            "\n[1/4] Select language / 选择语言版本:",
+            [("zh", "中文 (zh)"), ("en", "English (en)")],
+            "zh",
+        )
+
+    is_en = chosen_lang == "en"
+
+    # 2. Extension / Mode selection
+    if mode:
+        chosen_mode = "full" if (with_notes and mode == "core") else mode
+    elif with_notes:
+        chosen_mode = "full"
+    elif non_interactive:
+        chosen_mode = "core"
+    else:
+        chosen_mode = _ask_choice(
+            "\n[2/4] Select modules / optional extensions:" if is_en else "\n[2/4] 选择核心功能与可选扩展：",
+            [
+                (
+                    "core",
+                    "Core Research Ledger only (recommended default)" if is_en else "仅核心科研账本 Core（默认推荐，不含扩展）",
+                ),
+                (
+                    "full",
+                    "Core Research Ledger + Optional Field Notes extension" if is_en else "核心科研账本 + 可选「科研现场笔记」扩展（Field Notes）",
+                ),
+                (
+                    "notes-only",
+                    "Standalone Field Notes extension only (no 00~08 ledger)" if is_en else "仅独立启用「科研现场笔记」扩展（不初始化 00~08 账本）",
+                ),
+            ],
+            "core",
+        )
+
+    # 3. Client selection
+    if client:
+        chosen_client = client
+    elif non_interactive:
+        chosen_client = "codex"
+    else:
+        client_opts = [(c, c) for c in SUPPORTED_CLIENTS]
+        chosen_client = _ask_choice(
+            "\n[3/4] Select target AI client:" if is_en else "\n[3/4] 选择要接入的 AI 客户端：",
+            client_opts,
+            "antigravity",
+        )
+
+    # 4. Transport selection
+    if transport:
+        chosen_transport = transport
+    elif non_interactive:
+        chosen_transport = "stdio"
+    else:
+        chosen_transport = _ask_choice(
+            "\n[4/4] Select MCP transport:" if is_en else "\n[4/4] 选择 MCP 传输方式：",
+            [
+                ("stdio", "Local stdio (single machine)" if is_en else "本地 stdio（单机推荐）"),
+                ("http", "Streamable HTTP (cross-machine / remote)" if is_en else "Streamable HTTP（跨机协作）"),
+            ],
+            "stdio",
+        )
+
+    result: dict[str, Any] = {
+        "lang": chosen_lang,
+        "mode": chosen_mode,
+        "with_notes": chosen_mode in ("full", "notes-only"),
+        "client": chosen_client,
+        "transport": chosen_transport,
+    }
+
+    if chosen_client == "antigravity" and out_dir:
+        base_out = Path(out_dir).resolve()
+        bundles: dict[str, str] = {}
+        if chosen_mode in ("core", "full"):
+            core_dir = base_out / "research-ledger" if chosen_mode == "full" else base_out
+            bundles["core_plugin"] = str(
+                build_antigravity_plugin_bundle(
+                    core_dir,
+                    project_root=project_root,
+                    mode=chosen_mode,
+                    lang=chosen_lang,
+                )
+            )
+        if chosen_mode == "notes-only":
+            bundles["field_notes_plugin"] = str(
+                build_antigravity_field_notes_plugin_bundle(
+                    base_out,
+                    project_root=project_root,
+                    lang=chosen_lang,
+                )
+            )
+        result["plugin_bundles"] = bundles
+    else:
+        result["config"] = generate_client_config(
+            chosen_client,
+            project_root=project_root,
+            transport=chosen_transport,
+            remote_url=remote_url,
+            mode=chosen_mode,
+            lang=chosen_lang,
+        )
+
+    return result
 
 
 def _cmd_hook_pre_commit(ledger: ResearchLedger) -> int:
@@ -118,10 +273,26 @@ def build_parser() -> argparse.ArgumentParser:
     auth_init = auth_sub.add_parser("init", help="Generate random role tokens into gitignored .research-lab/auth_tokens.json")
     auth_init.add_argument("--overwrite", action="store_true")
 
+    s_wiz = sub.add_parser(
+        "setup",
+        help="Interactive setup wizard: choose language (zh/en), optional Field Notes extension, and AI client",
+    )
+    s_wiz.add_argument("--lang", default=None, choices=["zh", "en"])
+    s_wiz.add_argument("--mode", default=None, choices=["core", "full", "notes-only"])
+    s_wiz.add_argument("--with-notes", action="store_true", help="Enable optional Field Notes extension")
+    s_wiz.add_argument("--client", default=None, choices=list(SUPPORTED_CLIENTS))
+    s_wiz.add_argument("--transport", default=None, choices=["stdio", "http"])
+    s_wiz.add_argument("--url", default="http://127.0.0.1:8765/mcp")
+    s_wiz.add_argument("--out-dir", default=None, help="Output directory when exporting Antigravity plugin bundle(s)")
+    s_wiz.add_argument("--non-interactive", action="store_true", help="Skip prompts and use flags/defaults")
+
     s_setup = sub.add_parser("setup-client", help="Generate verified MCP config for a target client")
     s_setup.add_argument("client", choices=list(SUPPORTED_CLIENTS))
     s_setup.add_argument("--transport", default="stdio", choices=["stdio", "http"])
     s_setup.add_argument("--url", default="http://127.0.0.1:8765/mcp")
+    s_setup.add_argument("--mode", default="core", choices=["core", "full", "notes-only"])
+    s_setup.add_argument("--with-notes", action="store_true", help="Enable optional Field Notes extension alongside core")
+    s_setup.add_argument("--lang", default="zh", choices=["zh", "en"])
     s_setup.add_argument("--out-dir", default=None, help="Output dir when generating Antigravity plugin bundle")
 
     sub.add_parser("glossary", help="Print bilingual (ZH/EN) <-> Machine Enum glossary")
@@ -180,6 +351,80 @@ def build_parser() -> argparse.ArgumentParser:
     ev_push.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
     ev_push.add_argument("--token", default=None, help="Bearer token for remote push (or RESEARCH_LEDGER_TOKEN)")
 
+    s_note = sub.add_parser("note", help="Field Notes: zero-pollution cognitive snapshots & customizable buckets")
+    note_sub = s_note.add_subparsers(dest="note_cmd", required=True)
+
+    n_clip = note_sub.add_parser("clip", help="Capture verbatim text directly from system clipboard (0 LLM)")
+    n_clip.add_argument("-b", "--bucket", default=None, help="Bucket ID, alias, or label (defaults to first active bucket)")
+    n_clip.add_argument("-m", "--intent", default="", help="Optional short verbatim human intent")
+    n_clip.add_argument("-s", "--source", default="", help="Source AI / tool (e.g. Claude, Gemini, GPT, DeepSeek)")
+    n_clip.add_argument("--prompt", action="append", default=[], help="Optional verbatim user prompt (repeatable)")
+    n_clip.add_argument("--trigger", default="", help="Optional IF-THEN memo for conditional reserve")
+
+    n_add = note_sub.add_parser("add", help="Capture verbatim excerpt from --text, --file, or --from-clipboard")
+    n_add.add_argument("--text", default=None, help="Verbatim excerpt text")
+    n_add.add_argument("--file", default=None, help="Read verbatim excerpt from a file")
+    n_add.add_argument("--from-clipboard", action="store_true", help="Read verbatim excerpt from system clipboard")
+    n_add.add_argument("-b", "--bucket", default=None)
+    n_add.add_argument("-m", "--intent", default="")
+    n_add.add_argument("-s", "--source", default="")
+    n_add.add_argument("--prompt", action="append", default=[])
+    n_add.add_argument("--trigger", default="")
+    n_add.add_argument("--origin-ref", default="")
+
+    for cmd_name in ("pull", "list"):
+        n_pull = note_sub.add_parser(cmd_name, help="Pull Field Notes by bucket/status/keyword/node")
+        n_pull.add_argument("-b", "--bucket", default=None)
+        n_pull.add_argument("--status", default=None, choices=["raw", "linked", "consumed", "archived"])
+        n_pull.add_argument("--node", default=None)
+        n_pull.add_argument("-q", "--query", default=None)
+        n_pull.add_argument("--min-seq", type=int, default=None)
+        n_pull.add_argument("--max-seq", type=int, default=None)
+        n_pull.add_argument("--limit", type=int, default=20)
+        n_pull.add_argument("--include-archived", action="store_true")
+
+    n_mark = note_sub.add_parser("mark", help="Move bucket or update frontmatter status/nodes without altering body")
+    n_mark.add_argument("note_id")
+    n_mark.add_argument("-b", "--bucket", default=None)
+    n_mark.add_argument("--status", default=None, choices=["raw", "linked", "consumed", "archived"])
+    n_mark.add_argument("--add-node", action="append", default=[])
+    n_mark.add_argument("--trigger", default=None)
+
+    n_prom = note_sub.add_parser("promote", help="Promote a mature Field Note into a formal 04 draft or proposal")
+    n_prom.add_argument("note_id")
+    n_prom.add_argument("--to", required=True, choices=["draft_plan", "proposal"])
+    n_prom.add_argument("--title", required=True)
+    n_prom.add_argument("--plan-id", default=None)
+    n_prom.add_argument("--topic", default=None)
+    n_prom.add_argument("--event-type", default=None)
+    n_prom.add_argument("--scope", default=None)
+    n_prom.add_argument("--payload-json", default="{}")
+
+    n_ui = note_sub.add_parser("ui", help="Open loopback-only (127.0.0.1) Field Notes graphical UI in browser")
+    n_ui.add_argument("--port", type=int, default=8770)
+    n_ui.add_argument("--lang", default=None, choices=["zh", "en"], help="UI language (auto-detects ledger language if omitted)")
+    n_ui.add_argument("--no-browser", action="store_true")
+
+    n_bkt = note_sub.add_parser("bucket", help="Manage customizable physical Field Notes buckets")
+    bkt_sub = n_bkt.add_subparsers(dest="bucket_cmd", required=True)
+    bkt_sub.add_parser("list", help="List configured physical buckets")
+    b_add = bkt_sub.add_parser("add", help="Create a new custom physical bucket")
+    b_add.add_argument("--id", default=None)
+    b_add.add_argument("--label", required=True)
+    b_add.add_argument("--label-en", default=None)
+    b_add.add_argument("--alias", default=None)
+    b_add.add_argument("--desc", default="")
+    b_edit = bkt_sub.add_parser("edit", help="Edit or rename an existing bucket")
+    b_edit.add_argument("bucket_ref")
+    b_edit.add_argument("--label", default=None)
+    b_edit.add_argument("--label-en", default=None)
+    b_edit.add_argument("--alias", default=None)
+    b_edit.add_argument("--desc", default=None)
+    b_edit.add_argument("--rename-id", default=None)
+    b_del = bkt_sub.add_parser("delete", help="Delete a non-system bucket (migrates notes to archive_discarded by default)")
+    b_del.add_argument("bucket_ref")
+    b_del.add_argument("--move-to", default="archive_discarded")
+
     return p
 
 
@@ -190,10 +435,36 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "setup":
+        res = run_setup_wizard(
+            project_root=args.root,
+            lang=args.lang,
+            mode=args.mode,
+            with_notes=args.with_notes,
+            client=args.client,
+            transport=args.transport,
+            remote_url=args.url,
+            out_dir=args.out_dir,
+            non_interactive=args.non_interactive,
+        )
+        _json_out(res)
+        return 0
+
     if args.command == "setup-client":
+        effective_mode = "full" if (args.with_notes and args.mode == "core") else args.mode
         if args.client == "antigravity" and args.out_dir:
-            out_path = build_antigravity_plugin_bundle(Path(args.out_dir), project_root=args.root)
-            _json_out({"plugin_bundle": str(out_path)})
+            if effective_mode == "notes-only":
+                out_path = build_antigravity_field_notes_plugin_bundle(
+                    Path(args.out_dir), project_root=args.root, lang=args.lang
+                )
+            else:
+                out_path = build_antigravity_plugin_bundle(
+                    Path(args.out_dir),
+                    project_root=args.root,
+                    mode=effective_mode,
+                    lang=args.lang,
+                )
+            _json_out({"plugin_bundle": str(out_path), "mode": effective_mode, "lang": args.lang})
         else:
             _json_out(
                 generate_client_config(
@@ -201,8 +472,124 @@ def main(argv: list[str] | None = None) -> int:
                     project_root=args.root,
                     transport=args.transport,
                     remote_url=args.url,
+                    mode=effective_mode,
+                    lang=args.lang,
                 )
             )
+        return 0
+
+    if args.command == "note":
+        root_path = Path(args.root).resolve()
+        ledger_opt = ResearchLedger(root_path) if (root_path / ".research-lab" / "ledger.sqlite").exists() else None
+        store = FieldNotesStore(root_path, ledger=ledger_opt)
+        if args.note_cmd == "clip":
+            raw_text = read_clipboard_text()
+            _json_out(
+                store.capture_note(
+                    excerpt_verbatim=raw_text,
+                    bucket=args.bucket,
+                    human_intent_verbatim=args.intent,
+                    user_prompts_verbatim=args.prompt,
+                    source_tool=args.source,
+                    trigger_condition=args.trigger,
+                )
+            )
+        elif args.note_cmd == "add":
+            if args.from_clipboard:
+                excerpt = read_clipboard_text()
+            elif args.file:
+                excerpt = Path(args.file).read_text(encoding="utf-8")
+            elif args.text is not None:
+                excerpt = args.text
+            else:
+                excerpt = sys.stdin.read()
+            _json_out(
+                store.capture_note(
+                    excerpt_verbatim=excerpt,
+                    bucket=args.bucket,
+                    human_intent_verbatim=args.intent,
+                    user_prompts_verbatim=args.prompt,
+                    source_tool=args.source,
+                    origin_ref=args.origin_ref,
+                    trigger_condition=args.trigger,
+                )
+            )
+        elif args.note_cmd in ("pull", "list"):
+            _json_out(
+                store.pull_notes(
+                    bucket=args.bucket,
+                    status=args.status,
+                    linked_node=args.node,
+                    query=args.query,
+                    min_seq=args.min_seq,
+                    max_seq=args.max_seq,
+                    limit=args.limit,
+                    include_archived=args.include_archived,
+                )
+            )
+        elif args.note_cmd == "mark":
+            _json_out(
+                store.mark_note(
+                    note_id=args.note_id,
+                    bucket=args.bucket,
+                    status=args.status,
+                    add_nodes=args.add_node or None,
+                    trigger_condition=args.trigger,
+                )
+            )
+        elif args.note_cmd == "promote":
+            res = store.promote_note(
+                note_id=args.note_id,
+                target=args.to,
+                title=args.title,
+                plan_id=args.plan_id,
+                topic_key=args.topic,
+                event_type=args.event_type,
+                grant_scope=args.scope,
+                payload=json.loads(args.payload_json),
+            )
+            if ledger_opt is not None:
+                sync_append_only_projections(ledger_opt)
+            _json_out(res)
+        elif args.note_cmd == "ui":
+            ui_lang = args.lang
+            if ui_lang is None and ledger_opt is not None:
+                try:
+                    ui_lang = str(ledger_opt.get_meta_snapshot().get("language") or "zh")
+                except Exception:
+                    ui_lang = "zh"
+            serve_local_notes_ui(
+                store,
+                port=args.port,
+                open_browser=not args.no_browser,
+                lang=ui_lang or "zh",
+            )
+        elif args.note_cmd == "bucket":
+            if args.bucket_cmd == "list":
+                _json_out({"buckets": store.list_buckets(), "last_source_tool": store.get_last_source_tool()})
+            elif args.bucket_cmd == "add":
+                _json_out(
+                    store.create_bucket(
+                        bucket_id=args.id,
+                        label=args.label,
+                        label_en=args.label_en,
+                        alias=args.alias,
+                        description=args.desc,
+                    )
+                )
+            elif args.bucket_cmd == "edit":
+                _json_out(
+                    store.update_bucket(
+                        bucket_ref=args.bucket_ref,
+                        label=args.label,
+                        label_en=args.label_en,
+                        alias=args.alias,
+                        description=args.desc,
+                        new_id=args.rename_id,
+                    )
+                )
+            elif args.bucket_cmd == "delete":
+                _json_out(store.delete_bucket(bucket_ref=args.bucket_ref, move_notes_to=args.move_to))
         return 0
 
     if args.command == "glossary":

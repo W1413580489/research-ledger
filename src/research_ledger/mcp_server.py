@@ -26,12 +26,14 @@ from .errors import (
     ValidationError,
 )
 from .evidence_store import EvidenceStore
+from .notes import FieldNotesStore, render_field_notes_html
 from .project import sync_append_only_projections
 from .render import render_08_current_status
 
 PROTOCOL_VERSION = "2025-03-26"
 MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
 MCP_APP_URI = "ui://research-ledger/review-panel"
+MCP_NOTES_APP_URI = "ui://research-ledger/field-notes-panel"
 
 _MCP_APP_REVIEW_HTML = """<!doctype html>
 <html lang="zh-CN">
@@ -279,14 +281,34 @@ class LedgerMCPServer:
 
     def __init__(
         self,
-        ledger: ResearchLedger,
+        ledger: ResearchLedger | None = None,
         *,
+        root: Path | None = None,
+        mode: str = "core",
+        lang: str | None = None,
         role_tokens: dict[str, str] | None = None,
         default_role: str = "agent",
         require_auth: bool = False,
     ) -> None:
+        if mode not in ("core", "full", "notes-only"):
+            raise ValidationError(f"不支持的服务模式：{mode!r}（仅支持 core / full / notes-only）")
+        if mode in ("core", "full") and ledger is None:
+            raise ValidationError(f"{mode} 模式必须提供 ResearchLedger 实例")
+        self.mode = mode
         self.ledger = ledger
-        self.evidence = EvidenceStore(ledger)
+        self.root = ledger.root if ledger is not None else Path(root or ".").resolve()
+        if lang is not None:
+            self.lang = "en" if str(lang).strip().lower().startswith("en") else "zh"
+        elif ledger is not None and ledger.db_path.exists():
+            try:
+                detected = str(ledger.get_meta_snapshot().get("language") or "zh")
+            except Exception:
+                detected = "zh"
+            self.lang = "en" if detected.lower().startswith("en") else "zh"
+        else:
+            self.lang = "zh"
+        self.evidence = EvidenceStore(ledger) if ledger is not None else None
+        self.notes = FieldNotesStore(self.root, ledger=ledger) if mode in ("full", "notes-only") else None
         self.role_tokens: dict[str, str] = dict(role_tokens or {})
         self.default_role = default_role
         self.require_auth = require_auth
@@ -312,7 +334,152 @@ class LedgerMCPServer:
     def delete_session(self, session_id: str) -> bool:
         return self.sessions.pop(session_id, None) is not None
 
+    def _field_notes_tool_definitions(self) -> list[dict[str, Any]]:
+        tools: list[dict[str, Any]] = [
+            {
+                "name": "note_capture",
+                "title": "Capture Field Note",
+                "description": (
+                    "Capture a user-selected verbatim excerpt into a physical bucket with automatic objective context snapshot. "
+                    "STRICT ANTI-POLLUTION: NEVER pass AI summaries, interpretations, or analysis; copy user prompts & excerpt verbatim."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["excerpt_verbatim"],
+                    "properties": {
+                        "excerpt_verbatim": {
+                            "type": "string",
+                            "description": "Exact user-selected snippet to save verbatim (do not summarize or paste full reply).",
+                        },
+                        "bucket": {
+                            "type": "string",
+                            "description": "Bucket ID, alias, or label (defaults to the first active bucket).",
+                        },
+                        "human_intent_verbatim": {
+                            "type": "string",
+                            "description": "Optional short verbatim note in the user's own words (leave empty if omitted).",
+                        },
+                        "intent_input_mode": {
+                            "type": "string",
+                            "enum": ["voice_verbatim", "text_short", "none"],
+                        },
+                        "user_prompts_verbatim": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional exact verbatim copy of the last 1-2 user prompts that triggered this snippet (DO NOT paraphrase).",
+                        },
+                        "source_tool": {
+                            "type": "string",
+                            "description": "Source AI or tool name (e.g. Claude, Gemini, GPT, DeepSeek, Codex).",
+                        },
+                        "origin_ref": {"type": "string"},
+                        "trigger_condition": {
+                            "type": "string",
+                            "description": "Optional IF-THEN memo for conditional reserve notes.",
+                        },
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_NOTES_APP_URI}},
+            },
+            {
+                "name": "note_pull",
+                "title": "Field Notes",
+                "description": (
+                    "Pull captured Field Notes by bucket/status/keyword/node/seq (returns immutable human intent, snapshot & excerpt only by default; "
+                    "opens the interactive Field Notes side-pane panel when called with {})."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "bucket": {"type": "string"},
+                        "status": {"type": "string", "enum": ["raw", "linked", "consumed", "archived"]},
+                        "linked_node": {"type": "string"},
+                        "query": {"type": "string"},
+                        "min_seq": {"type": "integer"},
+                        "max_seq": {"type": "integer"},
+                        "limit": {"type": "integer", "default": 20},
+                        "include_archived": {"type": "boolean", "default": False},
+                        "include_ai_speculation": {"type": "boolean", "default": False},
+                    },
+                },
+                "_meta": {
+                    "ui": {"resourceUri": MCP_NOTES_APP_URI},
+                    "com.google.antigravity/ui": {
+                        "entrypoints": [
+                            {"type": "aux_pane", "title": "Field Notes"},
+                            {"type": "global", "title": "Field Notes"},
+                        ]
+                    },
+                },
+            },
+            {
+                "name": "note_mark",
+                "title": "Mark or Move Field Note",
+                "description": "Update a Field Note's frontmatter (bucket, status, linked_nodes, trigger_condition) without mutating immutable body.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["note_id"],
+                    "properties": {
+                        "note_id": {"type": "string"},
+                        "bucket": {"type": "string"},
+                        "status": {"type": "string", "enum": ["raw", "linked", "consumed", "archived"]},
+                        "linked_nodes": {"type": "array", "items": {"type": "string"}},
+                        "add_nodes": {"type": "array", "items": {"type": "string"}},
+                        "trigger_condition": {"type": "string"},
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_NOTES_APP_URI}},
+            },
+            {
+                "name": "note_manage_buckets",
+                "title": "Manage Field Note Buckets",
+                "description": "List, create, edit/rename, or safely delete custom physical buckets (deleting a non-empty bucket migrates notes to archive_discarded by default).",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["action"],
+                    "properties": {
+                        "action": {"type": "string", "enum": ["list", "create", "update", "delete"]},
+                        "bucket_ref": {"type": "string"},
+                        "bucket_id": {"type": "string"},
+                        "new_id": {"type": "string"},
+                        "label": {"type": "string"},
+                        "label_en": {"type": "string"},
+                        "alias": {"type": "string"},
+                        "description": {"type": "string"},
+                        "move_notes_to": {"type": "string", "default": "archive_discarded"},
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_NOTES_APP_URI}},
+            },
+        ]
+        if self.mode == "full" and self.ledger is not None:
+            tools.append(
+                {
+                    "name": "note_promote",
+                    "title": "Promote Field Note to Ledger",
+                    "description": "Explicitly promote a mature Field Note into a formal 04 draft plan or gated proposal, marking the note consumed.",
+                    "inputSchema": {
+                        "type": "object",
+                        "required": ["note_id", "target", "title"],
+                        "properties": {
+                            "note_id": {"type": "string"},
+                            "target": {"type": "string", "enum": ["draft_plan", "proposal"]},
+                            "title": {"type": "string"},
+                            "plan_id": {"type": "string"},
+                            "topic_key": {"type": "string"},
+                            "event_type": {"type": "string"},
+                            "grant_scope": {"type": "string"},
+                            "payload": {"type": "object"},
+                        },
+                    },
+                }
+            )
+        return tools
+
     def tool_definitions(self) -> list[dict[str, Any]]:
+        if self.mode == "notes-only":
+            return self._field_notes_tool_definitions()
+        assert self.ledger is not None
         vocab = self.ledger.vocab
         return [
             {
@@ -511,6 +678,7 @@ class LedgerMCPServer:
                 },
                 "_meta": {"ui": {"visibility": ["app"]}},
             },
+            *(self._field_notes_tool_definitions() if self.mode == "full" else []),
         ]
 
     def call_tool(
@@ -523,6 +691,110 @@ class LedgerMCPServer:
     ) -> dict[str, Any]:
         args = arguments or {}
         role = self.resolve_role(auth_token, require_auth=require_auth)
+
+        # Field Notes optional extension tools (only enabled in `full` or `notes-only` modes; blocked for blind_reviewer)
+        if name.startswith("note_"):
+            if self.mode == "core" or self.notes is None:
+                raise ValidationError(
+                    "Field Notes 扩展未启用（当前为默认 core 模式）；请使用 `--with-notes` / `--mode full` 或 `--mode notes-only` 启动"
+                )
+            if role == "blind_reviewer":
+                raise PermissionDeniedError("盲核审阅角色禁止读写科研现场笔记（403 Forbidden）")
+            if name == "note_capture":
+                known_keys = {
+                    "excerpt_verbatim",
+                    "bucket",
+                    "human_intent_verbatim",
+                    "intent_input_mode",
+                    "user_prompts_verbatim",
+                    "source_tool",
+                    "origin_ref",
+                    "trigger_condition",
+                    "capturer_id",
+                }
+                extra_fields = {k: v for k, v in args.items() if k not in known_keys}
+                return self.notes.capture_note(
+                    excerpt_verbatim=str(args.get("excerpt_verbatim") or ""),
+                    bucket=args.get("bucket"),
+                    human_intent_verbatim=str(args.get("human_intent_verbatim") or ""),
+                    intent_input_mode=args.get("intent_input_mode"),
+                    user_prompts_verbatim=args.get("user_prompts_verbatim"),
+                    source_tool=str(args.get("source_tool") or ""),
+                    origin_ref=str(args.get("origin_ref") or ""),
+                    trigger_condition=str(args.get("trigger_condition") or ""),
+                    capturer_id=str(args.get("capturer_id") or role),
+                    extra_fields=extra_fields or None,
+                )
+            if name == "note_pull":
+                return self.notes.pull_notes(
+                    bucket=args.get("bucket"),
+                    status=args.get("status"),
+                    linked_node=args.get("linked_node"),
+                    query=args.get("query"),
+                    min_seq=args.get("min_seq"),
+                    max_seq=args.get("max_seq"),
+                    limit=int(args.get("limit", 20)),
+                    include_archived=bool(args.get("include_archived", False)),
+                    include_ai_speculation=bool(args.get("include_ai_speculation", False)),
+                )
+            if name == "note_mark":
+                return self.notes.mark_note(
+                    note_id=str(args["note_id"]),
+                    bucket=args.get("bucket"),
+                    status=args.get("status"),
+                    linked_nodes=args.get("linked_nodes"),
+                    add_nodes=args.get("add_nodes"),
+                    trigger_condition=args.get("trigger_condition"),
+                )
+            if name == "note_manage_buckets":
+                act = str(args.get("action") or "list")
+                if act == "list":
+                    return {
+                        "buckets": self.notes.list_buckets(),
+                        "last_source_tool": self.notes.get_last_source_tool(),
+                    }
+                if act == "create":
+                    return self.notes.create_bucket(
+                        bucket_id=args.get("bucket_id"),
+                        label=str(args.get("label") or ""),
+                        label_en=args.get("label_en"),
+                        alias=args.get("alias"),
+                        description=str(args.get("description") or ""),
+                    )
+                if act == "update":
+                    return self.notes.update_bucket(
+                        bucket_ref=str(args["bucket_ref"]),
+                        label=args.get("label"),
+                        label_en=args.get("label_en"),
+                        alias=args.get("alias"),
+                        description=args.get("description"),
+                        new_id=args.get("new_id"),
+                    )
+                if act == "delete":
+                    return self.notes.delete_bucket(
+                        bucket_ref=str(args["bucket_ref"]),
+                        move_notes_to=str(args.get("move_notes_to") or "archive_discarded"),
+                    )
+                raise ValidationError(f"不支持的分桶操作：{act}")
+            if name == "note_promote":
+                if self.mode == "notes-only" or self.ledger is None:
+                    raise ValidationError("独立 notes-only 模式未挂载正式账本，不支持 note_promote")
+                res = self.notes.promote_note(
+                    note_id=str(args["note_id"]),
+                    target=str(args["target"]),
+                    title=str(args["title"]),
+                    plan_id=args.get("plan_id"),
+                    topic_key=args.get("topic_key"),
+                    event_type=args.get("event_type"),
+                    grant_scope=args.get("grant_scope"),
+                    payload=args.get("payload"),
+                    actor=role,
+                )
+                sync_append_only_projections(self.ledger)
+                return res
+
+        if self.mode == "notes-only" or self.ledger is None or self.evidence is None:
+            raise ValidationError(f"当前处于独立 notes-only 模式，未启用账本工具：{name}")
 
         if name == "get_current_status":
             snap = self.ledger.get_meta_snapshot()
@@ -731,23 +1003,33 @@ class LedgerMCPServer:
             if method == "tools/list":
                 return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": self.tool_definitions()}}
             if method == "resources/list":
+                resources: list[dict[str, Any]] = []
+                if self.mode in ("core", "full"):
+                    resources.append(
+                        {
+                            "uri": MCP_APP_URI,
+                            "name": "Research Ledger Proposal Review Panel",
+                            "mimeType": MCP_APP_MIME_TYPE,
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        }
+                    )
+                if self.mode in ("full", "notes-only"):
+                    resources.append(
+                        {
+                            "uri": MCP_NOTES_APP_URI,
+                            "name": "Field Notes Capture & Bucket Panel",
+                            "mimeType": MCP_APP_MIME_TYPE,
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        }
+                    )
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    "result": {
-                        "resources": [
-                            {
-                                "uri": MCP_APP_URI,
-                                "name": "Research Ledger Proposal Review Panel",
-                                "mimeType": MCP_APP_MIME_TYPE,
-                                "_meta": {"ui": {"prefersBorder": False}},
-                            }
-                        ]
-                    },
+                    "result": {"resources": resources},
                 }
             if method == "resources/read":
                 uri = params.get("uri")
-                if uri == MCP_APP_URI:
+                if uri == MCP_APP_URI and self.mode in ("core", "full"):
                     return {
                         "jsonrpc": "2.0",
                         "id": req_id,
@@ -757,6 +1039,21 @@ class LedgerMCPServer:
                                     "uri": uri,
                                     "mimeType": MCP_APP_MIME_TYPE,
                                     "text": _MCP_APP_REVIEW_HTML,
+                                    "_meta": {"ui": {"prefersBorder": False}},
+                                }
+                            ]
+                        },
+                    }
+                if uri == MCP_NOTES_APP_URI and self.mode in ("full", "notes-only"):
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "contents": [
+                                {
+                                    "uri": uri,
+                                    "mimeType": MCP_APP_MIME_TYPE,
+                                    "text": render_field_notes_html(lang=self.lang),
                                     "_meta": {"ui": {"prefersBorder": False}},
                                 }
                             ]
@@ -1130,6 +1427,23 @@ class LedgerMCPServer:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="research-ledger-mcp")
     parser.add_argument("--root", default=".", help="Project root directory")
+    parser.add_argument(
+        "--mode",
+        default="core",
+        choices=["core", "full", "notes-only"],
+        help="Server mode: core (default, main ledger only), full (ledger + optional Field Notes), or notes-only (standalone Field Notes)",
+    )
+    parser.add_argument(
+        "--with-notes",
+        action="store_true",
+        help="Opt-in shortcut to enable the optional Field Notes extension alongside the core ledger (sets --mode full)",
+    )
+    parser.add_argument(
+        "--lang",
+        default=None,
+        choices=["zh", "en"],
+        help="UI language for interactive panels (auto-detects from initialized ledger if omitted)",
+    )
     parser.add_argument("--transport", default="stdio", choices=["stdio", "http"])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -1162,9 +1476,13 @@ def main(argv: list[str] | None = None) -> int:
             "请先执行 `lab --root <dir> auth init` 或通过 --agent-token 等参数传入凭据"
         )
 
-    ledger = ResearchLedger(root)
+    effective_mode = "full" if (args.with_notes and args.mode == "core") else args.mode
+    ledger = None if effective_mode == "notes-only" else ResearchLedger(root)
     srv = LedgerMCPServer(
         ledger,
+        root=root,
+        mode=effective_mode,
+        lang=args.lang,
         role_tokens=tokens,
         default_role="agent",
         require_auth=(args.transport == "http" and require_http_auth),

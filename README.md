@@ -11,7 +11,7 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
 
-[中文文档](README_ZH.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
+[中文文档](README_ZH.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Optional Extension: Field Notes](docs/FIELD_NOTES.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
 
 </div>
 
@@ -50,6 +50,20 @@ This repository ships **two drop-in integration modes** powered by the exact sam
 **2. Multi-State Proposal Decision Cards (`Approved`, `PROPOSAL_STALE` Diff Guard, `403 Blocked`, `Deferred` & `Dismissed`):**
 
 ![Multi-State Proposal Decision Cards](docs/images/decision-cards-states-en.jpg)
+
+## Optional Extension: Field Notes (On-Demand)
+
+> **Opt-in by design**: By default, `research-ledger-mcp` runs in **`--mode core`** (main Research Ledger only, zero extra tools or panels). Enable **Field Notes** only when you need an informal sidecar for fleeting multi-AI insights.
+
+![Field Notes Optional Extension Preview](docs/images/field-notes-preview-en.jpg)
+
+- **Zero AI Summary Pollution**: Captures only your verbatim excerpt and short intent into customizable physical buckets (`notes/<bucket>/`), automatically pinned to `ledger_seq` & Git branch, while mechanically rejecting AI summary/analysis fields and locking Sections 1–2 with `immutable_sha256`.
+- **Card-Based Bilingual UI (`--lang en` / `--lang zh`)**: Clean two-column quick capture (auto-resets after save), clickable bucket cards with inline edit / safe delete (non-empty buckets prompt before migrating notes to `Archive`), and plain-text note cards stripped of Markdown noise.
+- **Strict Isolation**: Never leaks into `08`, `TIMELINE.md`, or `lab export --mode formal`, and returns `403` for `blind_reviewer`.
+- **Three Ways to Enable On Demand**:
+  1. Run the interactive wizard `lab --root ./my-study setup` to choose language (`en`/`zh`), client, and whether to enable Field Notes;
+  2. Pass `--with-notes` (or `--mode full`) alongside the core ledger, or `--mode notes-only` to use Field Notes standalone without `00~08`;
+  3. For Antigravity, install the separate optional plugin [plugins/antigravity/research-ledger-field-notes](plugins/antigravity/research-ledger-field-notes) (while [plugins/antigravity/research-ledger](plugins/antigravity/research-ledger) stays Core-only). See [docs/FIELD_NOTES.md](docs/FIELD_NOTES.md).
 
 ## Document Skeleton (`00~08` & Profile Mapping)
 
@@ -95,7 +109,7 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 | Client | Transport | Setup Command | Approval Surface |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --out-dir ...` (or use `plugins/antigravity/research-ledger/`) | MCP Apps side-pane (`text/html;profile=mcp-app`) + Terminal TUI |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab setup` or `lab setup-client antigravity --out-dir ...` (Core: [research-ledger](plugins/antigravity/research-ledger), Optional: [field-notes](plugins/antigravity/research-ledger-field-notes)) | MCP Apps side-pane (`text/html;profile=mcp-app`) + Terminal TUI |
 | **OpenAI Codex CLI** | `stdio` / Streamable HTTP | `lab setup-client codex` (`config.toml` + `AGENTS.md`) | Server-side 403 + Terminal `lab review` / Git PR |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | Terminal `lab review` / Git PR |
 | **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy` (`.workbuddy/mcp.json`) | Terminal `lab review` / Git PR |
@@ -129,8 +143,11 @@ lab --root ./my-study init \
 # 2. Generate per-role MCP auth tokens & HMAC approval signing key (gitignored automatically)
 lab --root ./my-study auth init
 
-# 3. Generate verified configuration for your AI client
-lab --root ./my-study setup-client codex --transport stdio
+# 3. Interactive setup wizard: choose language (en/zh), optional extensions (core / +Field Notes / notes-only), and AI client
+lab --root ./my-study setup
+# Or generate a client config directly with flags (defaults to --mode core):
+# lab --root ./my-study setup-client codex --transport stdio --lang en --mode core
+# lab --root ./my-study setup-client codex --transport stdio --lang en --with-notes
 
 # 4. Open the zero-port interactive terminal approval panel (local or --remote)
 lab --root ./my-study review

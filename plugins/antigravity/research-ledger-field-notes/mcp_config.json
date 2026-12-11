@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "research-ledger-field-notes": {
+      "command": "research-ledger-mcp",
+      "args": [
+        "--root",
+        ".",
+        "--transport",
+        "stdio",
+        "--mode",
+        "notes-only",
+        "--lang",
+        "zh"
+      ]
+    }
+  }
+}

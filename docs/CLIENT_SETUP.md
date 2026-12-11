@@ -9,16 +9,45 @@ Research Ledger exposes standard **MCP JSON-RPC 2.0** over both `stdio` and **St
 
 ---
 
-## 1. Antigravity (Plugin + Skill + MCP Apps Review Panel)
+## 0. Interactive Setup Wizard (Choose Language & Optional Extensions) / 交互式配置向导
 
-Antigravity supports bundling Skills, Rules, MCP servers, and interactive MCP Apps (`text/html;profile=mcp-app`) in one plugin directory.
+Run `lab setup` once after installing to pick your **language (`zh` / `en`)**, **modules** (`core` main ledger only [default], `full` ledger + optional Field Notes, or `notes-only` standalone), **AI client**, and **transport** (`stdio` / `http`):
 
-1. Copy `plugins/antigravity/research-ledger/` to `~/.gemini/config/plugins/research-ledger/` (or generate a project-bound bundle with):
-   ```bash
-   lab --root /path/to/project setup-client antigravity --out-dir ~/.gemini/config/plugins/research-ledger
-   ```
-2. Edit `--root` in `mcp_config.json` to point to your project directory (or switch to `serverUrl` for a shared Streamable HTTP server).
-3. Open **Proposal Review** from the side pane `+` menu or sidebar (`list_pending_proposals` entrypoint).
+```bash
+lab --root /path/to/project setup
+```
+
+You can also pass flags non-interactively via `setup` or `setup-client`:
+
+```bash
+# Default core ledger only (English UI)
+lab --root /path/to/project setup-client codex --lang en --mode core
+
+# Opt-in: Core ledger + optional Field Notes extension (Chinese UI)
+lab --root /path/to/project setup-client codex --lang zh --with-notes
+
+# Standalone optional Field Notes extension only (no 00~08 ledger needed)
+lab --root /path/to/notes setup-client codex --lang en --mode notes-only
+```
+
+---
+
+## 1. Antigravity (Core Plugin + Optional Field Notes Extension)
+
+Antigravity supports bundling Skills, Rules, MCP servers, and interactive MCP Apps (`text/html;profile=mcp-app`) in separate plugin directories:
+
+- **Core Research Ledger** (`plugins/antigravity/research-ledger/`, `--mode core` — default):
+  ```bash
+  lab --root /path/to/project setup-client antigravity --lang zh --mode core \
+    --out-dir ~/.gemini/config/plugins/research-ledger
+  ```
+- **Optional Field Notes Extension** (`plugins/antigravity/research-ledger-field-notes/`, install only if needed):
+  ```bash
+  lab --root /path/to/project setup-client antigravity --lang zh --mode notes-only \
+    --out-dir ~/.gemini/config/plugins/research-ledger-field-notes
+  ```
+- Or bundle both into a single MCP server via `--with-notes` (`--mode full`).
+- Open **Proposal Review** (and **Field Notes** if installed) from the side pane `+` menu or sidebar.
 
 ---
 

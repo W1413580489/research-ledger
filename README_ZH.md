@@ -11,7 +11,7 @@
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
 
-[English README](README.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [中英双语术语词典](docs/GLOSSARY.md) · [存量项目迁移指南](docs/MIGRATION.md)
+[English README](README.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [可选扩展：科研现场笔记](docs/FIELD_NOTES.md) · [中英双语术语词典](docs/GLOSSARY.md) · [存量项目迁移指南](docs/MIGRATION.md)
 
 </div>
 
@@ -50,6 +50,20 @@
 **2. 候选决策卡多状态治理示例（已批准生效 / `PROPOSAL_STALE` 防篡改拦截 / `403` 越权拦截 / 已暂缓与已丢弃）：**
 
 ![候选决策卡多状态治理示例](docs/images/decision-cards-states-zh.jpg)
+
+## 可选扩展：科研现场笔记（Field Notes · 按需启用）
+
+> **默认不开启，按需选用**：`research-ledger-mcp` 默认以 **`--mode core`** 启动，仅加载核心科研账本工具与审批面板；只有当你确实需要跨 AI 随手记录灵感/反例/论文素材时，再按需开启 **Field Notes** 扩展。
+
+![科研现场笔记可选扩展界面示例](docs/images/field-notes-preview-zh.jpg)
+
+- **零 AI 摘要污染 + 正文不可变锁**：只原字保存你选中的那几句摘录与简短意图，自动落盘到可自定义物理分桶（`notes/<分桶>/`）并自动快照当前 `ledger_seq` 与 Git 分支；服务端硬拒 AI 摘要/解读字段，并以 `immutable_sha256` 锁定正文防篡改。
+- **中英双语卡片式交互（`--lang zh` / `--lang en`）**：简洁双栏速记页（保存后自动完整复位），查看页顶部仅保留搜索，分桶与内容均采用卡片式点击浏览，支持卡片原地编辑、非空删桶弹窗确认（内容自动迁入「归档」零丢件）及纯文字易读排版。
+- **与正式账本严格物理隔离**：`notes/` 绝不进入 `08`、`TIMELINE.md` 与 `lab export --mode formal`，`blind_reviewer` 角色调用一律返回 `403`。
+- **三种按需启用方式**：
+  1. 运行交互式配置向导 `lab --root ./my-study setup`，一步自选**语言版本（中文 / English）**、**目标客户端**以及**是否开启 Field Notes 扩展**；
+  2. 启动或生成配置时按需附加 `--with-notes`（与主账本共用）或 `--mode notes-only`（脱离 `00~08` 独立使用）；
+  3. Antigravity 用户可将核心插件 [plugins/antigravity/research-ledger](plugins/antigravity/research-ledger) 与独立可选扩展插件 [plugins/antigravity/research-ledger-field-notes](plugins/antigravity/research-ledger-field-notes) 按需分别安装。详见 [docs/FIELD_NOTES.md](docs/FIELD_NOTES.md)。
 
 ## 核心文档结构（`00~08` 明细与双模板对照）
 
@@ -95,7 +109,7 @@
 
 | 客户端 | 传输协议 | 一键配置命令 | 审批交互方式 |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --out-dir ...`（内置 [插件包](plugins/antigravity/research-ledger)） | MCP Apps 侧边面板（`text/html;profile=mcp-app`）+ 终端 TUI |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab setup` 或 `lab setup-client antigravity --out-dir ...`（核心：[research-ledger](plugins/antigravity/research-ledger)，可选扩展：[field-notes](plugins/antigravity/research-ledger-field-notes)） | MCP Apps 侧边面板（`text/html;profile=mcp-app`）+ 终端 TUI |
 | **OpenAI Codex CLI** | `stdio` / Streamable HTTP | `lab setup-client codex`（`config.toml` + `AGENTS.md`） | 服务端 403 硬拦截 + 终端 `lab review` / Git PR |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae`（`.trae/mcp.json`） | 终端 `lab review` / Git PR |
 | **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy`（`.workbuddy/mcp.json`） | 终端 `lab review` / Git PR |
@@ -129,8 +143,11 @@ lab --root ./my-study init \
 # 2. 一键生成隔离的 4 角色凭据与 HMAC 审批签名密钥（均自动写入 .gitignore）
 lab --root ./my-study auth init
 
-# 3. 一键生成对应客户端标准配置
-lab --root ./my-study setup-client codex --transport stdio
+# 3. 交互式配置向导：一步自选语言版本（zh/en）、是否启用 Field Notes 可选扩展及目标客户端
+lab --root ./my-study setup
+# 或通过参数直接生成指定客户端配置（默认 --mode core 仅含核心账本）：
+# lab --root ./my-study setup-client codex --transport stdio --lang zh --mode core
+# lab --root ./my-study setup-client codex --transport stdio --lang zh --with-notes
 
 # 4. 打开零端口终端交互审批面板（支持本地或 --remote 远程审批）
 lab --root ./my-study review

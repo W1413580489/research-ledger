@@ -12,6 +12,7 @@ from .errors import (
     ProposalStaleError,
     ValidationError,
 )
+from .notes import FieldNotesStore
 from .profiles import Profile, load_profile
 from .vocab import DEFAULT_VOCAB, Vocabulary
 
@@ -21,6 +22,7 @@ __all__ = [
     "ConflictBlockedError",
     "DEFAULT_VOCAB",
     "EvidenceSecurityError",
+    "FieldNotesStore",
     "LedgerError",
     "PermissionDeniedError",
     "PrerequisiteError",

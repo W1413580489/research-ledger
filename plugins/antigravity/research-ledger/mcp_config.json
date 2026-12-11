@@ -6,7 +6,11 @@
         "--root",
         ".",
         "--transport",
-        "stdio"
+        "stdio",
+        "--mode",
+        "core",
+        "--lang",
+        "zh"
       ]
     }
   }

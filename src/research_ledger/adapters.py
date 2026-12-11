@@ -27,14 +27,20 @@ def generate_client_config(
     transport: str = "stdio",
     remote_url: str = "http://127.0.0.1:8765/mcp",
     server_name: str = "research-ledger",
+    mode: str = "core",
+    lang: str = "zh",
 ) -> dict[str, Any]:
     """Generate official-spec-compliant configuration snippet & target path for the given client."""
     if client not in SUPPORTED_CLIENTS:
         raise ValueError(f"Unsupported client {client!r}; supported: {', '.join(SUPPORTED_CLIENTS)}")
     if transport not in ("stdio", "http"):
         raise ValueError("transport must be 'stdio' or 'http'")
+    if mode not in ("core", "full", "notes-only"):
+        raise ValueError("mode must be 'core', 'full', or 'notes-only'")
+    clean_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
 
     root_arg = str(project_root)
+    stdio_args = ["--root", root_arg, "--transport", "stdio", "--mode", mode, "--lang", clean_lang]
 
     if client == "antigravity":
         mcp_cfg = (
@@ -42,7 +48,7 @@ def generate_client_config(
                 "mcpServers": {
                     server_name: {
                         "command": "research-ledger-mcp",
-                        "args": ["--root", root_arg, "--transport", "stdio"],
+                        "args": stdio_args,
                     }
                 }
             }
@@ -68,19 +74,25 @@ def generate_client_config(
         }
 
     if client == "codex":
+        disabled_line = (
+            ""
+            if mode == "notes-only"
+            else 'disabled_tools = ["approve_proposal", "defer_proposal", "dismiss_proposal"]\n'
+        )
         if transport == "stdio":
+            args_toml = ", ".join(f'"{a}"' for a in stdio_args)
             toml = (
                 f"[mcp_servers.{server_name}]\n"
                 'command = "research-ledger-mcp"\n'
-                f'args = ["--root", "{root_arg}", "--transport", "stdio"]\n'
-                'disabled_tools = ["approve_proposal", "defer_proposal", "dismiss_proposal"]\n'
+                f"args = [{args_toml}]\n"
+                f"{disabled_line}"
             )
         else:
             toml = (
                 f"[mcp_servers.{server_name}]\n"
                 f'url = "{remote_url}"\n'
                 'bearer_token_env_var = "RESEARCH_LEDGER_TOKEN"\n'
-                'disabled_tools = ["approve_proposal", "defer_proposal", "dismiss_proposal"]\n'
+                f"{disabled_line}"
             )
         return {
             "client": client,
@@ -99,7 +111,7 @@ def generate_client_config(
                 "mcpServers": {
                     server_name: {
                         "command": "research-ledger-mcp",
-                        "args": ["--root", root_arg, "--transport", "stdio"],
+                        "args": stdio_args,
                     }
                 }
             }
@@ -127,7 +139,7 @@ def generate_client_config(
                 "mcpServers": {
                     server_name: {
                         "command": "research-ledger-mcp",
-                        "args": ["--root", root_arg, "--transport", "stdio"],
+                        "args": stdio_args,
                     }
                 }
             }
@@ -151,6 +163,7 @@ def generate_client_config(
 
     if client == "deepseek-harness":
         if transport == "stdio":
+            args_yaml = ", ".join(f'"{a}"' for a in stdio_args)
             yml = (
                 "- insert:\n"
                 f"  - id: {server_name}-mcp\n"
@@ -159,7 +172,7 @@ def generate_client_config(
                 f'      serverName: "{server_name}"\n'
                 '      transport: "stdio"\n'
                 '      command: "research-ledger-mcp"\n'
-                f'      args: ["--root", "{root_arg}", "--transport", "stdio"]\n'
+                f"      args: [{args_yaml}]\n"
             )
         else:
             yml = (
@@ -195,7 +208,7 @@ def generate_client_config(
             "mcpServers": {
                 server_name: {
                     "command": "research-ledger-mcp",
-                    "args": ["--root", root_arg, "--transport", "stdio"],
+                    "args": stdio_args,
                 }
             }
         }
@@ -223,6 +236,8 @@ def build_antigravity_plugin_bundle(
     output_dir: Path,
     *,
     project_root: str = ".",
+    mode: str = "core",
+    lang: str = "zh",
 ) -> Path:
     """Write a spec-compliant Antigravity plugin bundle (only valid plugin.json top-level fields)."""
     out = Path(output_dir).resolve()
@@ -247,7 +262,13 @@ def build_antigravity_plugin_bundle(
         json.dumps(plugin_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    mcp_cfg = generate_client_config("antigravity", project_root=project_root, transport="stdio")
+    mcp_cfg = generate_client_config(
+        "antigravity",
+        project_root=project_root,
+        transport="stdio",
+        mode=mode,
+        lang=lang,
+    )
     (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
 
     skill_src = _DATA_TEMPLATES / "SKILL.md"
@@ -267,9 +288,73 @@ def build_antigravity_plugin_bundle(
     )
 
     (out / "README.md").write_text(
-        "# Research Ledger Plugin for Antigravity\n\n"
+        "# Research Ledger Plugin for Antigravity (Core)\n\n"
         "Copy this directory to `~/.gemini/config/plugins/research-ledger/` and update `--root` in "
-        "`mcp_config.json` to your project directory (or point to a shared Streamable HTTP server).\n",
+        "`mcp_config.json` to your project directory (or point to a shared Streamable HTTP server).\n\n"
+        "To also install the optional **Field Notes** extension, copy "
+        "`plugins/antigravity/research-ledger-field-notes/` or run `lab setup`.\n",
+        encoding="utf-8",
+    )
+    return out
+
+
+def build_antigravity_field_notes_plugin_bundle(
+    output_dir: Path,
+    *,
+    project_root: str = ".",
+    lang: str = "zh",
+) -> Path:
+    """Write the optional standalone Field Notes Antigravity plugin bundle (on-demand extension)."""
+    out = Path(output_dir).resolve()
+    (out / "skills" / "field-notes").mkdir(parents=True, exist_ok=True)
+
+    plugin_json = {
+        "name": "research-ledger-field-notes",
+        "displayName": "Field Notes (Optional Extension)",
+        "version": "0.2.1",
+        "description": (
+            "Optional zero-pollution Field Notes extension for Research Ledger: capture verbatim "
+            "multi-AI excerpts into customizable physical buckets with automatic context snapshots."
+        ),
+        "suggestedPrompts": [
+            "Open the Field Notes panel to capture or browse verbatim excerpts",
+            "Save the highlighted sentences above into Counter & Risk verbatim without summarizing",
+            "Pull my recent Field Notes from Paper Material without AI speculation",
+        ],
+    }
+    (out / "plugin.json").write_text(
+        json.dumps(plugin_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    mcp_cfg = generate_client_config(
+        "antigravity",
+        project_root=project_root,
+        transport="stdio",
+        server_name="research-ledger-field-notes",
+        mode="notes-only",
+        lang=lang,
+    )
+    (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
+
+    (out / "skills" / "field-notes" / "SKILL.md").write_text(
+        "---\n"
+        "name: field-notes\n"
+        "description: Optional Field Notes extension discipline — zero-pollution verbatim capture into customizable physical buckets.\n"
+        "---\n\n"
+        "# Field Notes Optional Extension Skill\n\n"
+        "1. **Human-Initiated Only**: Call `note_capture` ONLY when the user explicitly asks to save a snippet. Never auto-capture in the background.\n"
+        "2. **Verbatim & Zero AI Pollution**: Save only the exact sentences indicated by the user. Never pass `summary`, `analysis`, `interpretation`, or `tags`.\n"
+        "3. **Verbatim Trigger Prompts**: If passing `user_prompts_verbatim`, copy the user's exact prompt verbatim without paraphrasing.\n"
+        "4. **One-Line Confirmation**: After saving, reply with one brief confirmation line (e.g. `Saved to Counter & Risk (id: ...)`). Do not ask follow-up organizing questions.\n"
+        "5. **Clean Retrieval**: Call `note_pull(..., include_ai_speculation=false)` by default so human intent, objective snapshot, and verbatim excerpt are shown cleanly.\n",
+        encoding="utf-8",
+    )
+
+    (out / "README.md").write_text(
+        "# Field Notes Optional Extension for Antigravity\n\n"
+        "Install this plugin **only if you want the optional Field Notes sidecar**.\n\n"
+        "Copy this directory to `~/.gemini/config/plugins/research-ledger-field-notes/` and adjust `--root` "
+        "and `--lang` (`zh` or `en`) in `mcp_config.json`.\n",
         encoding="utf-8",
     )
     return out
