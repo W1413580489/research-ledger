@@ -66,3 +66,11 @@ class ConflictBlockedError(LedgerError):
     def __init__(self, message: str, conflicts: list[dict[str, Any]]) -> None:
         super().__init__(message)
         self.conflicts = conflicts
+
+
+class LedgerUnboundError(LedgerError):
+    """Raised in multi-project mode when a read/write request has no explicit ledger binding."""
+
+    def __init__(self, message: str, *, binding_info: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.binding_info = binding_info or {}

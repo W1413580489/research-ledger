@@ -24,7 +24,7 @@ function element(classes = "") {
   };
 }
 
-async function run(version, caps, failure) {
+async function run(version, caps, failure, canReview = false) {
   const dom = {};
   for (const [, id, cls] of html.matchAll(/id="([^"]+)"(?: class="([^"]+)")?/g)) {
     dom[id] = element(cls);
@@ -43,7 +43,7 @@ async function run(version, caps, failure) {
     const result = msg.method === "ui/initialize"
       ? {protocolVersion:version, hostCapabilities:caps, hostContext:{theme:"light"}}
       : msg.params.name === "approve_proposal" ? {isError:true,content:[{text:"403 Forbidden"}]}
-      : {structuredContent:{buckets, notes:[], proposals, bucket:msg.params.arguments.bucket || "unclassified"}};
+      : {structuredContent:{buckets, notes:[], proposals, can_review:canReview, bucket:msg.params.arguments.bucket || "unclassified"}};
     queueMicrotask(() => receive({source:parent, data:{jsonrpc:"2.0", id:msg.id, result}}));
   }};
   vm.runInNewContext(script, {
@@ -66,6 +66,11 @@ async function run(version, caps, failure) {
   if (!notes) {
     const card = dom.cards.children[0];
     assert.equal(card.querySelector(".summary").textContent,"Check");
+    if (!canReview) {
+      assert.equal(card.querySelector(".actions").hidden,true);
+      assert.match(dom.reviewMode.textContent,/仅供查看/);
+      return;
+    }
     card.querySelector(".btn-edit").onclick();
     const input = card.querySelector(".editor").querySelector("textarea");
     input.value = "null";
@@ -109,6 +114,7 @@ async function run(version, caps, failure) {
 
 (async () => {
   await run("2026-01-26", {serverTools:{}});
+  if (!notes) await run("2026-01-26", {serverTools:{}}, null, true);
   await run("unknown", {serverTools:{}}, /version/);
   await run("2026-01-26", {}, /serverTools/);
 })().catch(err => { console.error(err); process.exitCode = 1; });

@@ -24,15 +24,24 @@ import json
 from typing import Any
 
 from .errors import ValidationError
-from .mcp_apps import PANEL_PALETTE, PANEL_THEME_JS, APP_BRIDGE, LOCAL_HTTP_BRIDGE
+from .mcp_apps import (
+    APP_BRIDGE,
+    BINDING_WIDGET_CSS,
+    BINDING_WIDGET_JS,
+    LOCAL_HTTP_BRIDGE,
+    PANEL_PALETTE,
+    PANEL_THEME_JS,
+    panel_html,
+    render_app_bridge,
+)
 from .vocab import DEFAULT_VOCAB
 
 _RESEARCH_REVIEW_UI_TEMPLATE = r"""<!doctype html>
-<html lang="zh-CN">
+<html lang="__HTML_LANG__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Research Review · 研究复盘</title>
+<title>__PANEL_TITLE__</title>
 <style>
 __PALETTE__
   * { scrollbar-width: thin; scrollbar-color: var(--color-border-primary) transparent; }
@@ -625,13 +634,15 @@ __PALETTE__
     font-size: 12px; line-height: 1.55;
     white-space: pre-wrap; word-break: break-word;
   }
+__BINDING_CSS__
 </style>
 </head>
 <body>
 <div id="appShell">
   <div class="topbar">
     <div class="topbar-left">
-      <h2 id="appTitle">Research Review · 研究复盘</h2>
+      <h2 id="appTitle">__PANEL_TITLE__</h2>
+      <span id="bindingMount"></span>
       <span id="projectBadge" class="sub-badge hidden"></span>
       <span id="seqBadge" class="sub-badge hidden"></span>
       <span id="readonlyBadge" class="pill pill-info">只读</span>
@@ -813,7 +824,6 @@ __PALETTE__
   const vDisp = (dom, key) => (VOCAB.display_terms[dom] && VOCAB.display_terms[dom][key]) || `${key}${IS_EN ? " (unrecognized)" : "（未识别）"}`;
 
   const T = IS_EN ? {
-    title: "Research Review",
     readonly: "Read-Only",
     tabRoadmap: "Roadmap",
     tabTimeline: "Decision Timeline",
@@ -966,7 +976,6 @@ __PALETTE__
     sourceLoading: "Loading authorized source...",
     loadFailed: "Load failed: ",
   } : {
-    title: "Research Review · 研究复盘",
     readonly: "只读",
     tabRoadmap: "研究路线演进图",
     tabTimeline: "研究决策时间线回放",
@@ -1151,8 +1160,6 @@ __PALETTE__
 
   function applyStaticI18n() {
     document.documentElement.lang = IS_EN ? "en" : "zh-CN";
-    document.title = T.title;
-    document.getElementById("appTitle").textContent = T.title;
     document.getElementById("readonlyBadge").textContent = T.readonly;
     document.getElementById("tabRoadmap").textContent = T.tabRoadmap;
     document.getElementById("tabTimeline").textContent = T.tabTimeline;
@@ -3893,8 +3900,22 @@ __PANEL_THEME__
   applyStaticI18n();
   const initialHash = (typeof location !== "undefined" && location.hash) ? location.hash.replace("#", "").toLowerCase() : "";
   const startView = (initialHash === "experiments" || initialHash === "timeline") ? initialHash : "roadmap";
-  initializePanel("research-ledger-review-workbench", "0.3.0").then(() => {
-    return switchView(startView);
+  initializePanel("research-ledger-review-workbench", "0.3.0").then(async () => {
+    const rBtn = document.getElementById("refreshBtn");
+    await rlBindingInit({
+      mountButtonEl: document.getElementById("bindingMount"),
+      onBound: async () => {
+        if (rBtn) rBtn.disabled = false;
+        roadmapData = null;
+        experimentsData = null;
+        timelineData = null;
+        await switchView(activeView || startView);
+      },
+      onUnbound: () => {
+        if (rBtn) rBtn.disabled = true;
+        showBanner(IS_EN ? "Select a research ledger to view." : "请先选择要查看的研究账本。", "warn");
+      }
+    });
   }).catch((err) => {
     showBanner(T.loadFailed + (err.message || err), "err");
   });
@@ -3921,21 +3942,23 @@ def render_research_review_html(
     lang: str = "zh",
     transport: str = "local_http",
     local_config: dict[str, Any] | None = None,
+    binding_config: dict[str, Any] | None = None,
 ) -> str:
     """Return single-file self-contained Research Review HTML for loopback HTTP or MCP Apps."""
     ui_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
     if transport == "local_http":
         cfg_json = json.dumps(local_config or {}, ensure_ascii=False).replace("</", "<\\/")
-        bridge = LOCAL_HTTP_BRIDGE.replace("__LOCAL_CONFIG__", cfg_json)
+        bridge = LOCAL_HTTP_BRIDGE.replace("__LOCAL_CONFIG__", cfg_json) + "\n" + BINDING_WIDGET_JS
     elif transport == "mcp_app":
-        bridge = APP_BRIDGE
+        bridge = render_app_bridge(binding_config) + "\n" + BINDING_WIDGET_JS
     else:
         raise ValidationError(f"Unsupported Research Review UI transport: {transport!r}")
     vocab_json = json.dumps(_build_ui_vocab_payload(ui_lang), ensure_ascii=False).replace("</", "<\\/")
     return (
-        _RESEARCH_REVIEW_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)
+        panel_html(_RESEARCH_REVIEW_UI_TEMPLATE, "review", ui_lang).replace("__UI_LANG__", ui_lang)
         .replace("__VOCAB_JSON__", vocab_json)
         .replace("__PALETTE__", PANEL_PALETTE)
+        .replace("__BINDING_CSS__", BINDING_WIDGET_CSS)
         .replace("__PANEL_THEME__", PANEL_THEME_JS)
         .replace("__APP_BRIDGE__", bridge)
     )

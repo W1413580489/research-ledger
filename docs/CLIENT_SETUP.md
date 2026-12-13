@@ -32,22 +32,32 @@ lab --root /path/to/notes setup-client codex --lang en --mode notes-only
 
 ---
 
-## 1. Antigravity (Core Plugin + Optional Field Notes Extension)
+## 1. Antigravity (Official Plugin Bundles — Core + Optional Field Notes & Research Review)
 
-Antigravity supports bundling Skills, Rules, MCP servers, and interactive MCP Apps (`text/html;profile=mcp-app`) in separate plugin directories:
+Antigravity automatically discovers native plugins placed under `~/.gemini/config/plugins/<name>/` (never hand-edit `~/.gemini/config/config.json` and never install unauthorized lifecycle hooks). Each bundle uses only official `plugin.json` top-level fields and standard MCP Apps (`text/html;profile=mcp-app`, `com.google.antigravity/ui` `aux_pane` / `global` entrypoints, `visibility: ["app"]` for UI-only binding tools).
 
-- **Core Research Ledger** (`plugins/antigravity/research-ledger/`, `--mode core` — default):
+- **Recommended (Multi-Project All-in-One with Research Archive Identity Card)**:
   ```bash
-  lab --root /path/to/project setup-client antigravity --lang zh --mode core \
+  lab setup-client antigravity --multi-project --lang zh --mode full --with-review \
     --out-dir ~/.gemini/config/plugins/research-ledger
   ```
-- **Optional Field Notes Extension** (`plugins/antigravity/research-ledger-field-notes/`, install only if needed):
-  ```bash
-  lab --root /path/to/project setup-client antigravity --lang zh --mode notes-only \
-    --out-dir ~/.gemini/config/plugins/research-ledger-field-notes
-  ```
-- Or bundle both into a single MCP server via `--with-notes` (`--mode full`).
-- Open **Proposal Review** (and **Field Notes** if installed) from the side pane `+` menu or sidebar.
+- **Or Install Modular Plugins Separately** (`--multi-project` by default in `plugins/antigravity/*`):
+  - Core (`plugins/antigravity/research-ledger/`):
+    ```bash
+    lab setup-client antigravity --multi-project --lang zh --mode core \
+      --out-dir ~/.gemini/config/plugins/research-ledger
+    ```
+  - Optional Field Notes (`plugins/antigravity/research-ledger-field-notes/`):
+    ```bash
+    lab setup-client antigravity --multi-project --lang zh --mode notes-only \
+      --out-dir ~/.gemini/config/plugins/research-ledger-field-notes
+    ```
+  - Optional Read-Only Research Review (`plugins/antigravity/research-ledger-review/`):
+    ```bash
+    lab setup-client antigravity --multi-project --lang zh --mode review-only \
+      --out-dir ~/.gemini/config/plugins/research-ledger-review
+    ```
+- Open **Proposal Review (`候选决策审阅台`)**, **Field Notes (`科研现场笔记`)**, or **Research Review (`研究复盘`)** from the side pane `+` menu or left sidebar. On fresh install, the **Research Archive Identity Card (`研究档案身份证`)** opens automatically so you choose the folder and archive name before generating `00~08`.
 
 ---
 
@@ -184,3 +194,43 @@ lab --root /path/to/project review-ui --create-launcher /path/to/shortcuts
 - TRAE 和 WorkBuddy 的 HTTP 模板中，`<AGENT_TOKEN>` 是待填写的标记。仅在私人设置中配置代理凭据，勿写入共享仓库。通用模板的变量展开能力需按宿主确认。
 
 自动化测试覆盖配置生成、模拟宿主、权限拒绝与本机服务。通过这些检查不能保证桌面客户端显示入口。
+
+---
+
+## 10. Multi-Project Ledger Binding & Session Isolation / 多项目绑定与会话隔离
+
+To prevent cross-project mix-writes when a single installed plugin serves multiple repositories or conversations, Research Ledger supports **explicit multi-project binding mode** (`research-ledger-mcp --multi-project`).
+
+### Core Isolation Guarantees
+1. **Unbound = Hard Stop**: In `--multi-project` mode, no ledger is bound by default. Any read/write tool call without an explicit binding returns `LEDGER_UNBOUND` (`-32010`) before touching any SQLite DB or note file.
+2. **No Global Current Project**: Switching ledgers in Window A or Session A never alters Window B or Session B.
+3. **Default Scope = This Window Only (`window`)**: Stored strictly in RAM per panel instance (`_window_id`). Persistent `session` or `workspace` scopes are offered **only** when the host supplies a reliable official identifier (never scraped from internal client DBs, never injected).
+4. **No Agent Self-Binding (Safe `binding_resume` Only)**: Autonomous agents are blocked (`403 Forbidden`) from calling `binding_select` / `binding_unbind` / `binding_create_ledger`. In a new conversation inside an already-anchored project workspace, an agent may call `binding_resume(workspace_path)` to automatically resume the user-approved archive (via `.research-ledger.json` `project_uuid` anchor, same-directory `.research-lab`, or local `workspace_bindings`) — it can never create archives, bind unanchored folders, or hijack an already-bound conversation.
+5. **Zero Pollution of `00~08` & Git**: All known-ledger lists and session/workspace bindings live in the user-local private runtime directory (`bindings.json`), never inside any project folder.
+
+### Official Client Context & Binding Matrix
+
+| Client / Transport | Reliable Project-Level Config | Official Session / Workspace Context | Recommended Mode |
+| --- | --- | --- | --- |
+| **Codex Desktop / CLI (Local Plugin)** | Optional (`.codex/config.toml` per repo) | `_meta["openai/session"]` is optional and not guaranteed on every call; never assumed present | Default plugin uses `--multi-project` with `window` scope default (upgrades to `session` only when host sends `_meta["openai/session"]`) |
+| **Streamable HTTP (`2025-03-26`)** | Server startup (`--root` or `--multi-project`) | Standard `Mcp-Session-Id` header per initialized client session | Supports strict per-`Mcp-Session-Id` session binding in `--multi-project` mode |
+| **Claude Code / Cursor / TRAE IDE / CodeBuddy Code** | Native project-level `.mcp.json` / `.cursor/mcp.json` / `.trae/mcp.json` | Standard MCP `roots` (deprecated in mid-2026 spec; optional suggestion only, never auto-writes) | Project-level `--root /path/to/ledger` OR user-level `--multi-project` with explicit picker / `lab bind` |
+| **Antigravity** | Native plugin under `~/.gemini/config/plugins/<name>/` (auto-discovered, zero `config.json` hand-edits, zero hooks) | Official `_meta["antigravity.google/conversation_id"]` enables strict per-conversation (`仅当前会话`) binding in conversation `aux_pane` / inline views; global sidebar views safely fall back to `仅本次窗口` | Recommended: `--multi-project` (default in `plugins/antigravity/*`); `--root` only for single-repo dedicated install |
+| **WorkBuddy / TraeWork (Local Browser)** | Bound per loopback instance (`project_id` verified on every request) | Dedicated `127.0.0.1` service per project root via `lab --root <dir> note ui` / `review-ui` | Already project-isolated by `project_id` |
+| **DeepSeek Harness (`dsh`)** | Profile-scoped `cordis.patch.yml` | No assumed session ID; relies on explicit URL / `Mcp-Session-Id` | Dedicated HTTP server per project or `--multi-project` with `Mcp-Session-Id` |
+
+### CLI Binding Management (`lab bind`)
+
+```bash
+# Register existing ledger folders into the user-local picker (never modifies the ledger folder)
+lab bind add /path/to/project-a
+lab bind add /path/to/project-b
+
+# Inspect user-local registry and bindings
+lab bind list
+lab bind status
+
+# Optional: bind a workspace directory (add --inherit only if new sessions in that workspace should auto-inherit)
+lab bind workspace /path/to/workspace --ledger /path/to/project-a --inherit
+lab bind clear-workspace /path/to/workspace
+```

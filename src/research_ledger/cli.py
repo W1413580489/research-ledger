@@ -264,7 +264,17 @@ def _cmd_hook_pre_commit(ledger: ResearchLedger) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lab", description="Research Ledger (V2.1) CLI")
-    p.add_argument("--root", default=".", help="Project root directory")
+    p.add_argument("--root", default=None, help="Explicit project root directory (auto-resolves via ancestor archive or workspace binding if omitted)")
+    p.add_argument(
+        "--expect-project",
+        default=None,
+        help="Optional anti-mix-write guard: require resolved archive project_name or project_uuid to match this value",
+    )
+    p.add_argument(
+        "--bindings-dir",
+        default=None,
+        help="Optional override directory for user-local bindings.json",
+    )
     sub = p.add_subparsers(dest="command", required=True)
 
     s_init = sub.add_parser("init", help="Initialize a new research or personal-dev ledger project")
@@ -296,6 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("hook-pre-commit", help="Internal pre-commit hook handler")
 
     s_rev = sub.add_parser("review", help="Open zero-port interactive terminal approval panel (local or --remote)")
+    s_rev.add_argument("--gui", action="store_true", help="Open the local human review window")
     s_rev.add_argument("--approver", default="human_pi")
     s_rev.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
     s_rev.add_argument("--token", default=None, help="human_approver Bearer token (auto-loads from .research-lab/auth_tokens.json if omitted)")
@@ -317,6 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_wiz.add_argument("--transport", default=None, choices=["stdio", "http"])
     s_wiz.add_argument("--url", default="http://127.0.0.1:8765/mcp")
     s_wiz.add_argument("--out-dir", default=None, help="Output directory when exporting Antigravity plugin bundle(s)")
+    s_wiz.add_argument("--multi-project", action="store_true", help="Generate multi-project explicit-binding config (--multi-project) instead of fixed --root")
     s_wiz.add_argument("--non-interactive", action="store_true", help="Skip prompts and use flags/defaults")
 
     s_setup = sub.add_parser("setup-client", help="Generate verified MCP config for a target client")
@@ -328,6 +340,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_setup.add_argument("--with-review", action="store_true", help="Enable optional read-only Research Review extension")
     s_setup.add_argument("--lang", default="zh", choices=["zh", "en"])
     s_setup.add_argument("--out-dir", default=None, help="Output dir when generating Antigravity plugin bundle")
+    s_setup.add_argument("--multi-project", action="store_true", help="Generate multi-project explicit-binding config (--multi-project) instead of fixed --root")
 
     sub.add_parser("glossary", help="Print bilingual (ZH/EN) <-> Machine Enum glossary")
 
@@ -401,6 +414,11 @@ def build_parser() -> argparse.ArgumentParser:
     ev_push.add_argument("--token", default=None, help="Bearer token for remote push (or RESEARCH_LEDGER_TOKEN)")
 
     s_note = sub.add_parser("note", help="Field Notes: zero-pollution cognitive snapshots & customizable buckets")
+    s_note.add_argument(
+        "--standalone",
+        action="store_true",
+        help="Explicitly allow creating a standalone notes/ folder outside any initialized research archive",
+    )
     note_sub = s_note.add_subparsers(dest="note_cmd", required=True)
 
     n_clip = note_sub.add_parser("clip", help="Capture verbatim text directly from system clipboard (0 LLM)")
@@ -498,6 +516,35 @@ def build_parser() -> argparse.ArgumentParser:
     s_rev_ui.add_argument("--runtime-dir", default=None, help="Override user-private runtime registry directory")
     s_rev_ui.add_argument("--create-launcher", default=None, help="Write a no-terminal click-to-launch shortcut in this directory")
 
+    s_bind = sub.add_parser(
+        "bind",
+        help="Manage user-local multi-project ledger registry & workspace bindings (never written inside project directories)",
+    )
+    s_bind.add_argument("--bindings-dir", default=None, help="Override user-private bindings directory")
+    bind_sub = s_bind.add_subparsers(dest="bind_cmd", required=True)
+    bind_sub.add_parser("status", help="Show user-local bindings.json path, known ledgers, and active session/workspace bindings")
+    bind_sub.add_parser("list", help="List known ledger folders with live read-only status")
+    b_add = bind_sub.add_parser("add", help="Register an existing initialized ledger folder in the local picker")
+    b_add.add_argument("path", help="Path to an initialized research ledger folder")
+    b_rm = bind_sub.add_parser("remove", help="Remove a folder from the local picker (never deletes ledger files)")
+    b_rm.add_argument("path", help="Path to remove from known ledgers")
+    b_ws = bind_sub.add_parser("workspace", help="Bind a workspace directory to a ledger folder locally")
+    b_ws.add_argument("workspace_dir", help="Workspace directory path")
+    b_ws.add_argument("--ledger", required=True, help="Target initialized ledger folder")
+    b_ws.add_argument("--task", default=None, help="Optional plan_id task link")
+    b_ws.add_argument(
+        "--inherit",
+        action="store_true",
+        help="Allow new sessions in this workspace to inherit the bound ledger automatically",
+    )
+    b_ws.add_argument(
+        "--write-anchor",
+        action="store_true",
+        help="Write a minimal .research-ledger.json anchor (project_uuid + project_name only) into the workspace root",
+    )
+    b_cws = bind_sub.add_parser("clear-workspace", help="Remove the workspace binding for a workspace directory")
+    b_cws.add_argument("workspace_dir", help="Workspace directory path")
+
     return p
 
 
@@ -514,9 +561,44 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "review-only" and args.with_notes:
             parser.error("--mode review-only cannot enable notes. Use --mode full --with-review or separate servers.")
 
+    if args.command == "bind":
+        from .bindings import BindingContext, UserBindingStore
+
+        store = UserBindingStore(config_dir=args.bindings_dir)
+        if args.bind_cmd == "status":
+            _json_out({"bindings_path": str(store.bindings_path), **store.list_all_bindings()})
+            return 0
+        if args.bind_cmd == "list":
+            _json_out({"bindings_path": str(store.bindings_path), "known_ledgers": store.list_known_ledgers()})
+            return 0
+        if args.bind_cmd == "add":
+            _json_out(store.register_ledger(args.path))
+            return 0
+        if args.bind_cmd == "remove":
+            _json_out({"removed": store.remove_known_ledger(args.path), "path": str(Path(args.path).resolve())})
+            return 0
+        if args.bind_cmd == "workspace":
+            ctx = BindingContext(host_workspace_root=str(Path(args.workspace_dir).resolve()), workspace_source="cli")
+            _json_out(
+                store.bind(
+                    ctx,
+                    args.ledger,
+                    scope="workspace",
+                    task_plan_id=args.task,
+                    inherit_new_sessions=bool(args.inherit),
+                    write_anchor=bool(args.write_anchor),
+                )
+            )
+            return 0
+        if args.bind_cmd == "clear-workspace":
+            ctx = BindingContext(host_workspace_root=str(Path(args.workspace_dir).resolve()), workspace_source="cli")
+            _json_out(store.unbind(ctx, scope="workspace"))
+            return 0
+        return 0
+
     if args.command == "setup":
         res = run_setup_wizard(
-            project_root=args.root,
+            project_root=args.root or ".",
             lang=args.lang,
             mode=args.mode,
             with_notes=args.with_notes,
@@ -532,26 +614,30 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "setup-client":
         effective_mode = "full" if (args.with_notes and args.mode == "core") else args.mode
+        root_str = args.root or "."
         if args.client == "antigravity" and args.out_dir:
             if effective_mode == "notes-only":
                 out_path = build_antigravity_field_notes_plugin_bundle(
-                    Path(args.out_dir), project_root=args.root, lang=args.lang,
+                    Path(args.out_dir), project_root=root_str, lang=args.lang,
                     transport=args.transport, remote_url=args.url,
+                    multi_project=bool(args.multi_project),
                 )
             elif effective_mode == "review-only":
                 out_path = build_antigravity_review_plugin_bundle(
-                    Path(args.out_dir), project_root=args.root, lang=args.lang,
+                    Path(args.out_dir), project_root=root_str, lang=args.lang,
                     transport=args.transport, remote_url=args.url,
+                    multi_project=bool(args.multi_project),
                 )
             else:
                 out_path = build_antigravity_plugin_bundle(
                     Path(args.out_dir),
-                    project_root=args.root,
+                    project_root=root_str,
                     mode=effective_mode,
                     with_review=args.with_review,
                     transport=args.transport,
                     remote_url=args.url,
                     lang=args.lang,
+                    multi_project=bool(args.multi_project),
                 )
             _json_out(
                 {
@@ -559,24 +645,34 @@ def main(argv: list[str] | None = None) -> int:
                     "mode": effective_mode,
                     "with_review": bool(args.with_review or effective_mode == "review-only"),
                     "lang": args.lang,
+                    "multi_project": bool(args.multi_project),
                 }
             )
         else:
             _json_out(
                 generate_client_config(
                     args.client,
-                    project_root=args.root,
+                    project_root=root_str,
                     transport=args.transport,
                     remote_url=args.url,
                     mode=effective_mode,
                     with_review=bool(args.with_review),
                     lang=args.lang,
+                    multi_project=bool(args.multi_project),
                 )
             )
         return 0
 
     if args.command == "review-ui":
-        root_path = Path(args.root).resolve()
+        from .bindings import resolve_cli_workspace_ledger
+
+        resolved_info = resolve_cli_workspace_ledger(
+            args.root or ".",
+            explicit_root=(args.root is not None),
+            bindings_dir=args.bindings_dir,
+            expect_project=args.expect_project,
+        )
+        root_path = Path(resolved_info["root_path"])
         if args.create_launcher:
             lp = create_no_terminal_launcher(
                 root_path,
@@ -610,8 +706,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "note":
-        root_path = Path(args.root).resolve()
         if args.note_cmd == "ui":
+            root_path = Path(args.root or ".").resolve()
             if args.create_launcher:
                 lp = create_no_terminal_launcher(
                     root_path,
@@ -641,6 +737,17 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
             return 0
+        from .bindings import resolve_cli_workspace_ledger
+
+        resolved_note_info = resolve_cli_workspace_ledger(
+            args.root or ".",
+            explicit_root=(args.root is not None),
+            bindings_dir=args.bindings_dir,
+            expect_project=args.expect_project,
+            allow_existing_notes=True,
+            allow_standalone_notes=bool(args.standalone),
+        )
+        root_path = Path(resolved_note_info["root_path"])
         ledger_opt = ResearchLedger(root_path) if (root_path / ".research-lab" / "ledger.sqlite").exists() else None
         store = FieldNotesStore(root_path, ledger=ledger_opt)
         if args.note_cmd == "clip":
@@ -746,7 +853,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "auth":
         if args.auth_cmd == "init":
-            tokens = init_auth_tokens(Path(args.root), overwrite=args.overwrite)
+            tokens = init_auth_tokens(Path(args.root or "."), overwrite=args.overwrite)
             _json_out(
                 {
                     "status": "initialized",
@@ -758,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "init":
         ledger = init_project(
-            Path(args.root),
+            Path(args.root or "."),
             project_name=args.name,
             objective_summary=args.objective,
             plan_summary=args.plan,
@@ -769,7 +876,18 @@ def main(argv: list[str] | None = None) -> int:
         _json_out({"initialized": str(ledger.root), "meta": ledger.get_meta_snapshot()})
         return 0
 
-    ledger = _load_ledger(args.root)
+    if args.command in ("rebuild", "install-hooks", "hook-pre-commit", "merge-check"):
+        ledger = _load_ledger(args.root or ".")
+    else:
+        from .bindings import resolve_cli_workspace_ledger
+
+        resolved_ledger_info = resolve_cli_workspace_ledger(
+            args.root or ".",
+            explicit_root=(args.root is not None),
+            bindings_dir=args.bindings_dir,
+            expect_project=args.expect_project,
+        )
+        ledger = _load_ledger(resolved_ledger_info["root_path"])
 
     if args.command == "status":
         _json_out(ledger.get_meta_snapshot())
@@ -781,7 +899,7 @@ def main(argv: list[str] | None = None) -> int:
         remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
         tok = None
         if remote_url:
-            tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+            tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(ledger.root)["agent"]
         _json_out(
             reconcile_workspace(
                 ledger,
@@ -804,8 +922,15 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "hook-pre-commit":
         return _cmd_hook_pre_commit(ledger)
     elif args.command == "review":
+        if args.gui:
+            if args.remote or args.token:
+                parser.error("--gui only supports local review without remote credentials")
+            from .review_gui import run_gui
+
+            run_gui(ledger, args.approver)
+            return 0
         if args.remote:
-            tok = args.token or load_auth_tokens(Path(args.root))["human_approver"]
+            tok = args.token or load_auth_tokens(ledger.root)["human_approver"]
             stats = run_remote_review_tui(
                 remote_url=args.remote,
                 human_token=tok,
@@ -861,7 +986,7 @@ def main(argv: list[str] | None = None) -> int:
             on_change = "new_version" if args.new_version else "error"
             remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
             if remote_url:
-                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(ledger.root)["agent"]
                 src = Path(args.path).resolve()
                 size_bytes = src.stat().st_size
                 sha_hex = file_sha256(src)
@@ -898,7 +1023,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.ev_cmd == "push":
             remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
             if remote_url:
-                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(Path(args.root))["agent"]
+                tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(ledger.root)["agent"]
                 client = RemoteMCPClient(remote_url, bearer_token=tok)
                 _json_out(client.push_evidence_file(evidence_id=args.evidence_id, source_path=Path(args.path)))
             else:

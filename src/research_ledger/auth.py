@@ -19,6 +19,7 @@ TRUSTED_APPROVAL_SOURCES: frozenset[str] = frozenset(
     {
         "local_cli",
         "local_tui",
+        "local_gui",
         "local_tui_edited",
         "mcp_human_approver_channel",
         "git_signed_approval",

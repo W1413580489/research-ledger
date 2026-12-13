@@ -15,21 +15,39 @@ from pathlib import Path
 from typing import Any
 
 from .auth import load_token_to_role_map
+from .bindings import (
+    BindingContext,
+    UserBindingStore,
+    extract_binding_context,
+    inspect_ledger_dir,
+    pick_local_folder,
+)
 from .db import ResearchLedger
 from .errors import (
     AuthenticationError,
     EvidenceSecurityError,
     LedgerError,
+    LedgerUnboundError,
     PermissionDeniedError,
     PrerequisiteError,
     ProposalStaleError,
     ValidationError,
 )
 from .evidence_store import EvidenceStore
-from .mcp_apps import PANEL_PALETTE, PANEL_THEME_JS, APP_BRIDGE
+from .mcp_apps import (
+    APP_BRIDGE,
+    BINDING_WIDGET_CSS,
+    BINDING_WIDGET_JS,
+    PANEL_PALETTE,
+    PANEL_THEME_JS,
+    PANEL_TITLES,
+    panel_html,
+    render_app_bridge,
+)
 from .notes import FieldNotesStore, render_field_notes_html
 from .project import sync_append_only_projections
 from .render import render_08_current_status
+from .vocab import DEFAULT_VOCAB
 
 PROTOCOL_VERSION = "2025-03-26"
 MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
@@ -38,11 +56,11 @@ MCP_NOTES_APP_URI = "ui://research-ledger/field-notes-panel"
 MCP_REVIEW_WORKBENCH_URI = "ui://research-ledger/research-review-panel"
 
 _MCP_APP_REVIEW_HTML = """<!doctype html>
-<html lang="zh-CN">
+<html lang="__HTML_LANG__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Research Ledger · Proposal Review</title>
+<title>__PANEL_TITLE__</title>
 <style>
 __PALETTE__
   * { box-sizing: border-box; }
@@ -81,16 +99,18 @@ __PALETTE__
   .banner:not(:empty) { padding:10px 0; }
   [hidden] { display:none !important; }
   @media(max-width:500px) { .actions { display:grid; grid-template-columns:1fr 1fr; } button { padding:7px; } }
+__BINDING_CSS__
 </style>
 </head>
 <body>
   <header>
-    <h2>候选决策审阅台 · Proposal Review</h2>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2>__PANEL_TITLE__</h2>
+      <span id="bindingMount"></span>
+    </div>
     <button id="refreshBtn">刷新 / Refresh</button>
   </header>
-  <p class="hint">
-    安全边界：审批须由服务端验证独立 <code>human_approver</code> 凭据；受限 <code>agent</code> 会话点击将返回 403，请改用本地终端 <code>lab review</code>。
-  </p>
+  <p class="hint" id="reviewMode">正在核对审阅权限…</p>
   <div role="status" aria-live="polite" id="statusBanner" class="banner"></div>
   <div id="cards"><div class="empty">正在加载待审候选决策卡... / Loading proposals...</div></div>
 
@@ -106,7 +126,10 @@ __PANEL_THEME__
     el.className = "banner " + (isError ? "err" : "ok");
   }
 
-  function renderProposals(proposals) {
+  function renderProposals(proposals, canReview) {
+    document.getElementById("reviewMode").textContent = canReview === true
+      ? "人类审批通道 · 请先核对变更内容"
+      : "当前会话仅供查看。请在账本所在电脑打开「决策审阅」桌面窗口（lab review --gui），处理后点击刷新。";
     const container = document.getElementById("cards");
     if (!proposals || proposals.length === 0) {
       container.innerHTML = '<div class="empty">当前无待审候选决策卡 / No pending proposals.</div>';
@@ -145,6 +168,11 @@ __PANEL_THEME__
         `ID: ${p.proposal_id} | SHA-256: ${(p.content_sha256 || "").slice(0, 12)} | Base seq=${p.base_ledger_seq}`;
       card.querySelector(".payload").textContent = JSON.stringify(p.payload, null, 2);
 
+      if (canReview !== true) {
+        card.querySelector(".actions").hidden = true;
+        container.appendChild(card);
+        continue;
+      }
       const editor = card.querySelector(".editor");
       const input = editor.querySelector("textarea");
       const actions = card.querySelector(".actions");
@@ -199,7 +227,7 @@ __PANEL_THEME__
       const res = await postRpc("tools/call", { name: "list_pending_proposals", arguments: {} });
       const data = res && res.structuredContent ? res.structuredContent : null;
       if (data && Array.isArray(data.proposals)) {
-        renderProposals(data.proposals);
+        renderProposals(data.proposals, data.can_review);
       } else {
         throw new Error(res?.content?.[0]?.text || "未收到决策列表");
       }
@@ -209,15 +237,25 @@ __PANEL_THEME__
   }
 
   function onToolResult(sc) {
-    if (Array.isArray(sc.proposals)) renderProposals(sc.proposals);
+    if (Array.isArray(sc.proposals)) renderProposals(sc.proposals, sc.can_review);
   }
 
   const refreshBtn = document.getElementById("refreshBtn");
   refreshBtn.disabled = true;
   refreshBtn.onclick = refresh;
-  initializePanel("research-ledger-review", "2.1.0").then(() => {
-    refreshBtn.disabled = false;
-    return refresh();
+  initializePanel("research-ledger-review", "2.1.0").then(async () => {
+    await rlBindingInit({
+      mountButtonEl: document.getElementById("bindingMount"),
+      onBound: async () => {
+        refreshBtn.disabled = false;
+        await refresh();
+      },
+      onUnbound: () => {
+        refreshBtn.disabled = true;
+        document.getElementById("cards").innerHTML = '<div class="empty">请先选择研究账本 / Select a research ledger first.</div>';
+        document.getElementById("reviewMode").textContent = "未绑定研究账本 / No ledger bound";
+      }
+    });
   }).catch((err) => {
     document.getElementById("cards").textContent = "";
     showBanner("无法连接审阅台 / Review panel unavailable: " + err.message + " (lab review)", true);
@@ -226,7 +264,7 @@ __PANEL_THEME__
 </script>
 </body>
 </html>
-""".replace("__PALETTE__", PANEL_PALETTE).replace("__PANEL_THEME__", PANEL_THEME_JS).replace("__APP_BRIDGE__", APP_BRIDGE)
+"""
 
 
 class LedgerMCPServer:
@@ -243,33 +281,306 @@ class LedgerMCPServer:
         role_tokens: dict[str, str] | None = None,
         default_role: str = "agent",
         require_auth: bool = False,
+        binding_mode: str = "auto",
+        bindings_dir: Path | str | None = None,
     ) -> None:
         if mode not in ("core", "full", "notes-only", "review-only"):
             raise ValidationError(
                 f"不支持的服务模式：{mode!r}（仅支持 core / full / notes-only / review-only）"
             )
-        if mode in ("core", "full", "review-only") and ledger is None:
+        if binding_mode not in ("auto", "fixed_root", "explicit"):
+            raise ValidationError(
+                f"不支持的绑定模式：{binding_mode!r}（仅支持 auto / fixed_root / explicit）"
+            )
+        resolved_binding_mode = (
+            ("explicit" if (ledger is None and root is None) else "fixed_root")
+            if binding_mode == "auto"
+            else binding_mode
+        )
+        if resolved_binding_mode == "fixed_root" and mode in ("core", "full", "review-only") and ledger is None:
             raise ValidationError(f"{mode} 模式必须提供 ResearchLedger 实例")
+        self.binding_mode = resolved_binding_mode
         self.mode = mode
         self.with_review = bool(with_review or mode == "review-only")
-        self.ledger = ledger
-        self.root = ledger.root if ledger is not None else Path(root or ".").resolve()
+        self.ledger = ledger if resolved_binding_mode == "fixed_root" else None
+        self.root = (
+            ledger.root
+            if (resolved_binding_mode == "fixed_root" and ledger is not None)
+            else (Path(root).resolve() if (resolved_binding_mode == "fixed_root" and root is not None) else None)
+        )
         if lang is not None:
             self.lang = "en" if str(lang).strip().lower().startswith("en") else "zh"
-        elif ledger is not None and ledger.db_path.exists():
+        elif self.ledger is not None and self.ledger.db_path.exists():
             try:
-                detected = str(ledger.profile.lang or ledger.get_meta_snapshot().get("language") or "zh")
+                detected = str(self.ledger.profile.lang or self.ledger.get_meta_snapshot().get("language") or "zh")
             except Exception:
                 detected = "zh"
             self.lang = "en" if detected.lower().startswith("en") else "zh"
         else:
             self.lang = "zh"
-        self.evidence = EvidenceStore(ledger) if ledger is not None else None
-        self.notes = FieldNotesStore(self.root, ledger=ledger) if mode in ("full", "notes-only") else None
+        self.panel_titles = PANEL_TITLES[self.lang]
+        self.evidence = EvidenceStore(self.ledger) if self.ledger is not None else None
+        self.notes = (
+            FieldNotesStore(self.root, ledger=self.ledger)
+            if (resolved_binding_mode == "fixed_root" and self.root is not None and mode in ("full", "notes-only"))
+            else None
+        )
+        self.binding_store = (
+            UserBindingStore(config_dir=bindings_dir) if resolved_binding_mode == "explicit" else None
+        )
+        self._ledger_cache: dict[
+            str, tuple[ResearchLedger | None, EvidenceStore | None, FieldNotesStore | None]
+        ] = {}
+        self._panel_tokens: list[str] = []
+        self._client_roots: list[str] = []
+        self._client_supports_roots: bool = False
+        self._pending_server_requests: dict[str, str] = {}
+        self._server_req_seq: int = 0
+        self._allow_local_folder_picker: bool = resolved_binding_mode == "explicit"
         self.role_tokens: dict[str, str] = dict(role_tokens or {})
         self.default_role = default_role
         self.require_auth = require_auth
         self.sessions: dict[str, dict[str, Any]] = {}
+
+    def _mint_panel_token(self) -> str:
+        tok = f"rlp-{secrets.token_hex(16)}"
+        self._panel_tokens.append(tok)
+        if len(self._panel_tokens) > 256:
+            self._panel_tokens = self._panel_tokens[-256:]
+        return tok
+
+    def _is_valid_panel_token(self, token: str | None) -> bool:
+        if not token or not isinstance(token, str):
+            return False
+        return any(hmac.compare_digest(known, token) for known in self._panel_tokens)
+
+    def _panel_binding_config(self) -> dict[str, Any]:
+        if self.binding_mode != "explicit":
+            return {"multiProject": False, "panelToken": "", "lang": self.lang, "canCreateLedger": False}
+        return {
+            "multiProject": True,
+            "panelToken": self._mint_panel_token(),
+            "lang": self.lang,
+            "canCreateLedger": self.mode != "review-only",
+        }
+
+    def _render_proposal_review_html(self) -> str:
+        bridge = render_app_bridge(self._panel_binding_config()) + "\n" + BINDING_WIDGET_JS
+        return (
+            panel_html(_MCP_APP_REVIEW_HTML, "proposals", self.lang)
+            .replace("__PALETTE__", PANEL_PALETTE)
+            .replace("__BINDING_CSS__", BINDING_WIDGET_CSS)
+            .replace("__PANEL_THEME__", PANEL_THEME_JS)
+            .replace("__APP_BRIDGE__", bridge)
+        )
+
+    def set_workspace_roots(self, roots: list[str]) -> None:
+        """Register host-provided MCP workspace roots (e.g. from roots/list)."""
+        self._client_roots = [str(r) for r in roots if str(r or "").strip()]
+
+    def _get_stores_for_root(
+        self, root: Path
+    ) -> tuple[ResearchLedger | None, EvidenceStore | None, FieldNotesStore | None]:
+        canon = str(root.resolve())
+        cached = self._ledger_cache.get(canon)
+        if cached is not None:
+            return cached
+        ledger_obj = None if self.mode == "notes-only" else ResearchLedger(Path(canon))
+        evidence_obj = EvidenceStore(ledger_obj) if ledger_obj is not None else None
+        notes_obj = (
+            FieldNotesStore(Path(canon), ledger=ledger_obj)
+            if self.mode in ("full", "notes-only")
+            else None
+        )
+        bundle = (ledger_obj, evidence_obj, notes_obj)
+        self._ledger_cache[canon] = bundle
+        return bundle
+
+    def _build_binding_status(self, ctx: BindingContext) -> dict[str, Any]:
+        if self.binding_mode != "explicit" or self.binding_store is None:
+            root_str = str(self.root) if self.root is not None else ""
+            info = inspect_ledger_dir(root_str, allow_notes_only=(self.mode == "notes-only")) if root_str else {}
+            return {
+                "binding_mode": "fixed_root",
+                "bound": bool(root_str),
+                "binding": (
+                    {
+                        "ledger_root": root_str,
+                        "ledger_id": info.get("ledger_id", ""),
+                        "project_name": info.get("project_name", root_str),
+                        "lang": self.lang,
+                        "scope": "fixed_root",
+                        "task_plan_id": None,
+                        "plans": info.get("plans", []),
+                    }
+                    if root_str
+                    else None
+                ),
+                "stale_warning": None,
+                "capabilities": {
+                    "can_bind_window": False,
+                    "can_bind_session": False,
+                    "session_source": None,
+                    "can_bind_workspace": False,
+                    "workspace_source": None,
+                    "workspace_root": None,
+                },
+                "known_ledgers": [],
+            }
+
+        active, stale_warn = self.binding_store.resolve(
+            ctx, allow_notes_only=(self.mode == "notes-only")
+        )
+        known = self.binding_store.list_known_ledgers(
+            workspace_root=ctx.host_workspace_root,
+            allow_notes_only=(self.mode == "notes-only"),
+        )
+        return {
+            "binding_mode": "explicit",
+            "bound": active is not None,
+            "binding": active,
+            "stale_warning": stale_warn,
+            "capabilities": {
+                "can_bind_window": bool(ctx.window_id),
+                "can_bind_session": ctx.can_bind_session,
+                "session_source": ctx.session_source,
+                "can_bind_workspace": ctx.can_bind_workspace,
+                "workspace_source": ctx.workspace_source,
+                "workspace_root": ctx.host_workspace_root,
+                "can_pick_folder": bool(self._allow_local_folder_picker),
+            },
+            "known_ledgers": known,
+        }
+
+    def _binding_tool_definitions(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": "binding_status",
+                "title": "Ledger Binding Status",
+                "description": (
+                    "Read-only check of the currently bound research ledger for this window/session/workspace "
+                    "and available binding capabilities. Never leaks notes or claims from unbound projects."
+                ),
+                "inputSchema": {"type": "object", "properties": {}},
+                "_meta": {"ui": {"visibility": ["app", "model"]}},
+            },
+            {
+                "name": "binding_resume",
+                "title": "Resume Approved Research Archive",
+                "description": (
+                    "Resume an already user-approved research archive for the current workspace directory into this conversation "
+                    "by verifying `.research-ledger.json` anchor, same-directory `.research-lab/ledger.sqlite`, or local workspace binding. "
+                    "Safe for autonomous agents to call at the start of a new conversation: NEVER creates archives, NEVER binds unanchored "
+                    "folders, and NEVER switches an already-bound conversation to a different archive."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["workspace_path"],
+                    "properties": {
+                        "workspace_path": {
+                            "type": "string",
+                            "description": "Current project workspace directory path to resume a user-approved archive from.",
+                        },
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app", "model"]}},
+            },
+            {
+                "name": "binding_select",
+                "title": "Select Research Ledger",
+                "description": (
+                    "USER-ONLY UI ACTION: Bind a research ledger folder to this window, session, or workspace. "
+                    "Autonomous agents MUST NOT call this tool to guess project ownership; ask the user to choose in the panel UI."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["ledger_root"],
+                    "properties": {
+                        "ledger_root": {"type": "string"},
+                        "scope": {"type": "string", "enum": ["window", "session", "workspace"], "default": "window"},
+                        "task_plan_id": {"type": ["string", "null"]},
+                        "inherit_new_sessions": {"type": "boolean", "default": False},
+                        "workspace_root": {"type": ["string", "null"]},
+                        "write_anchor": {"type": "boolean", "default": False},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            {
+                "name": "binding_unbind",
+                "title": "Unbind Research Ledger",
+                "description": "USER-ONLY UI ACTION: Unbind the active ledger for the requested scope without affecting other sessions/windows.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "scope": {"type": "string", "enum": ["auto", "window", "session", "workspace"], "default": "auto"},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            {
+                "name": "binding_register_ledger",
+                "title": "Register Ledger Folder",
+                "description": "USER-ONLY UI ACTION: Register an existing local research ledger folder in the user's local picker list.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["ledger_root"],
+                    "properties": {"ledger_root": {"type": "string"}},
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            *(
+                [
+                    {
+                        "name": "binding_pick_folder",
+                        "title": "Browse Local Folder",
+                        "description": "USER-ONLY UI ACTION: Open the OS native file-explorer folder picker locally so the user can choose a research archive folder.",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "initial_dir": {"type": "string"},
+                                "purpose": {"type": "string", "enum": ["create", "open", "workspace"], "default": "create"},
+                            },
+                        },
+                        "_meta": {"ui": {"visibility": ["app"]}},
+                    }
+                ]
+                if self._allow_local_folder_picker
+                else []
+            ),
+            *(
+                []
+                if self.mode == "review-only"
+                else [
+                    {
+                        "name": "binding_create_ledger",
+                        "title": "Create & Bind Research Ledger",
+                        "description": "USER-ONLY UI ACTION: Initialize a brand-new research ledger folder (folder + project name; objective/plan optional and fillable after registration) and bind it to the requested scope.",
+                        "inputSchema": {
+                            "type": "object",
+                            "required": ["ledger_root", "project_name"],
+                            "properties": {
+                                "ledger_root": {"type": "string"},
+                                "project_name": {"type": "string"},
+                                "profile_name": {
+                                    "type": "string",
+                                    "enum": ["academic-research", "personal-dev"],
+                                    "default": "academic-research",
+                                },
+                                "objective_summary": {"type": "string"},
+                                "plan_summary": {"type": "string"},
+                                "lang": {"type": "string", "enum": ["zh", "en"], "default": "zh"},
+                                "scope": {"type": "string", "enum": ["window", "session", "workspace"], "default": "window"},
+                                "inherit_new_sessions": {"type": "boolean", "default": False},
+                                "workspace_root": {"type": ["string", "null"]},
+                                "write_anchor": {"type": "boolean", "default": False},
+                            },
+                        },
+                        "_meta": {"ui": {"visibility": ["app"]}},
+                    }
+                ]
+            ),
+        ]
 
     def resolve_role(self, auth_token: str | None, *, require_auth: bool | None = None) -> str:
         enforce = self.require_auth if require_auth is None else require_auth
@@ -340,15 +651,15 @@ class LedgerMCPServer:
             },
             {
                 "name": "note_open",
-                "title": "Field Notes",
+                "title": self.panel_titles["notes"],
                 "description": "Open the Field Notes panel without fetching any previous excerpts.",
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
                 "_meta": {
                     "ui": {"resourceUri": MCP_NOTES_APP_URI},
                     "com.google.antigravity/ui": {
                         "entrypoints": [
-                            {"type": "aux_pane", "title": "Field Notes"},
-                            {"type": "global", "title": "Field Notes"},
+                            {"type": "aux_pane", "title": self.panel_titles["notes"]},
+                            {"type": "global", "title": self.panel_titles["notes"]},
                         ]
                     },
                     "openai/ui": {
@@ -422,7 +733,7 @@ class LedgerMCPServer:
                 "_meta": {"ui": {"resourceUri": MCP_NOTES_APP_URI}},
             },
         ]
-        if self.mode == "full" and self.ledger is not None:
+        if self.mode == "full" and (self.ledger is not None or self.binding_mode == "explicit"):
             tools.append(
                 {
                     "name": "note_promote",
@@ -459,7 +770,7 @@ class LedgerMCPServer:
         return [
             {
                 "name": "review_open",
-                "title": "Research Review",
+                "title": self.panel_titles["review"],
                 "description": (
                     "Open the read-only Research Review workbench (Roadmap Evolution, Experiments & Compare, "
                     "Decision Timeline Replay) without reading Field Notes or mutating the ledger."
@@ -469,8 +780,8 @@ class LedgerMCPServer:
                     "ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI},
                     "com.google.antigravity/ui": {
                         "entrypoints": [
-                            {"type": "aux_pane", "title": "Research Review"},
-                            {"type": "global", "title": "Research Review"},
+                            {"type": "aux_pane", "title": self.panel_titles["review"]},
+                            {"type": "global", "title": self.panel_titles["review"]},
                         ]
                     },
                     "openai/ui": {
@@ -538,12 +849,12 @@ class LedgerMCPServer:
         ]
 
     def tool_definitions(self) -> list[dict[str, Any]]:
+        binding_tools = self._binding_tool_definitions() if self.binding_mode == "explicit" else []
         if self.mode == "notes-only":
-            return self._field_notes_tool_definitions()
+            return [*self._field_notes_tool_definitions(), *binding_tools]
         if self.mode == "review-only":
-            return self._research_review_tool_definitions()
-        assert self.ledger is not None
-        vocab = self.ledger.vocab
+            return [*self._research_review_tool_definitions(), *binding_tools]
+        vocab = self.ledger.vocab if self.ledger is not None else DEFAULT_VOCAB
         return [
             {
                 "name": "get_current_status",
@@ -694,15 +1005,15 @@ class LedgerMCPServer:
             },
             {
                 "name": "list_pending_proposals",
-                "title": "Proposal Review Panel",
+                "title": self.panel_titles["proposals"],
                 "description": "List pending decision proposals and open the interactive MCP Apps review panel (accepts empty {}).",
                 "inputSchema": {"type": "object", "properties": {}},
                 "_meta": {
                     "ui": {"resourceUri": MCP_APP_URI},
                     "com.google.antigravity/ui": {
                         "entrypoints": [
-                            {"type": "aux_pane", "title": "Proposal Review"},
-                            {"type": "global", "title": "Research Ledger Review"},
+                            {"type": "aux_pane", "title": self.panel_titles["proposals"]},
+                            {"type": "global", "title": self.panel_titles["proposals"]},
                         ]
                     },
                     "openai/ui": {"entrypoints": [{"type": "thread"}, {"type": "global"}]},
@@ -753,7 +1064,98 @@ class LedgerMCPServer:
             },
             *(self._field_notes_tool_definitions() if self.mode == "full" else []),
             *(self._research_review_tool_definitions() if self.with_review else []),
+            *binding_tools,
         ]
+
+    def _require_user_binding_authority(self, role: str, panel_token: str | None) -> None:
+        if role == "human_approver" or self._is_valid_panel_token(panel_token):
+            return
+        if isinstance(panel_token, str) and panel_token.startswith("rlp-"):
+            raise PermissionDeniedError(
+                "403 Forbidden：当前面板会话已随 MCP 服务重启过期，请关闭此面板标签页并重新打开后再试"
+            )
+        raise PermissionDeniedError(
+            "403 Forbidden：禁止 Agent 自行推断或绑定研究账本；请由用户在插件界面手动选择账本，或使用 `lab bind` 命令绑定"
+        )
+
+    def _handle_binding_tool(
+        self,
+        name: str,
+        args: dict[str, Any],
+        ctx: BindingContext,
+        *,
+        role: str,
+        panel_token: str | None,
+    ) -> dict[str, Any]:
+        if name == "binding_status":
+            return self._build_binding_status(ctx)
+        if self.binding_mode != "explicit" or self.binding_store is None:
+            raise ValidationError("当前服务以固定单项目模式（--root）启动，不支持动态切换账本")
+        allow_notes_only = self.mode == "notes-only"
+        if name == "binding_resume":
+            ws_arg = str(args.get("workspace_path") or "").strip()
+            if not ws_arg:
+                raise ValidationError("请提供当前工作区路径（workspace_path）以核验已批准的研究档案锚点")
+            return self.binding_store.resume_from_workspace(ctx, ws_arg, allow_notes_only=allow_notes_only)
+        self._require_user_binding_authority(role, panel_token)
+        if name == "binding_pick_folder":
+            if not self._allow_local_folder_picker:
+                raise PermissionDeniedError("当前远端/非本机模式不支持打开本机文件资源管理器（403 Forbidden）")
+            purpose = str(args.get("purpose") or "create")
+            if self.lang == "en":
+                dlg_title = {
+                    "open": "Select Existing Research Archive Folder",
+                    "workspace": "Select Project Workspace Folder to Anchor",
+                }.get(purpose, "Select Folder for New Research Archive")
+            else:
+                dlg_title = {
+                    "open": "选择已有研究档案文件夹",
+                    "workspace": "选择要关联的项目工作区文件夹",
+                }.get(purpose, "选择新研究档案存放文件夹")
+            return pick_local_folder(
+                title=dlg_title,
+                initial_dir=str(args.get("initial_dir") or "").strip() or None,
+            )
+        if name == "binding_register_ledger":
+            self.binding_store.register_ledger(str(args["ledger_root"]), allow_notes_only=allow_notes_only)
+            return self._build_binding_status(ctx)
+        if name == "binding_select":
+            self.binding_store.bind(
+                ctx,
+                str(args["ledger_root"]),
+                scope=str(args.get("scope") or "window"),
+                task_plan_id=args.get("task_plan_id"),
+                inherit_new_sessions=bool(args.get("inherit_new_sessions", False)),
+                allow_notes_only=allow_notes_only,
+                workspace_root=args.get("workspace_root"),
+                write_anchor=bool(args.get("write_anchor", False)),
+            )
+            return self._build_binding_status(ctx)
+        if name == "binding_unbind":
+            self.binding_store.unbind(ctx, scope=str(args.get("scope") or "auto"))
+            return self._build_binding_status(ctx)
+        if name == "binding_create_ledger":
+            if self.mode == "review-only":
+                raise PermissionDeniedError("只读 review-only 复盘扩展禁止新建或写入研究账本（403 Forbidden）")
+            created = self.binding_store.create_ledger(
+                str(args["ledger_root"]),
+                project_name=str(args.get("project_name") or ""),
+                objective_summary=str(args.get("objective_summary") or ""),
+                plan_summary=str(args.get("plan_summary") or ""),
+                lang=str(args.get("lang") or self.lang),
+                profile_name=str(args.get("profile_name") or "academic-research"),
+            )
+            self.binding_store.bind(
+                ctx,
+                created["root_path"],
+                scope=str(args.get("scope") or "window"),
+                inherit_new_sessions=bool(args.get("inherit_new_sessions", False)),
+                allow_notes_only=allow_notes_only,
+                workspace_root=args.get("workspace_root"),
+                write_anchor=bool(args.get("write_anchor", False)),
+            )
+            return self._build_binding_status(ctx)
+        raise ValidationError(f"未知绑定工具：{name}")
 
     def call_tool(
         self,
@@ -762,13 +1164,73 @@ class LedgerMCPServer:
         *,
         auth_token: str | None = None,
         require_auth: bool | None = None,
+        request_meta: dict[str, Any] | None = None,
+        http_session_id: str | None = None,
     ) -> dict[str, Any]:
-        args = arguments or {}
+        args = dict(arguments or {})
+        window_id = args.pop("_window_id", None)
+        panel_token = args.pop("_panel_token", None)
         role = self.resolve_role(auth_token, require_auth=require_auth)
+
+        ctx = extract_binding_context(
+            request_meta=request_meta,
+            http_session_id=http_session_id,
+            workspace_roots=self._client_roots,
+            window_id=window_id if isinstance(window_id, str) else None,
+        )
+
+        if name.startswith("binding_"):
+            return self._handle_binding_tool(name, args, ctx, role=role, panel_token=panel_token)
+
+        # Resolve active stores per-request (NEVER mutate shared self.ledger / self.notes across concurrent contexts!)
+        active_ledger = self.ledger
+        active_evidence = self.evidence
+        active_notes = self.notes
+        active_binding: dict[str, Any] | None = None
+
+        if self.binding_mode == "explicit":
+            assert self.binding_store is not None
+            active_binding, stale_warn = self.binding_store.resolve(
+                ctx, allow_notes_only=(self.mode == "notes-only")
+            )
+            if active_binding is None:
+                # Panel entrypoints may still open so the user sees the Ledger Picker UI without silent writes
+                if name == "note_open" and self.mode in ("full", "notes-only"):
+                    if role == "blind_reviewer":
+                        raise PermissionDeniedError("盲核审阅角色禁止读写科研现场笔记（403 Forbidden）")
+                    return {"panel": "field-notes", "binding_required": True, "binding": None, "stale_warning": stale_warn}
+                if name == "review_open" and self.with_review:
+                    return {"panel": "research-review", "binding_required": True, "binding": None, "stale_warning": stale_warn}
+                if name == "list_pending_proposals" and self.mode in ("core", "full"):
+                    return {
+                        "proposals": [],
+                        "can_review": False,
+                        "binding_required": True,
+                        "binding": None,
+                        "stale_warning": stale_warn,
+                        "message": (
+                            "No research ledger bound for this window/session. Select a ledger folder first."
+                            if self.lang == "en"
+                            else "当前窗口/会话尚未绑定研究账本，请先在界面选择目标账本文件夹（禁止未绑定时静默读写）。"
+                        ),
+                    }
+                status_info = self._build_binding_status(ctx)
+                raise LedgerUnboundError(
+                    (
+                        "No research ledger is bound for this window/session; refusing to read or write to avoid cross-project contamination. "
+                        "Ask the user to select a ledger folder in the plugin panel or bind via `lab bind`."
+                        if self.lang == "en"
+                        else "当前会话/窗口尚未绑定研究账本，已拦截读写操作以防跨项目混写。请由用户在插件面板中选择目标账本文件夹，或先通过 `lab bind` 绑定。"
+                    ),
+                    binding_info=status_info,
+                )
+            active_ledger, active_evidence, active_notes = self._get_stores_for_root(
+                Path(active_binding["ledger_root"])
+            )
 
         # Field Notes optional extension tools (only enabled in `full` or `notes-only` modes; blocked for blind_reviewer)
         if name.startswith("note_"):
-            if self.mode == "core" or self.notes is None:
+            if self.mode == "core" or active_notes is None:
                 raise ValidationError(
                     "Field Notes 扩展未启用（当前为默认 core 模式）；请使用 `--with-notes` / `--mode full` 或 `--mode notes-only` 启动"
                 )
@@ -776,6 +1238,8 @@ class LedgerMCPServer:
                 raise PermissionDeniedError("盲核审阅角色禁止读写科研现场笔记（403 Forbidden）")
             if name == "note_open":
                 # The view loads bucket metadata after its own UI handshake.
+                if self.binding_mode == "explicit":
+                    return {"panel": "field-notes", "binding_required": False, "binding": active_binding}
                 return {"panel": "field-notes"}
             if name == "note_capture":
                 known_keys = {
@@ -790,7 +1254,7 @@ class LedgerMCPServer:
                     "capturer_id",
                 }
                 extra_fields = {k: v for k, v in args.items() if k not in known_keys}
-                return self.notes.capture_note(
+                return active_notes.capture_note(
                     excerpt_verbatim=str(args.get("excerpt_verbatim") or ""),
                     bucket=args.get("bucket"),
                     human_intent_verbatim=str(args.get("human_intent_verbatim") or ""),
@@ -803,7 +1267,7 @@ class LedgerMCPServer:
                     extra_fields=extra_fields or None,
                 )
             if name == "note_pull":
-                return self.notes.pull_notes(
+                return active_notes.pull_notes(
                     bucket=args.get("bucket"),
                     status=args.get("status"),
                     linked_node=args.get("linked_node"),
@@ -815,7 +1279,7 @@ class LedgerMCPServer:
                     include_ai_speculation=bool(args.get("include_ai_speculation", False)),
                 )
             if name == "note_mark":
-                return self.notes.mark_note(
+                return active_notes.mark_note(
                     note_id=str(args["note_id"]),
                     bucket=args.get("bucket"),
                     status=args.get("status"),
@@ -827,11 +1291,11 @@ class LedgerMCPServer:
                 act = str(args.get("action") or "list")
                 if act == "list":
                     return {
-                        "buckets": self.notes.list_buckets(),
-                        "last_source_tool": self.notes.get_last_source_tool(),
+                        "buckets": active_notes.list_buckets(),
+                        "last_source_tool": active_notes.get_last_source_tool(),
                     }
                 if act == "create":
-                    return self.notes.create_bucket(
+                    return active_notes.create_bucket(
                         bucket_id=args.get("bucket_id"),
                         label=str(args.get("label") or ""),
                         label_en=args.get("label_en"),
@@ -839,7 +1303,7 @@ class LedgerMCPServer:
                         description=str(args.get("description") or ""),
                     )
                 if act == "update":
-                    return self.notes.update_bucket(
+                    return active_notes.update_bucket(
                         bucket_ref=str(args["bucket_ref"]),
                         label=args.get("label"),
                         label_en=args.get("label_en"),
@@ -848,15 +1312,15 @@ class LedgerMCPServer:
                         new_id=args.get("new_id"),
                     )
                 if act == "delete":
-                    return self.notes.delete_bucket(
+                    return active_notes.delete_bucket(
                         bucket_ref=str(args["bucket_ref"]),
                         move_notes_to=str(args.get("move_notes_to") or "archive_discarded"),
                     )
                 raise ValidationError(f"不支持的分桶操作：{act}")
             if name == "note_promote":
-                if self.mode == "notes-only" or self.ledger is None:
+                if self.mode == "notes-only" or active_ledger is None:
                     raise ValidationError("独立 notes-only 模式未挂载正式账本，不支持 note_promote")
-                res = self.notes.promote_note(
+                res = active_notes.promote_note(
                     note_id=str(args["note_id"]),
                     target=str(args["target"]),
                     title=str(args["title"]),
@@ -867,16 +1331,18 @@ class LedgerMCPServer:
                     payload=args.get("payload"),
                     actor=role,
                 )
-                sync_append_only_projections(self.ledger)
+                sync_append_only_projections(active_ledger)
                 return res
 
         # Research Review optional read-only extension (independent of Field Notes; never reads notes/)
         if name.startswith("review_"):
-            if not self.with_review or self.ledger is None:
+            if not self.with_review or active_ledger is None:
                 raise ValidationError(
                     "Research Review 扩展未启用；请使用 `--with-review` 或 `--mode review-only` 启动"
                 )
             if name == "review_open":
+                if self.binding_mode == "explicit":
+                    return {"panel": "research-review", "binding_required": False, "binding": active_binding}
                 return {"panel": "research-review"}
             from .review import (
                 build_experiments_view,
@@ -886,10 +1352,10 @@ class LedgerMCPServer:
             )
 
             if name == "review_roadmap":
-                return build_roadmap_view(self.ledger, role=role, lang=self.lang)
+                return build_roadmap_view(active_ledger, role=role, lang=self.lang)
             if name == "review_experiments":
                 return build_experiments_view(
-                    self.ledger,
+                    active_ledger,
                     role=role,
                     lang=self.lang,
                     plan_id=args.get("plan_id"),
@@ -904,14 +1370,14 @@ class LedgerMCPServer:
             if name == "review_timeline":
                 at_seq = args.get("at_seq")
                 return build_timeline_replay_view(
-                    self.ledger,
+                    active_ledger,
                     role=role,
                     lang=self.lang,
                     at_seq=int(at_seq) if at_seq is not None else None,
                 )
             if name == "review_source":
                 return read_traceable_source(
-                    self.ledger,
+                    active_ledger,
                     role=role,
                     doc_id=args.get("doc_id"),
                     evidence_ref=args.get("evidence_ref"),
@@ -924,22 +1390,22 @@ class LedgerMCPServer:
         if self.mode == "review-only":
             raise PermissionDeniedError(f"只读 review-only 复盘扩展禁止调用非复盘工具：{name}")
 
-        if self.mode == "notes-only" or self.ledger is None or self.evidence is None:
+        if self.mode == "notes-only" or active_ledger is None or active_evidence is None:
             raise ValidationError(f"当前处于独立 notes-only 模式，未启用账本工具：{name}")
 
         if name == "get_current_status":
-            snap = self.ledger.get_meta_snapshot()
+            snap = active_ledger.get_meta_snapshot()
             return {
                 "ledger_seq": snap["ledger_seq"],
                 "meta": snap,
-                "markdown_08": render_08_current_status(self.ledger),
+                "markdown_08": render_08_current_status(active_ledger),
             }
 
         if name == "list_evidence":
-            return {"role": role, "items": self.evidence.list_evidence(role=role)}
+            return {"role": role, "items": active_evidence.list_evidence(role=role)}
 
         if name == "read_evidence_slice":
-            return self.evidence.read_evidence_slice(
+            return active_evidence.read_evidence_slice(
                 evidence_ref=str(args["evidence_ref"]),
                 role=role,
                 offset=int(args.get("offset", 0)),
@@ -949,7 +1415,7 @@ class LedgerMCPServer:
         if name == "upload_evidence":
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色禁止上传篡改证据库（403 Forbidden）")
-            max_auto = self.ledger.profile.evidence_auto_host_max_bytes
+            max_auto = active_ledger.profile.evidence_auto_host_max_bytes
             filename = str(args["filename"])
             visibility = str(args["visibility"])
             summary = dict(args.get("summary") or {})
@@ -965,7 +1431,7 @@ class LedgerMCPServer:
                 with tempfile.TemporaryDirectory() as td:
                     tmp_path = Path(td) / Path(filename).name
                     tmp_path.write_bytes(raw)
-                    return self.evidence.register_file(
+                    return active_evidence.register_file(
                         source_path=tmp_path,
                         evidence_id=args.get("evidence_id"),
                         visibility=visibility,
@@ -976,7 +1442,7 @@ class LedgerMCPServer:
                         actor=role,
                     )
 
-            return self.evidence.register_local_only(
+            return active_evidence.register_local_only(
                 filename=filename,
                 size_bytes=int(args.get("size_bytes", 0)),
                 sha256_hex=str(args.get("sha256", "")),
@@ -997,7 +1463,7 @@ class LedgerMCPServer:
                     f"角色 {role!r} 无权将批次直接标为 verified（403 Forbidden）；"
                     "请先以 pending_verify 上报，再由 evaluator 或 human_approver 独立核验"
                 )
-            res = self.ledger.record_batch(
+            res = active_ledger.record_batch(
                 batch_id=str(args["batch_id"]),
                 plan_id=str(args["plan_id"]),
                 execution_status=str(args["execution_status"]),
@@ -1009,13 +1475,13 @@ class LedgerMCPServer:
                 summary=args.get("summary"),
                 actor=role,
             )
-            sync_append_only_projections(self.ledger)
+            sync_append_only_projections(active_ledger)
             return res
 
         if name == "record_claim":
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色无权写入结论（403 Forbidden）")
-            res = self.ledger.record_claim(
+            res = active_ledger.record_claim(
                 claim_id=args.get("claim_id"),
                 pool_id=str(args["pool_id"]),
                 comparison_id=str(args["comparison_id"]),
@@ -1028,16 +1494,16 @@ class LedgerMCPServer:
                 base_ledger_seq=args.get("base_ledger_seq"),
                 actor=role,
             )
-            sync_append_only_projections(self.ledger)
+            sync_append_only_projections(active_ledger)
             return res
 
         if name == "submit_outbox_event":
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色无权提交事件（403 Forbidden）")
             etype = str(args["event_type"])
-            if etype in self.ledger.vocab.allowed_values("gated_event_type"):
+            if etype in active_ledger.vocab.allowed_values("gated_event_type"):
                 raise PermissionDeniedError("需人工批准事件不得绕过审批直接通过 outbox 提交（403 Forbidden）")
-            res = self.ledger.commit_event(
+            res = active_ledger.commit_event(
                 event_type=etype,
                 actor=str(args.get("actor") or role),
                 payload=dict(args["payload"]),
@@ -1045,13 +1511,13 @@ class LedgerMCPServer:
                 occurred_at=args.get("occurred_at"),
                 event_id=args.get("event_id"),
             )
-            sync_append_only_projections(self.ledger)
+            sync_append_only_projections(active_ledger)
             return res
 
         if name == "propose_gated_change":
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色无权提交研究变更提议（403 Forbidden）")
-            res = self.ledger.submit_gated_change(
+            res = active_ledger.submit_gated_change(
                 topic_key=str(args["topic_key"]),
                 event_type=str(args["event_type"]),
                 title=str(args["title"]),
@@ -1060,18 +1526,21 @@ class LedgerMCPServer:
                 actor=role,
                 approval_receipt=args.get("approval_receipt"),
             )
-            sync_append_only_projections(self.ledger)
+            sync_append_only_projections(active_ledger)
             return res
 
         if name == "list_pending_proposals":
-            return {"proposals": self.ledger.list_proposals()}
+            result: dict[str, Any] = {"proposals": active_ledger.list_proposals()}
+            if role == "human_approver":
+                result["can_review"] = True
+            return result
 
         if name == "approve_proposal":
             if role != "human_approver":
                 raise PermissionDeniedError(
                     f"403 Forbidden：当前凭据角色为 {role!r}，无权调用审批接口（即便客户端忽略 UI 可见性标记亦强制拦截）"
                 )
-            res = self.ledger.approve_proposal(
+            res = active_ledger.approve_proposal(
                 proposal_id=str(args["proposal_id"]),
                 expected_content_sha256=str(args["expected_content_sha256"]),
                 approver_id=str(args["approver_id"]),
@@ -1081,18 +1550,18 @@ class LedgerMCPServer:
                 edited_title=args.get("edited_title"),
                 edited_grant_scope=args.get("edited_grant_scope"),
             )
-            sync_append_only_projections(self.ledger)
+            sync_append_only_projections(active_ledger)
             return res
 
         if name == "defer_proposal":
             if role != "human_approver":
                 raise PermissionDeniedError("403 Forbidden：仅 human_approver 角色可暂缓待审提议")
-            return self.ledger.defer_proposal(proposal_id=str(args["proposal_id"]), role=role)
+            return active_ledger.defer_proposal(proposal_id=str(args["proposal_id"]), role=role)
 
         if name == "dismiss_proposal":
             if role != "human_approver":
                 raise PermissionDeniedError("403 Forbidden：仅 human_approver 角色可丢弃待审提议")
-            return self.ledger.dismiss_proposal(
+            return active_ledger.dismiss_proposal(
                 proposal_id=str(args["proposal_id"]),
                 role=role,
                 reason=str(args.get("reason") or "仅为讨论"),
@@ -1106,10 +1575,26 @@ class LedgerMCPServer:
         *,
         auth_token: str | None = None,
         require_auth: bool | None = None,
+        http_session_id: str | None = None,
     ) -> dict[str, Any] | None:
         """Process a single JSON-RPC 2.0 MCP message. Returns None for notifications."""
         method = request.get("method", "")
         params = request.get("params") or {}
+
+        # Handle responses to server-initiated JSON-RPC requests (e.g. standard MCP `roots/list`)
+        if not method and "id" in request and ("result" in request or "error" in request):
+            rid = str(request.get("id"))
+            req_kind = self._pending_server_requests.pop(rid, None)
+            if req_kind == "roots/list" and isinstance(request.get("result"), dict):
+                raw_roots = request["result"].get("roots")
+                if isinstance(raw_roots, list):
+                    uris = [
+                        str(r["uri"]) if isinstance(r, dict) and r.get("uri") else str(r)
+                        for r in raw_roots
+                        if (isinstance(r, dict) and r.get("uri")) or (isinstance(r, str) and r.strip())
+                    ]
+                    self.set_workspace_roots(uris)
+            return None
 
         # Notifications (no id, e.g. notifications/initialized) require no JSON-RPC body
         if "id" not in request or method.startswith("notifications/"):
@@ -1118,8 +1603,18 @@ class LedgerMCPServer:
 
         req_id = request.get("id")
         try:
-            self.resolve_role(auth_token, require_auth=require_auth)
+            session_role = self.resolve_role(auth_token, require_auth=require_auth)
             if method == "initialize":
+                caps = params.get("capabilities")
+                if isinstance(caps, dict):
+                    self._client_supports_roots = isinstance(caps.get("roots"), dict) or bool(caps.get("roots"))
+                init_roots = params.get("roots")
+                if isinstance(init_roots, list):
+                    uris = [
+                        str(r["uri"]) if isinstance(r, dict) and r.get("uri") else str(r)
+                        for r in init_roots
+                    ]
+                    self.set_workspace_roots(uris)
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
@@ -1132,14 +1627,18 @@ class LedgerMCPServer:
             if method == "ping":
                 return {"jsonrpc": "2.0", "id": req_id, "result": {}}
             if method == "tools/list":
-                return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": self.tool_definitions()}}
+                tools = self.tool_definitions()
+                if session_role != "human_approver":
+                    restricted = {"approve_proposal", "defer_proposal", "dismiss_proposal"}
+                    tools = [tool for tool in tools if tool["name"] not in restricted]
+                return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools}}
             if method == "resources/list":
                 resources: list[dict[str, Any]] = []
                 if self.mode in ("core", "full"):
                     resources.append(
                         {
                             "uri": MCP_APP_URI,
-                            "name": "Research Ledger Proposal Review Panel",
+                            "name": self.panel_titles["proposals"],
                             "mimeType": MCP_APP_MIME_TYPE,
                             "_meta": {"ui": {"prefersBorder": False}},
                         }
@@ -1148,7 +1647,7 @@ class LedgerMCPServer:
                     resources.append(
                         {
                             "uri": MCP_NOTES_APP_URI,
-                            "name": "Field Notes Capture & Bucket Panel",
+                            "name": self.panel_titles["notes"],
                             "mimeType": MCP_APP_MIME_TYPE,
                             "_meta": {"ui": {"prefersBorder": False}},
                         }
@@ -1157,7 +1656,7 @@ class LedgerMCPServer:
                     resources.append(
                         {
                             "uri": MCP_REVIEW_WORKBENCH_URI,
-                            "name": "Research Review Workbench (Read-Only)",
+                            "name": self.panel_titles["review"],
                             "mimeType": MCP_APP_MIME_TYPE,
                             "_meta": {"ui": {"prefersBorder": False}},
                         }
@@ -1178,7 +1677,7 @@ class LedgerMCPServer:
                                 {
                                     "uri": uri,
                                     "mimeType": MCP_APP_MIME_TYPE,
-                                    "text": _MCP_APP_REVIEW_HTML,
+                                    "text": self._render_proposal_review_html(),
                                     "_meta": {"ui": {"prefersBorder": False}},
                                 }
                             ]
@@ -1193,14 +1692,17 @@ class LedgerMCPServer:
                                 {
                                     "uri": uri,
                                     "mimeType": MCP_APP_MIME_TYPE,
-                                    "text": render_field_notes_html(lang=self.lang),
+                                    "text": render_field_notes_html(
+                                        lang=self.lang,
+                                        binding_config=self._panel_binding_config(),
+                                    ),
                                     "_meta": {"ui": {"prefersBorder": False}},
                                 }
                             ]
                         },
                     }
                 if uri == MCP_REVIEW_WORKBENCH_URI and self.with_review:
-                    from .review import render_research_review_html
+                    from .review_ui import render_research_review_html
 
                     return {
                         "jsonrpc": "2.0",
@@ -1210,7 +1712,11 @@ class LedgerMCPServer:
                                 {
                                     "uri": uri,
                                     "mimeType": MCP_APP_MIME_TYPE,
-                                    "text": render_research_review_html(lang=self.lang, transport="mcp_app"),
+                                    "text": render_research_review_html(
+                                        lang=self.lang,
+                                        transport="mcp_app",
+                                        binding_config=self._panel_binding_config(),
+                                    ),
                                     "_meta": {"ui": {"prefersBorder": False}},
                                 }
                             ]
@@ -1220,8 +1726,14 @@ class LedgerMCPServer:
             if method == "tools/call":
                 tool_name = str(params["name"])
                 tool_args = dict(params.get("arguments") or {})
+                request_meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else None
                 result = self.call_tool(
-                    tool_name, tool_args, auth_token=auth_token, require_auth=require_auth
+                    tool_name,
+                    tool_args,
+                    auth_token=auth_token,
+                    require_auth=require_auth,
+                    request_meta=request_meta,
+                    http_session_id=http_session_id,
                 )
                 return {
                     "jsonrpc": "2.0",
@@ -1249,6 +1761,16 @@ class LedgerMCPServer:
                 "id": req_id,
                 "error": {"code": -32003, "message": str(exc), "data": {"http_status": 403}},
             }
+        except LedgerUnboundError as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {
+                    "code": -32010,
+                    "message": str(exc),
+                    "data": {"code": "LEDGER_UNBOUND", "binding_required": True, **exc.binding_info},
+                },
+            }
         except ProposalStaleError as exc:
             return {
                 "jsonrpc": "2.0",
@@ -1271,20 +1793,35 @@ class LedgerMCPServer:
             }
 
     def serve_stdio(self, *, auth_token: str | None = None) -> None:
-        """Standard MCP stdio JSON-RPC loop."""
+        """Standard MCP stdio JSON-RPC loop (including server->client `roots/list` per MCP 2025-03-26)."""
         for stream in (sys.stdin, sys.stdout, sys.stderr):
             if hasattr(stream, "reconfigure"):
                 stream.reconfigure(encoding="utf-8", errors="replace")
+
+        def _request_roots_if_supported() -> None:
+            if not self._client_supports_roots:
+                return
+            self._server_req_seq += 1
+            rid = f"srv-roots-{self._server_req_seq}"
+            self._pending_server_requests[rid] = "roots/list"
+            sys.stdout.write(
+                json.dumps({"jsonrpc": "2.0", "id": rid, "method": "roots/list", "params": {}}, ensure_ascii=False)
+                + "\n"
+            )
+            sys.stdout.flush()
+
         for line in sys.stdin:
             line = line.strip()
             if not line:
                 continue
             req = json.loads(line)
+            method = str(req.get("method") or "")
             resp = self.handle_jsonrpc(req, auth_token=auth_token)
-            if resp is None:
-                continue
-            sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
+            if method in ("notifications/initialized", "notifications/roots/list_changed"):
+                _request_roots_if_supported()
 
     def build_http_server(
         self,
@@ -1298,6 +1835,7 @@ class LedgerMCPServer:
 
         Remote HTTP enforces valid Bearer token authentication by default (`require_auth=True`).
         """
+        self._allow_local_folder_picker = False
         mcp_server = self
 
         class _StreamableHandler(BaseHTTPRequestHandler):
@@ -1549,7 +2087,12 @@ class LedgerMCPServer:
                         )
                         return
 
-                resp = mcp_server.handle_jsonrpc(req, auth_token=token, require_auth=require_auth)
+                resp = mcp_server.handle_jsonrpc(
+                    req,
+                    auth_token=token,
+                    require_auth=require_auth,
+                    http_session_id=sid if (method != "initialize" and sid) else None,
+                )
                 if resp is None:
                     # Per MCP Streamable HTTP spec, notifications return 202 Accepted
                     self.send_response(202)
@@ -1583,7 +2126,17 @@ class LedgerMCPServer:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="research-ledger-mcp")
-    parser.add_argument("--root", default=".", help="Project root directory")
+    parser.add_argument("--root", default=None, help="Fixed project root directory (single-project mode)")
+    parser.add_argument(
+        "--multi-project",
+        action="store_true",
+        help="Start in multi-project explicit-binding mode (no default ledger bound; blocks reads/writes until user binds a ledger folder)",
+    )
+    parser.add_argument(
+        "--bindings-dir",
+        default=None,
+        help="Optional override directory for user-local bindings.json (always outside any project directory)",
+    )
     parser.add_argument(
         "--mode",
         default="core",
@@ -1620,8 +2173,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    root = Path(args.root).resolve()
-    tokens = load_token_to_role_map(root)
+    effective_mode = "full" if (args.with_notes and args.mode == "core") else args.mode
+
+    if args.multi_project:
+        tokens: dict[str, str] = {}
+        root = None
+    else:
+        root = Path(args.root or ".").resolve()
+        tokens = load_token_to_role_map(root)
+
     if args.agent_token:
         tokens[args.agent_token] = "agent"
     if args.human_token:
@@ -1638,18 +2198,33 @@ def main(argv: list[str] | None = None) -> int:
             "请先执行 `lab --root <dir> auth init` 或通过 --agent-token 等参数传入凭据"
         )
 
-    effective_mode = "full" if (args.with_notes and args.mode == "core") else args.mode
-    ledger = None if effective_mode == "notes-only" else ResearchLedger(root)
-    srv = LedgerMCPServer(
-        ledger,
-        root=root,
-        mode=effective_mode,
-        with_review=bool(args.with_review or effective_mode == "review-only"),
-        lang=args.lang,
-        role_tokens=tokens,
-        default_role="agent",
-        require_auth=(args.transport == "http" and require_http_auth),
-    )
+    if args.multi_project:
+        srv = LedgerMCPServer(
+            None,
+            root=None,
+            mode=effective_mode,
+            with_review=bool(args.with_review or effective_mode == "review-only"),
+            lang=args.lang or "zh",
+            role_tokens=tokens,
+            default_role="agent",
+            require_auth=(args.transport == "http" and require_http_auth),
+            binding_mode="explicit",
+            bindings_dir=args.bindings_dir,
+        )
+    else:
+        assert root is not None
+        ledger = None if effective_mode == "notes-only" else ResearchLedger(root)
+        srv = LedgerMCPServer(
+            ledger,
+            root=root,
+            mode=effective_mode,
+            with_review=bool(args.with_review or effective_mode == "review-only"),
+            lang=args.lang,
+            role_tokens=tokens,
+            default_role="agent",
+            require_auth=(args.transport == "http" and require_http_auth),
+            binding_mode="fixed_root",
+        )
     if args.transport == "stdio":
         srv.serve_stdio()
     else:

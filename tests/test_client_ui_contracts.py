@@ -72,3 +72,30 @@ def test_panel_entrypoints_and_default_theme(tmp_path):
         assert ':root[data-theme="dark"]' in html
         if name != "list_pending_proposals":
             assert "setMode(true);" in html
+
+
+@pytest.mark.parametrize("lang,titles", [
+    ("zh", ("科研现场笔记", "研究复盘", "候选决策审阅台")),
+    ("en", ("Field Notes", "Research Review", "Proposal Review")),
+])
+def test_localized_panel_names(tmp_path, lang, titles):
+    from research_ledger.notes import render_field_notes_html
+    from research_ledger.review_ui import render_research_review_html
+
+    ledger = init_project(tmp_path, project_name="UI", objective_summary="UI", plan_summary="UI", lang=lang)
+    server = LedgerMCPServer(ledger, mode="full", with_review=True)
+    tools = {tool["name"]: tool for tool in server.tool_definitions()}
+    resources = server.handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "resources/list"})
+    names = {item["uri"]: item["name"] for item in resources["result"]["resources"]}
+    for tool_name, title in zip(("note_open", "review_open", "list_pending_proposals"), titles):
+        tool = tools[tool_name]
+        uri = tool["_meta"]["ui"]["resourceUri"]
+        assert tool["title"] == names[uri] == title
+        entries = tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
+        assert all(item["title"] == title for item in entries)
+        response = server.handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "resources/read",
+                                          "params": {"uri": uri}})
+        html = response["result"]["contents"][0]["text"]
+        assert f"<title>{title}</title>" in html and f">{title}</h2>" in html
+    for render, title in zip((render_field_notes_html, render_research_review_html), titles):
+        assert f"<title>{title}</title>" in render(lang=lang, transport="local_http")

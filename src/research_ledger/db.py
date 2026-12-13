@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import re
+import secrets
 import sqlite3
 import subprocess
 import uuid
@@ -279,8 +280,10 @@ class ResearchLedger:
         finally:
             conn.close()
 
+        project_uuid = f"rlid-{secrets.token_hex(8)}"
         with self._tx() as conn:
             self._set_meta(conn, "schema_version", "2.1.0")
+            self._set_meta(conn, "project_uuid", project_uuid)
             self._set_meta(conn, "project_name", project_name.strip())
             self._set_meta(conn, "profile_name", self.profile.profile_name)
             self._set_meta(conn, "authority_mode", self.profile.authority_mode)
@@ -293,6 +296,7 @@ class ResearchLedger:
             event_type="project_initialized",
             actor="system",
             payload={
+                "project_uuid": project_uuid,
                 "project_name": project_name.strip(),
                 "profile_name": self.profile.profile_name,
                 "authority_mode": self.profile.authority_mode,
@@ -839,6 +843,8 @@ class ResearchLedger:
         now = ev["recorded_at"]
 
         if etype == "project_initialized":
+            if p.get("project_uuid"):
+                self._set_meta(conn, "project_uuid", str(p["project_uuid"]))
             self._set_meta(conn, "project_name", p["project_name"])
             self._set_meta(conn, "active_objective", p["objective_summary"])
             self._set_meta(conn, "active_plan", p["plan_summary"])
@@ -1742,6 +1748,8 @@ class ResearchLedger:
             if row["status"] == "approved":
                 return {"status": "already_approved", "proposal_id": proposal_id}
 
+            if row["status"] not in ("pending", "deferred"):
+                raise LedgerError("该决策已关闭，请刷新待审列表")
             current_payload = json.loads(row["payload_json"])
             prev_payload = json.loads(row["previous_payload_json"]) if row["previous_payload_json"] else {}
             current_sha = str(row["content_sha256"])
@@ -1820,21 +1828,34 @@ class ResearchLedger:
                 **res,
             }
 
-    def defer_proposal(self, *, proposal_id: str, role: str) -> dict[str, Any]:
+    @staticmethod
+    def _check_pending_revision(conn: sqlite3.Connection, proposal_id: str, expected: str | None) -> None:
+        row = conn.execute("SELECT status, content_sha256 FROM proposals WHERE proposal_id = ?",
+                           (proposal_id,)).fetchone()
+        if not row or row["status"] not in ("pending", "deferred"):
+            raise LedgerError("该决策已关闭或不存在，请刷新待审列表")
+        if expected is not None and row["content_sha256"] != expected:
+            raise LedgerError("决策内容已更新，请刷新后重新核对")
+
+    def defer_proposal(self, *, proposal_id: str, role: str,
+                       expected_content_sha256: str | None = None) -> dict[str, Any]:
         if role != "human_approver":
             raise PermissionDeniedError("仅人类审批通道可暂缓待审卡")
         with self._tx() as conn:
+            self._check_pending_revision(conn, proposal_id, expected_content_sha256)
             conn.execute(
                 "UPDATE proposals SET status = 'deferred', updated_at = ? WHERE proposal_id = ?",
                 (utc_now(), proposal_id),
             )
         return {"status": "deferred", "proposal_id": proposal_id}
 
-    def dismiss_proposal(self, *, proposal_id: str, role: str, reason: str = "仅为讨论") -> dict[str, Any]:
+    def dismiss_proposal(self, *, proposal_id: str, role: str, reason: str = "仅为讨论",
+                         expected_content_sha256: str | None = None) -> dict[str, Any]:
         if role != "human_approver":
             raise PermissionDeniedError("仅人类审批通道可丢弃待审卡")
         now = utc_now()
         with self._tx() as conn:
+            self._check_pending_revision(conn, proposal_id, expected_content_sha256)
             row = conn.execute(
                 "SELECT topic_key, content_sha256 FROM proposals WHERE proposal_id = ?",
                 (proposal_id,),

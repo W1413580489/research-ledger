@@ -19,7 +19,16 @@ from typing import Any
 
 from .errors import EvidenceSecurityError, LedgerError, ValidationError
 from .hashing import bytes_sha256, ensure_within_root
-from .mcp_apps import PANEL_PALETTE, PANEL_THEME_JS, APP_BRIDGE, LOCAL_HTTP_BRIDGE
+from .mcp_apps import (
+    APP_BRIDGE,
+    BINDING_WIDGET_CSS,
+    BINDING_WIDGET_JS,
+    LOCAL_HTTP_BRIDGE,
+    PANEL_PALETTE,
+    PANEL_THEME_JS,
+    panel_html,
+    render_app_bridge,
+)
 
 PROTECTED_BUCKET_IDS: frozenset[str] = frozenset({"archive_discarded"})
 
@@ -968,11 +977,11 @@ class FieldNotesStore:
 # ----------------------------------------------------------------------
 
 _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
-<html lang="zh-CN">
+<html lang="__HTML_LANG__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Field Notes · 科研现场笔记</title>
+<title>__PANEL_TITLE__</title>
 <style>
 __PALETTE__
   * { box-sizing: border-box; }
@@ -1316,6 +1325,14 @@ __PALETTE__
   .note-excerpt { line-height: 1.8; }
   .note-subblock { background: var(--color-background-primary); padding: 10px 12px; }
   .bucket-card:hover { transform: none; }
+  #goViewBtn {
+    background: #235bbf; border-color: #235bbf; color: #fff;
+    font-weight: 600; min-width: 64px;
+  }
+  #goViewBtn:hover:not(:disabled) { background: #194aa1; border-color: #194aa1; opacity: 1; }
+  #goViewBtn:active:not(:disabled) { background: #153e87; }
+  :root[data-theme="dark"] #goViewBtn { background: #2864cf; border-color: #79aaff; }
+  :root[data-theme="dark"] #goViewBtn:hover:not(:disabled) { background: #2054b2; }
   #stopLocalBtn { color: var(--color-text-secondary); }
   #stopLocalBtn:hover { color: var(--stopped); }
   @media(max-width: 400px) {
@@ -1323,6 +1340,7 @@ __PALETTE__
     .topbar-right { margin-left: auto; }
     .note-head, .note-actions { flex-wrap: wrap; }
   }
+__BINDING_CSS__
 </style>
 </head>
 <body>
@@ -1331,7 +1349,8 @@ __PALETTE__
   <div id="capturePage">
     <div class="topbar">
       <div class="topbar-left">
-        <h2 id="captureTitle">Field Notes · 科研现场笔记</h2>
+        <h2 id="captureTitle">__PANEL_TITLE__</h2>
+        <span id="bindingMount"></span>
         <span id="localProjectBadge" class="sub-badge hidden"></span>
       </div>
       <div class="topbar-right">
@@ -1448,7 +1467,6 @@ __PALETTE__
   const AI_PRESETS = ["Claude", "Gemini", "GPT", "DeepSeek", "Codex", OTHER_LABEL];
 
   const T = IS_EN ? {
-    captureTitle: "Field Notes",
     browse: "Browse",
     excerptLabel: "Excerpt",
     excerptPh: "Ctrl+V or paste here",
@@ -1521,7 +1539,6 @@ __PALETTE__
     reconnectFail: "Reconnect failed (draft preserved, nothing resent): ",
     disconnectedHint: "Local service disconnected or session expired. Unsaved draft is preserved and will NOT be auto-resent. ",
   } : {
-    captureTitle: "Field Notes · 科研现场笔记",
     browse: "查看",
     excerptLabel: "原文摘录",
     excerptPh: "Ctrl+V 或直接粘贴",
@@ -1607,8 +1624,6 @@ __PALETTE__
 
   function applyStaticI18n() {
     document.documentElement.lang = IS_EN ? "en" : "zh-CN";
-    document.title = T.captureTitle;
-    document.getElementById("captureTitle").textContent = T.captureTitle;
     document.getElementById("goViewBtn").textContent = T.browse;
     document.getElementById("excerptLabel").textContent = T.excerptLabel;
     document.getElementById("excerptInput").placeholder = T.excerptPh;
@@ -2503,12 +2518,20 @@ __PANEL_THEME__
   const browseButton = document.getElementById("goViewBtn");
   saveButton.disabled = browseButton.disabled = true;
   initializePanel("research-ledger-field-notes", "1.0.0").then(async () => {
-    saveButton.disabled = browseButton.disabled = false;
-    try {
-      await refreshAll();
-    } catch (err) {
-      showBanner("captureBanner", T.bucketAuthDeclined + (err.message || err), true);
-    }
+    await rlBindingInit({
+      mountButtonEl: document.getElementById("bindingMount"),
+      onBound: async () => {
+        saveButton.disabled = browseButton.disabled = false;
+        try {
+          await refreshAll();
+        } catch (err) {
+          showBanner("captureBanner", T.bucketAuthDeclined + (err.message || err), true);
+        }
+      },
+      onUnbound: () => {
+        saveButton.disabled = browseButton.disabled = true;
+      }
+    });
   }).catch((err) => {
     const hint = IS_EN ? "Panel unavailable. Reopen or use lab note clip. " : "面板连接失败，请重新打开或使用 lab note clip。";
     showBanner("captureBanner", hint + err.message, true);
@@ -2525,19 +2548,21 @@ def render_field_notes_html(
     lang: str = "zh",
     transport: str = "mcp_app",
     local_config: dict[str, Any] | None = None,
+    binding_config: dict[str, Any] | None = None,
 ) -> str:
     """Return single-file self-contained Field Notes HTML for SEP-1865 MCP Apps or loopback local HTTP."""
     ui_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
     if transport == "local_http":
         cfg_json = json.dumps(local_config or {}, ensure_ascii=False).replace("</", "<\\/")
-        bridge = LOCAL_HTTP_BRIDGE.replace("__LOCAL_CONFIG__", cfg_json)
+        bridge = LOCAL_HTTP_BRIDGE.replace("__LOCAL_CONFIG__", cfg_json) + "\n" + BINDING_WIDGET_JS
     elif transport == "mcp_app":
-        bridge = APP_BRIDGE
+        bridge = render_app_bridge(binding_config) + "\n" + BINDING_WIDGET_JS
     else:
         raise ValidationError(f"Unsupported Field Notes UI transport: {transport!r}")
     return (
-        _FIELD_NOTES_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)
+        panel_html(_FIELD_NOTES_UI_TEMPLATE, "notes", ui_lang).replace("__UI_LANG__", ui_lang)
         .replace("__PALETTE__", PANEL_PALETTE)
+        .replace("__BINDING_CSS__", BINDING_WIDGET_CSS)
         .replace("__PANEL_THEME__", PANEL_THEME_JS)
         .replace("__APP_BRIDGE__", bridge)
     )

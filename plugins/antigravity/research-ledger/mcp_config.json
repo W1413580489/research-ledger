@@ -3,8 +3,7 @@
     "research-ledger": {
       "command": "research-ledger-mcp",
       "args": [
-        "--root",
-        ".",
+        "--multi-project",
         "--transport",
         "stdio",
         "--mode",
