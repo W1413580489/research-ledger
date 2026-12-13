@@ -66,30 +66,32 @@ Example (`~/.codex/config.toml`):
 [mcp_servers.research-ledger]
 command = "research-ledger-mcp"
 args = ["--root", "/path/to/project", "--transport", "stdio"]
-disabled_tools = ["approve_proposal", "dismiss_proposal"]
+disabled_tools = ["approve_proposal", "defer_proposal", "dismiss_proposal"]
 ```
 
 For human approvals in CLI workflows, run `lab --root /path/to/project review` (or `lab review --remote <url>`).
 
 ---
 
-## 3. TRAE IDE (`~/.trae/mcp.json` or `<project>/.trae/mcp.json`)
+## 3. TRAE IDE
 
 ```bash
 lab --root /path/to/project setup-client trae --transport stdio
 ```
 
-Paste the generated JSON into `~/.trae/mcp.json` or `<project>/.trae/mcp.json` (enable **Project MCP** in TRAE Settings > MCP).
+Paste the generated JSON into TRAE Settings > MCP or `<project>/.trae/mcp.json` (enable **Project MCP** in TRAE Settings > MCP).
 
 ---
 
-## 4. WorkBuddy (`~/.workbuddy/mcp.json` or `<workspace>/.workbuddy/mcp.json`)
+## 4. WorkBuddy Desktop and CodeBuddy Code Web UI
 
-WorkBuddy supports both `stdio` and Streamable HTTP (`"type": "http"`):
+For manual WorkBuddy use, open a local browser window as described in section 8. For optional agent tools, import the template through [Custom connector](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector). The desktop app's config file location is not assumed.
+
+For [CodeBuddy Code](https://www.codebuddy.cn/docs/cli/mcp), install the generated server entry in `~/.codebuddy/.mcp.json` or project `.mcp.json`. Enable the server in the Web UI and invoke `note_open` or `review_open`. Keep interactive tool permissions enabled. An authorization refusal must leave the draft intact.
 
 ```bash
 lab --root /path/to/project setup-client workbuddy --transport stdio
-lab --root /path/to/project setup-client workbuddy --transport http --url http://127.0.0.1:8765/mcp
+lab --root /path/to/project setup-client codebuddy --mode full --with-review
 ```
 
 ---
@@ -138,3 +140,47 @@ lab --root /path/to/laptop-a evidence push <evidence_id> /path/to/raw_trace.json
 
 - **Immutable Versioning**: Registering updated bytes for an existing evidence ID requires `--new-version` (mints `ev://<id>@v2` while preserving the original `ev://<id>`).
 - **Scoped Review Export**: `lab export --out ./pack --mode formal --pools suite-a --visibility public` packages only allowed-visibility in-scope artifacts from content-addressed storage, verifies every `ev://` link and SHA-256 in a staging directory, and publishes atomically.
+
+---
+
+## 8. Local Browser Windows (WorkBuddy / TraeWork / Desktop Browsers) & Optional Research Review
+
+For desktop clients without native MCP Apps panes — or when you want a large browser window for retrospective review — launch the loopback-only (`127.0.0.1`) B+C local service on demand:
+
+```bash
+# Field Notes local browser window (reuse or cold-start on demand)
+lab --root /path/to/project note ui --open
+lab --root /path/to/project note ui --create-launcher /path/to/shortcuts
+
+# Research Review optional read-only browser window (independent of Field Notes)
+lab --root /path/to/project review-ui --open
+lab --root /path/to/project review-ui --create-launcher /path/to/shortcuts
+```
+
+- **WorkBuddy Desktop**: Open the right sidebar → new tab → browser, and paste the printed `http://127.0.0.1:<port>/` address.
+- **TraeWork Desktop**: Open the top-right tool panel → browser tab, and visit the local loopback URL.
+- **Independent Antigravity Plugin (Research Review)**: Copy `plugins/antigravity/research-ledger-review/` or run `lab --root /path/to/project setup-client antigravity --mode review-only --out-dir ~/.gemini/config/plugins/research-ledger-review`. See [RESEARCH_REVIEW.md](RESEARCH_REVIEW.md).
+
+## 9. 客户端验收范围与接口依据
+
+运行 `lab --root /path/to/project setup-client codex --mode full --with-review` 可生成同时包含核心、笔记和复盘的本地配置。也可以分别注册 `core`、`notes-only`、`review-only`，三者使用不同服务名。升级旧配置时先核对已有同名服务，避免重复注册。HTTP 的项目、语言和扩展由远端服务启动参数决定。客户端只连接指定 URL，独立部署的服务需要各自的 URL。
+
+三个界面在没有宿主主题时默认日间模式。宿主明确要求深色时跟随宿主。本机笔记与复盘窗口可手动切换。决策卡仅在核心服务中提供，浏览器服务不包含审批功能。需要独立人类凭据的操作可通过 `lab review` 完成。
+
+| 目标与接口依据 | 已实现 | 仍需在客户端验收 |
+| --- | --- | --- |
+| [Antigravity App](https://antigravity.google/docs/mcp-apps/) | 三个面板声明 aux_pane 和 global。HTTP 插件通过[插件变量](https://antigravity.google/docs/build-plugins/)接收令牌。 | 刷新工具列表，分别从侧窗格和全局入口打开，核对旧版插件缓存与权限。 |
+| [OpenAI 桌面扩展](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md) 与 [Codex CLI](https://developers.openai.com/codex/mcp/) | 声明 thread 和 global，CLI 生成 TOML。 | 普通本地 MCP 注册后分别检查两个入口。宿主不显示入口时，笔记和复盘使用本地浏览器。 |
+| [WorkBuddy 桌面](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Right-Sidebar) | 右侧浏览器访问本机地址，无需让 AI 控制浏览器。 | 从首页和已有会话分别保存、关闭、重开。 |
+| [CodeBuddy Code Web UI](https://www.codebuddy.cn/docs/cli/mcp-apps) | 标准 MCP Apps 资源、握手和反向工具请求。 | 检查首次调用是否需要模型、分桶授权、拒绝保存后草稿保留及重试。独立桌面壳另测。 |
+| [TraeWork 桌面](https://docs.trae.cn/work_trae-work-web-and-desktop-quickstart) | 本地任务使用工具面板浏览器。[TRAE IDE 配置](https://docs.trae.cn/ide_add-mcp-servers)单独提供。 | 记录客户端版本和本机回环地址是否可达，云端和移动端不在此范围。 |
+
+原生面板测试时，用空参数打开，核对笔记仅加载分桶，主动查看才读取正文。只填摘录应保存到未分类，下一条不应继承上次选择。原始提问和保存意图分别保留，推测不写回原文。跨入口应能在同一项目查看，复盘不读取现场笔记。
+
+### 远端凭据
+
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md) 使用 `expandTemplates: true`，需要可用的 credentials provider。使用与宿主版本兼容的插件。
+- [Cursor](https://cursor.com/docs/context/mcp) 使用 `${env:RESEARCH_LEDGER_TOKEN}`，[Claude Code](https://code.claude.com/docs/en/mcp) 和 CodeBuddy Code 使用 `${RESEARCH_LEDGER_TOKEN}`。Codex 使用 `bearer_token_env_var`。
+- TRAE 和 WorkBuddy 的 HTTP 模板中，`<AGENT_TOKEN>` 是待填写的标记。仅在私人设置中配置代理凭据，勿写入共享仓库。通用模板的变量展开能力需按宿主确认。
+
+自动化测试覆盖配置生成、模拟宿主、权限拒绝与本机服务。通过这些检查不能保证桌面客户端显示入口。

@@ -37,16 +37,25 @@ lab --root ./my-study setup-client codex --lang zh --mode notes-only
 
 Every bucket maps 1-to-1 to a physical folder under `notes/<bucket_id>/` (browsable directly in Obsidian, VS Code, or Finder):
 
+- **Unclassified** (protected system bucket). Omit the bucket to use it. Previous notes and custom buckets keep their meaning, even if their IDs collide with the new default.
 - **4 Default Customizable Buckets** (editable, renamable, deletable):
   - `01_support_evidence` (`support` / 支持证据)
   - `02_counter_and_risk` (`counter` / 反例与风险)
   - `03_paper_material` (`paper` / 论文素材)
   - `04_conditional_reserve` (`reserve` / 条件储备)
-- **1 Protected System Archive Bucket** (cannot be deleted):
+- **Archive** (cannot be deleted):
   - `archive_discarded` (`archive` / 归档): non-destructive archive and default safe target when deleting non-empty custom buckets.
 - **Custom Buckets**: Click **查看** to view bucket cards, click **+ 新建** (top-right) to create a bucket, or use **编辑 / 删除** directly on each bucket card (deleting a non-empty bucket opens a confirmation dialog and migrates notes safely into `archive_discarded` while preserving their `immutable_sha256` body lock). Also available via MCP (`note_manage_buckets`) or CLI (`lab note bucket add|edit|delete`).
 
 ---
+
+## Opening, reading and interpreting notes
+
+Use `note_open` with `{}` to launch the panel. Refresh the host tool list after upgrading. The Antigravity side pane and global entrypoints moved from `note_pull` to `note_open`. Opening returns only a panel identifier. The view lists buckets and counts via `note_manage_buckets` after the MCP Apps handshake. **Browse** shows these cards first. Opening a bucket or searching requests the matching notes. An explicit `note_pull({})` still reads the latest notes for existing clients.
+
+Paste an excerpt and save without categorizing it. Leave unstated intent blank. If available and permitted, one exact triggering question may be supplied through `user_prompts_verbatim` or `--prompt`. The panel does not collect conversations. Only provide analysis on request and identify it as a current suggestion. Never infer why the user saved an excerpt.
+
+Both panels use the [MCP Apps UI handshake](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) version `2026-01-26` with host tool support (`serverTools`). The MCP transport version is separate. If the host cannot run the panel, the CLI and plain MCP tools remain usable.
 
 ## Three Ways to Capture (All Writing the Same `notes/*.md`)
 
@@ -60,7 +69,7 @@ Paste or point to only the specific 2–3 sentences you care about in your main 
 ### 3. One-Line Clipboard Capture (`lab note clip`)
 Highlight the useful sentences anywhere (`Ctrl+C`), then run:
 ```bash
-# Zero-friction dump into default bucket
+# Save directly to Unclassified
 lab --root ./my-study note clip
 
 # Or specify bucket, AI source, and optional short intent
@@ -73,9 +82,31 @@ lab --root ./my-study note clip -b counter -s DeepSeek -m "Useful defense for Di
 
 Want to use Field Notes in a reading folder without initializing `00~08` or `ledger.sqlite`?
 ```bash
-# Standalone MCP server (exposes only the 4 Field Notes tools + side-pane UI)
+# Standalone MCP server (exposes only the 5 Field Notes tools + side-pane UI)
 research-ledger-mcp --root ./my-reading-notes --mode notes-only --lang en --transport stdio
 
 # Generate client config for standalone mode
 lab --root ./my-reading-notes setup-client codex --mode notes-only --lang en --transport stdio
 ```
+
+---
+
+## Local Browser Window (B+C Loopback Service for WorkBuddy, TraeWork & Desktop Browsers)
+
+For desktop clients without native MCP Apps panes (or as a standalone browser fallback), use the B+C loopback UI service sharing the exact same single-file UI and `notes/` storage:
+
+```bash
+# Reuse an existing verified instance for this user + project, or cold-start on demand
+lab --root ./my-study note ui --open
+
+# Check running status or stop manually
+lab --root ./my-study note ui --status
+lab --root ./my-study note ui --stop
+
+# Create a click-to-launch no-terminal shortcut (.pyw / .command / .sh)
+lab --root ./my-study note ui --create-launcher ./launchers
+```
+
+- **B (Reuse) + C (On-demand)**: Reuses a verified `127.0.0.1` instance for the same user and project (never connects across projects or to unknown services on port collision), and exits automatically when idle with no active tabs or in-flight writes.
+- **Security & Draft Safety**: Validates `Host`, `Origin`, `HttpOnly; SameSite=Strict` short-lived session cookie, in-memory CSRF token, and project identity (no secrets in URLs, logs, or project directories). Preserves unsaved drafts on disconnect or permission denial and never auto-resends duplicate saves.
+- **OpenAI / CodeBuddy MCP Apps**: `note_open` declares `ui.resourceUri`, `com.google.antigravity/ui` (`aux_pane`, `global`), and `openai/ui` (`thread`, `global`). Offline protocol handshake and metadata tests pass; real-host behavior on OpenAI desktop / CodeBuddy Web UI remains subject to client-side verification.

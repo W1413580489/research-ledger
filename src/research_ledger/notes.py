@@ -19,10 +19,24 @@ from typing import Any
 
 from .errors import EvidenceSecurityError, LedgerError, ValidationError
 from .hashing import bytes_sha256, ensure_within_root
+from .mcp_apps import PANEL_PALETTE, PANEL_THEME_JS, APP_BRIDGE, LOCAL_HTTP_BRIDGE
 
 PROTECTED_BUCKET_IDS: frozenset[str] = frozenset({"archive_discarded"})
 
+UNCLASSIFIED_BUCKET = {
+    "id": "unclassified",
+    "alias": "unclassified",
+    "label": "未分类",
+    "label_en": "Unclassified",
+    "description": "未指定用途的原始摘录",
+    "description_en": "Excerpts saved without choosing a bucket",
+    "system": True,
+    "default_capture": True,
+    "order": 0,
+}
+
 DEFAULT_BUCKETS: list[dict[str, Any]] = [
+    UNCLASSIFIED_BUCKET,
     {
         "id": "01_support_evidence",
         "alias": "support",
@@ -272,27 +286,16 @@ class FieldNotesStore:
                     "last_source_tool": str(raw.get("last_source_tool") or ""),
                     "buckets": list(raw.get("buckets", [])),
                 }
-            # Clean up legacy empty `inbox_raw` bucket if present from earlier config
-            migrated = False
-            cleaned_buckets: list[dict[str, Any]] = []
-            for b in cfg["buckets"]:
-                if b.get("id") == "inbox_raw":
-                    legacy_dir = ensure_within_root(self.notes_root, self.notes_root / "inbox_raw")
-                    has_notes = legacy_dir.exists() and any(p.is_file() for p in legacy_dir.glob("*.md"))
-                    if not has_notes:
-                        migrated = True
-                        if legacy_dir.exists():
-                            try:
-                                legacy_dir.rmdir()
-                            except OSError:
-                                pass
-                        continue
-                    if b.get("system"):
-                        b = {**b, "system": False}
-                        migrated = True
-                cleaned_buckets.append(b)
-            if migrated:
-                cfg["buckets"] = cleaned_buckets
+            # Older projects may already use "unclassified" or "inbox_raw"
+            # for their own work. Never repurpose a bucket or move its notes.
+            if not any(b.get("default_capture") for b in cfg["buckets"]):
+                used = {str(b.get(key, "")).lower() for b in cfg["buckets"] for key in ("id", "alias")}
+                bid = UNCLASSIFIED_BUCKET["id"]
+                suffix = 1
+                while bid in used or (self.notes_root / bid).exists():
+                    suffix += 1
+                    bid = f"unclassified_{suffix}"
+                cfg["buckets"].append({**UNCLASSIFIED_BUCKET, "id": bid, "alias": bid})
                 self._save_config(cfg)
         for b in cfg["buckets"]:
             bdir = ensure_within_root(self.notes_root, self.notes_root / b["id"])
@@ -317,14 +320,11 @@ class FieldNotesStore:
         self, bucket_ref: str | None, buckets: list[dict[str, Any]] | None = None
     ) -> dict[str, Any]:
         all_buckets = buckets if buckets is not None else self._load_config()["buckets"]
-        if not bucket_ref or not str(bucket_ref).strip():
-            ordered = sorted(all_buckets, key=lambda item: (int(item.get("order", 50)), str(item["id"])))
-            for b in ordered:
-                if b["id"] != "archive_discarded":
+        if bucket_ref is None or (isinstance(bucket_ref, str) and not bucket_ref.strip()):
+            for b in all_buckets:
+                if b.get("default_capture"):
                     return b
-            if ordered:
-                return ordered[0]
-            raise ValidationError("当前没有任何可用分桶")
+            raise ValidationError("缺少未分类系统分桶")
         target = str(bucket_ref).strip().lower()
         for b in all_buckets:
             if b["id"].lower() == target or str(b.get("alias", "")).lower() == target:
@@ -400,6 +400,8 @@ class FieldNotesStore:
         cfg = self._load_config()
         buckets = cfg["buckets"]
         target = self._resolve_bucket(bucket_ref, buckets)
+        if target.get("default_capture"):
+            raise ValidationError("未分类系统分桶不可修改")
         old_id = target["id"]
 
         if new_id and new_id.strip().lower() != old_id:
@@ -452,7 +454,7 @@ class FieldNotesStore:
         target = self._resolve_bucket(bucket_ref, buckets)
         bid = target["id"]
         if target.get("system") or bid in PROTECTED_BUCKET_IDS:
-            raise ValidationError(f"系统保留分桶 {bid!r} 不可删除（用于防误删归档）")
+            raise ValidationError(f"系统保留分桶 {bid!r} 不可删除")
 
         src_dir = ensure_within_root(self.notes_root, self.notes_root / bid)
         existing_notes = sorted(src_dir.glob("*.md")) if src_dir.exists() else []
@@ -972,7 +974,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Field Notes · 科研现场笔记</title>
 <style>
-  :root { color-scheme: light dark; }
+__PALETTE__
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 14px 16px;
@@ -1013,25 +1015,21 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   }
   button:hover:not(:disabled) { opacity: 0.9; }
   button:disabled { opacity: 0.55; cursor: not-allowed; }
-  button:focus-visible { outline: 2px solid #388bfd; outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid var(--record); outline-offset: 1px; }
   .btn-primary {
-    background: #238636; border-color: #2ea043; color: #ffffff;
-    font-weight: 600; padding: 8px 14px; font-size: 13px;
+    background: var(--color-text-primary); border-color: var(--color-text-primary);
+    color: var(--color-background-primary); font-weight: 600;
   }
-  .btn-accent {
-    background: rgba(56, 139, 253, 0.16); border-color: #388bfd; color: #79c0ff;
-  }
-  .btn-danger {
-    background: rgba(248, 81, 73, 0.15); border-color: #f85149; color: #ffa198;
-  }
+  .btn-accent { background: transparent; }
+  .btn-danger { background: transparent; color: var(--stopped); }
   .btn-sm { padding: 3px 9px; font-size: 11.5px; }
   .hidden { display: none !important; }
 
   /* Default Capture Page: Compact Two-Column Grid */
   .capture-grid {
-    display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 14px; align-items: stretch;
+    display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 14px; align-items: stretch;
   }
-  @media (max-width: 520px) {
+  @media (max-width: 600px) {
     .capture-grid { grid-template-columns: 1fr; }
   }
   .col {
@@ -1054,7 +1052,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     outline: none;
   }
   textarea:focus, input[type="text"]:focus, select:focus {
-    border-color: #388bfd;
+    border-color: var(--record);
   }
   #excerptInput { min-height: 112px; resize: vertical; }
   #intentInput { flex: 1; min-height: 146px; resize: vertical; }
@@ -1068,31 +1066,19 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     cursor: pointer; user-select: none;
     transition: border-color .15s, background .15s, color .15s;
   }
-  .chip:hover { border-color: #58a6ff; }
+  .chip:hover { border-color: var(--color-text-secondary); }
   .chip.active {
-    background: rgba(56, 139, 253, 0.2);
-    border-color: #58a6ff;
-    color: #79c0ff;
-    font-weight: 600;
+    background: var(--color-background-tertiary);
+    border-color: var(--color-text-secondary);
+    color: var(--color-text-primary); font-weight: 600;
   }
-  .chip-ai.active {
-    background: rgba(46, 160, 67, 0.2);
-    border-color: #3fb950;
-    color: #7ee787;
-  }
-
+  .chip.active::before { content: "✓"; color: var(--record); margin-right: 5px; }
   .banner {
     padding: 7px 10px; border-radius: 7px; font-size: 12px; display: none;
     border: 1px solid var(--color-border-primary, #30363d);
   }
-  .banner.ok {
-    display: block; background: rgba(46, 160, 67, 0.14);
-    border-color: #2ea043; color: #7ee787;
-  }
-  .banner.err {
-    display: block; background: rgba(248, 81, 73, 0.14);
-    border-color: #f85149; color: #ffa198;
-  }
+  .banner.ok { display: block; color: var(--current); }
+  .banner.err { display: block; color: var(--stopped); }
 
   /* View Page: Search-only Header + Card Grid */
   .search-bar {
@@ -1110,7 +1096,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     display: flex; flex-direction: column; gap: 7px;
     padding: 10px 12px; border-radius: 9px; margin-bottom: 12px;
     background: var(--color-background-secondary, #161b22);
-    border: 1px solid #388bfd;
+    border: 1px solid var(--record);
   }
   .inline-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .inline-row input[type="text"] { flex: 1; min-width: 110px; padding: 6px 8px; }
@@ -1130,11 +1116,11 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     transition: border-color .15s, transform .12s, background .15s;
   }
   .bucket-card:hover {
-    border-color: #58a6ff;
+    border-color: var(--color-text-secondary);
     transform: translateY(-1px);
   }
   .bucket-card.is-editing {
-    border-color: #388bfd;
+    border-color: var(--record);
     cursor: default;
     transform: none;
   }
@@ -1176,11 +1162,9 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     font-family: ui-monospace, Consolas, monospace;
   }
   .note-body {
-    display: flex; flex-direction: column; gap: 9px;
-    background: var(--color-background-primary, #0d1117);
-    border: 1px solid var(--color-border-secondary, #21262d);
-    border-radius: 8px; padding: 10px 12px;
-    margin: 8px 0 10px;
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 12px 0; margin: 10px 0;
+    border-block: 1px solid var(--color-border-secondary);
   }
   .note-excerpt {
     white-space: pre-wrap; word-break: break-word;
@@ -1189,7 +1173,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   }
   .note-subblock {
     padding: 6px 10px;
-    border-left: 3px solid #388bfd;
+    border-left: 2px solid var(--color-border-primary);
     background: var(--color-background-secondary, #161b22);
     border-radius: 0 6px 6px 0;
     font-size: 12.5px; line-height: 1.55;
@@ -1286,7 +1270,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     .note-card { padding: 18px 20px; margin-bottom: 14px; border-radius: 12px; }
     .note-head { margin-bottom: 10px; }
     .note-meta { font-size: 12.5px; }
-    .note-body { padding: 14px 16px; gap: 11px; margin: 8px 0 12px; }
+    .note-body { padding: 16px 0; }
     .note-excerpt { font-size: 14px; line-height: 1.72; }
     .note-subblock { padding: 8px 12px; font-size: 13.5px; line-height: 1.6; }
     .note-context-line { font-size: 12.5px; }
@@ -1318,9 +1302,26 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     .bucket-card-desc { font-size: 14px; }
 
     .note-card { padding: 20px 24px; margin-bottom: 16px; }
-    .note-body { padding: 16px 18px; }
+    .note-body { padding: 16px 0; }
     .note-excerpt { font-size: 14.5px; line-height: 1.75; }
     .note-subblock { font-size: 14px; }
+  }
+  .topbar, .topbar-left, .topbar-right, .bucket-card-foot, .bucket-card-ops { flex-wrap: wrap; }
+  .topbar-right { flex-shrink: 1; }
+  .col, .bucket-card, .note-head, .note-meta, .note-actions select { min-width: 0; max-width: 100%; }
+  .bucket-card, .note-meta, .chip, .sub-badge { overflow-wrap: anywhere; }
+  .chip, .sub-badge { max-width: 100%; white-space: normal; }
+  .chip { font-family: inherit; }
+  .note-card { max-width: 880px; margin-inline: auto; }
+  .note-excerpt { line-height: 1.8; }
+  .note-subblock { background: var(--color-background-primary); padding: 10px 12px; }
+  .bucket-card:hover { transform: none; }
+  #stopLocalBtn { color: var(--color-text-secondary); }
+  #stopLocalBtn:hover { color: var(--stopped); }
+  @media(max-width: 400px) {
+    .bucket-grid { grid-template-columns: minmax(0, 1fr); }
+    .topbar-right { margin-left: auto; }
+    .note-head, .note-actions { flex-wrap: wrap; }
   }
 </style>
 </head>
@@ -1331,10 +1332,18 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     <div class="topbar">
       <div class="topbar-left">
         <h2 id="captureTitle">Field Notes · 科研现场笔记</h2>
+        <span id="localProjectBadge" class="sub-badge hidden"></span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="themeBtn" class="btn-sm hidden"></button>
+        <button type="button" id="stopLocalBtn" class="btn-sm btn-danger hidden">停止服务</button>
         <button type="button" id="goViewBtn" class="btn-accent">查看</button>
       </div>
+    </div>
+
+    <div id="localReconnectBar" class="banner err hidden" style="margin-bottom:10px">
+      <span id="localReconnectMsg"></span>
+      <button type="button" id="reconnectLocalBtn" class="btn-sm btn-accent" style="margin-left:8px">重新连接并核实项目</button>
     </div>
 
     <div class="capture-grid">
@@ -1383,6 +1392,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
         <h2 id="viewTitle">查看分桶</h2>
       </div>
       <div class="topbar-right">
+        <button type="button" id="viewThemeBtn" class="btn-sm hidden"></button>
         <button type="button" id="openCreateBucketBtn" class="btn-primary btn-sm">+ 新建</button>
         <button type="button" id="goCaptureQuickBtn" class="btn-sm hidden">返回速记</button>
       </div>
@@ -1442,7 +1452,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     browse: "Browse",
     excerptLabel: "Excerpt",
     excerptPh: "Ctrl+V or paste here",
-    bucketLabel: "Bucket",
+    bucketLabel: "Bucket (optional, defaults to Unclassified)",
     sourceLabel: "Source AI",
     sourcePh: "Other source",
     intentLabel: "Intent",
@@ -1484,7 +1494,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     ctxPrefix: "Context: ",
     filesPrefix: "Active files: ",
     errNeedExcerpt: "Please paste an excerpt first",
-    errNeedBucket: "Please select a bucket first",
+    systemDefault: "Default",
     errNeedName: "Bucket name is required",
     savedBanner: (name, extra) => `✓ Saved to "${name}"${extra}`,
     saveFailed: "Save failed: ",
@@ -1502,12 +1512,20 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     archivedBanner: "Archived",
     archiveFailed: "Archive failed: ",
     loadFailed: "Load failed: ",
+    bucketAuthDeclined: "Bucket list unavailable (permission declined or failed). You can still save directly to Unclassified or retry: ",
+    stopService: "Stop Service",
+    serviceStopped: "Local service stopped. Unsaved draft is preserved.",
+    reconnectBtn: "Reconnect & Verify Project",
+    reconnecting: "Verifying project...",
+    reconnectOk: "Reconnected and verified project. Draft preserved — click Save manually when ready.",
+    reconnectFail: "Reconnect failed (draft preserved, nothing resent): ",
+    disconnectedHint: "Local service disconnected or session expired. Unsaved draft is preserved and will NOT be auto-resent. ",
   } : {
     captureTitle: "Field Notes · 科研现场笔记",
     browse: "查看",
     excerptLabel: "原文摘录",
     excerptPh: "Ctrl+V 或直接粘贴",
-    bucketLabel: "选择分桶",
+    bucketLabel: "分桶可选，未选择时存入「未分类」",
     sourceLabel: "来自哪个 AI",
     sourcePh: "其他来源",
     intentLabel: "真实意图",
@@ -1549,7 +1567,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     ctxPrefix: "现场：",
     filesPrefix: "活跃文件：",
     errNeedExcerpt: "请先粘贴原文摘录",
-    errNeedBucket: "请先选择一个分桶",
+    systemDefault: "默认",
     errNeedName: "请填写分桶名称",
     savedBanner: (name, extra) => `✓ 已存至「${name}」${extra}`,
     saveFailed: "保存失败：",
@@ -1567,6 +1585,14 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     archivedBanner: "已归档",
     archiveFailed: "归档失败：",
     loadFailed: "加载失败：",
+    bucketAuthDeclined: "未能读取分桶列表（可能被拒绝授权或请求失败）。仍可直接保存至「未分类」或稍后重试：",
+    stopService: "停止服务",
+    serviceStopped: "本机服务已停止，当前未提交草稿已保留。",
+    reconnectBtn: "重新连接并核实项目",
+    reconnecting: "正在核实项目...",
+    reconnectOk: "已重新连接并核实为同一项目。未提交草稿已保留，请手动确认后再保存（不会自动重发）。",
+    reconnectFail: "重新连接失败（草稿已保留，不会自动重发）：",
+    disconnectedHint: "本机服务已断开或会话已过期。未提交草稿已保留，重新连接前不会自动重发。",
   };
 
   function bucketDisplayLabel(b) {
@@ -1604,10 +1630,11 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     document.getElementById("confirmCreateBucketBtn").textContent = T.confirm;
     document.getElementById("cancelDeleteModalBtn").textContent = T.cancel;
     document.getElementById("confirmDeleteModalBtn").textContent = T.confirmDelete;
+    document.getElementById("stopLocalBtn").textContent = T.stopService;
+    document.getElementById("reconnectLocalBtn").textContent = T.reconnectBtn;
   }
 
-  let reqSeq = 1;
-  const pendingRpc = new Map();
+  __APP_BRIDGE__
   let buckets = [];
   let selectedCaptureBucket = "";
   let otherAiSelected = false;
@@ -1615,27 +1642,10 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   let editingBucketId = null;
   let pendingDeleteBucket = null;
   let searchTimer = null;
+  let viewRevision = 0;
   const bannerTimers = {};
 
-  function applyTheme(ctx) {
-    if (!ctx || !ctx.styles || !ctx.styles.variables) return;
-    const root = document.documentElement;
-    for (const [k, v] of Object.entries(ctx.styles.variables)) {
-      root.style.setProperty(k, String(v));
-    }
-  }
-
-  function postRpc(method, params) {
-    const id = reqSeq++;
-    return new Promise((resolve, reject) => {
-      pendingRpc.set(id, { resolve, reject });
-      window.parent.postMessage({ jsonrpc: "2.0", id, method, params: params || {} }, "*");
-    });
-  }
-
-  function postNotify(method, params) {
-    window.parent.postMessage({ jsonrpc: "2.0", method, params: params || {} }, "*");
-  }
+__PANEL_THEME__
 
   async function callTool(name, args) {
     const res = await postRpc("tools/call", { name, arguments: args || {} });
@@ -1674,10 +1684,11 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     const matchedPreset = AI_PRESETS.find((p) => p !== OTHER_LABEL && p.toLowerCase() === curVal.toLowerCase());
     wrap.innerHTML = "";
     for (const name of AI_PRESETS) {
-      const btn = document.createElement("span");
+      const btn = document.createElement("button");
       const isActive = (name === OTHER_LABEL)
         ? (otherAiSelected || (curVal.length > 0 && !matchedPreset))
         : (matchedPreset === name);
+      btn.ariaPressed = String(isActive);
       btn.className = "chip chip-ai" + (isActive ? " active" : "");
       btn.textContent = name;
       btn.onclick = () => {
@@ -1707,12 +1718,13 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   function renderCaptureBuckets() {
     const wrap = document.getElementById("captureBucketChips");
     wrap.innerHTML = "";
-    const usable = buckets.filter((b) => b.id !== "archive_discarded");
+    const usable = buckets.filter((b) => !b.default_capture && b.id !== "archive_discarded");
     if (selectedCaptureBucket && !usable.some((b) => b.id === selectedCaptureBucket)) {
       selectedCaptureBucket = "";
     }
     for (const b of usable) {
-      const chip = document.createElement("span");
+      const chip = document.createElement("button");
+      chip.ariaPressed = String(b.id === selectedCaptureBucket);
       chip.className = "chip" + (b.id === selectedCaptureBucket ? " active" : "");
       chip.textContent = bucketDisplayLabel(b);
       chip.title = bucketDisplayDesc(b) || b.id;
@@ -1908,7 +1920,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
         if (b.system) {
           const sysTag = document.createElement("span");
           sysTag.className = "sub-badge";
-          sysTag.textContent = T.systemArchive;
+          sysTag.textContent = b.default_capture ? T.systemDefault : T.systemArchive;
           ops.appendChild(sysTag);
         } else {
           const editBtn = document.createElement("button");
@@ -2180,9 +2192,10 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     }
   }
 
-  async function loadNotes() {
+  async function loadNotes(revision) {
     try {
       const q = document.getElementById("searchInput").value.trim();
+      if (!activeBucketId && !q) return;
       const isGlobalSearch = !activeBucketId && q.length > 0;
       const args = {
         limit: 50,
@@ -2191,6 +2204,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
       if (activeBucketId) args.bucket = activeBucketId;
       if (q) args.query = q;
       const data = await callTool("note_pull", args);
+      if (revision !== viewRevision) return;
       if (data && Array.isArray(data.buckets)) {
         buckets = data.buckets;
         renderCaptureBuckets();
@@ -2205,11 +2219,15 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
       }
       renderNotes(notes, isGlobalSearch);
     } catch (err) {
+      if (revision !== viewRevision) return;
       showBanner("viewBanner", T.loadFailed + (err.message || err), true);
     }
   }
 
   async function renderViewMode() {
+    if (document.getElementById("viewPage").classList.contains("hidden")) return;
+    clearTimeout(searchTimer);
+    const revision = ++viewRevision;
     updateViewHeader();
     const q = document.getElementById("searchInput").value.trim();
     document.getElementById("clearSearchBtn").classList.toggle("hidden", !q);
@@ -2217,6 +2235,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     const list = document.getElementById("notesList");
     const metaBar = document.getElementById("searchMetaBar");
 
+    list.replaceChildren();
     if (!activeBucketId && !q) {
       metaBar.classList.add("hidden");
       list.classList.add("hidden");
@@ -2225,7 +2244,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     } else {
       grid.classList.add("hidden");
       list.classList.remove("hidden");
-      await loadNotes();
+      await loadNotes(revision);
     }
   }
 
@@ -2245,6 +2264,9 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
   }
 
   function returnToCapturePage() {
+    clearTimeout(searchTimer);
+    viewRevision++;
+    document.getElementById("notesList").replaceChildren();
     clearBanner("captureBanner");
     activeBucketId = null;
     editingBucketId = null;
@@ -2259,6 +2281,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     clearBanner("viewBanner");
     activeBucketId = null;
     editingBucketId = null;
+    clearTimeout(searchTimer);
     document.getElementById("searchInput").value = "";
     document.getElementById("createBucketBox").classList.add("hidden");
     document.getElementById("capturePage").classList.add("hidden");
@@ -2297,13 +2320,10 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
       showBanner("captureBanner", T.errNeedExcerpt, true);
       return;
     }
-    if (!selectedCaptureBucket) {
-      showBanner("captureBanner", T.errNeedBucket, true);
-      return;
-    }
     const intent = document.getElementById("intentInput").value.trim();
     const source = document.getElementById("sourceInput").value.trim();
-    const trigger = document.getElementById("triggerInput").value.trim();
+    const trigger = document.getElementById("triggerWrap").classList.contains("hidden")
+      ? "" : document.getElementById("triggerInput").value.trim();
     const bucketToSave = selectedCaptureBucket;
 
     saveBtn.disabled = true;
@@ -2311,7 +2331,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     try {
       const res = await callTool("note_capture", {
         excerpt_verbatim: excerpt,
-        bucket: bucketToSave,
+        ...(bucketToSave ? {bucket: bucketToSave} : {}),
         human_intent_verbatim: intent,
         source_tool: source,
         trigger_condition: trigger
@@ -2321,7 +2341,6 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
       const gitTxt = res.git_branch ? ` · ${res.git_branch}` : "";
       const savedName = bucketLabelById(res.bucket) || res.bucket_label || res.bucket;
       showBanner("captureBanner", T.savedBanner(savedName, `${seqTxt}${gitTxt}`), false, 2200);
-      await refreshAll();
     } catch (err) {
       showBanner("captureBanner", T.saveFailed + (err.message || err), true);
     } finally {
@@ -2333,6 +2352,7 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 
   document.getElementById("searchInput").oninput = () => {
     if (searchTimer) clearTimeout(searchTimer);
+    viewRevision++;
     searchTimer = setTimeout(() => { renderViewMode(); }, 200);
   };
   document.getElementById("searchInput").onkeydown = (e) => {
@@ -2400,40 +2420,99 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
     if (e.key === "Escape" && pendingDeleteBucket) closeDeleteModal();
   });
 
-  window.addEventListener("message", (ev) => {
-    const msg = ev.data;
-    if (!msg || msg.jsonrpc !== "2.0") return;
-    if (msg.id && pendingRpc.has(msg.id)) {
-      const { resolve, reject } = pendingRpc.get(msg.id);
-      pendingRpc.delete(msg.id);
-      if (msg.error) reject(msg.error);
-      else resolve(msg.result);
-      return;
+  function onLocalConnectionChange(disconnected, detail) {
+    const bar = document.getElementById("localReconnectBar");
+    const msg = document.getElementById("localReconnectMsg");
+    if (!bar || !msg) return;
+    if (disconnected) {
+      msg.textContent = detail === "stopped"
+        ? T.serviceStopped
+        : (T.disconnectedHint + (detail ? `(${detail})` : ""));
+      bar.classList.remove("hidden");
+    } else {
+      bar.classList.add("hidden");
+      msg.textContent = "";
     }
-    if (msg.method === "ui/notifications/tool-result" && msg.params && msg.params.structuredContent) {
-      const sc = msg.params.structuredContent;
-      if (Array.isArray(sc.buckets)) {
-        buckets = sc.buckets;
-        renderCaptureBuckets();
-        if (!document.getElementById("viewPage").classList.contains("hidden")) {
-          renderViewMode();
-        }
+  }
+
+  function onToolResult(sc) {
+    if (Array.isArray(sc.buckets)) {
+      buckets = sc.buckets;
+      renderCaptureBuckets();
+      if (!activeBucketId && !document.getElementById("searchInput").value.trim()) {
+        renderBucketCards();
       }
-    } else if (msg.method === "ui/notifications/host-context-changed") {
-      applyTheme(msg.params);
     }
-  });
+  }
+
+  if (IS_LOCAL_HTTP) {
+    function setMode(light) {
+      document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+      for (const id of ["themeBtn", "viewThemeBtn"]) {
+        const btn = document.getElementById(id);
+        btn.classList.remove("hidden");
+        btn.textContent = light ? "☾" : "☀";
+        btn.title = IS_EN ? (light ? "Use dark theme" : "Use light theme") : (light ? "切换深色" : "切换浅色");
+        btn.setAttribute("aria-label", btn.title);
+        btn.onclick = () => setMode(!light);
+      }
+    }
+    setMode(true);
+    const stopBtn = document.getElementById("stopLocalBtn");
+    const badge = document.getElementById("localProjectBadge");
+    const recBtn = document.getElementById("reconnectLocalBtn");
+    if (stopBtn) {
+      stopBtn.classList.remove("hidden");
+      stopBtn.onclick = async () => {
+        stopBtn.disabled = true;
+        try {
+          await stopLocalService();
+          showBanner("captureBanner", T.serviceStopped, false);
+        } catch (err) {
+          showBanner("captureBanner", (err.message || err), true);
+          stopBtn.disabled = false;
+        }
+      };
+    }
+    if (badge && typeof LOCAL_CFG !== "undefined" && LOCAL_CFG.projectLabel) {
+      badge.textContent = LOCAL_CFG.projectLabel;
+      badge.classList.remove("hidden");
+    }
+    if (recBtn) {
+      recBtn.onclick = async () => {
+        recBtn.disabled = true;
+        recBtn.textContent = T.reconnecting;
+        try {
+          await reconnectLocalService();
+          await refreshAll().catch(() => {});
+          showBanner("captureBanner", T.reconnectOk, false, 4000);
+          if (stopBtn) stopBtn.disabled = false;
+        } catch (err) {
+          showBanner("captureBanner", T.reconnectFail + (err.message || err), true);
+        } finally {
+          recBtn.disabled = false;
+          recBtn.textContent = T.reconnectBtn;
+        }
+      };
+    }
+  }
 
   applyStaticI18n();
   renderAiChips();
-  postRpc("ui/initialize", {
-    appInfo: { name: "research-ledger-field-notes", version: "1.0.0" },
-    appCapabilities: {}
-  }).then((initRes) => {
-    applyTheme(initRes && initRes.hostContext);
-    postNotify("ui/notifications/initialized", {});
-    refreshAll();
-  }).catch(() => {});
+  const saveButton = document.getElementById("saveNoteBtn");
+  const browseButton = document.getElementById("goViewBtn");
+  saveButton.disabled = browseButton.disabled = true;
+  initializePanel("research-ledger-field-notes", "1.0.0").then(async () => {
+    saveButton.disabled = browseButton.disabled = false;
+    try {
+      await refreshAll();
+    } catch (err) {
+      showBanner("captureBanner", T.bucketAuthDeclined + (err.message || err), true);
+    }
+  }).catch((err) => {
+    const hint = IS_EN ? "Panel unavailable. Reopen or use lab note clip. " : "面板连接失败，请重新打开或使用 lab note clip。";
+    showBanner("captureBanner", hint + err.message, true);
+  });
 })();
 </script>
 </body>
@@ -2441,7 +2520,24 @@ _FIELD_NOTES_UI_TEMPLATE = r"""<!doctype html>
 """
 
 
-def render_field_notes_html(*, lang: str = "zh") -> str:
-    """Return single-file self-contained Field Notes HTML for SEP-1865 MCP Apps."""
+def render_field_notes_html(
+    *,
+    lang: str = "zh",
+    transport: str = "mcp_app",
+    local_config: dict[str, Any] | None = None,
+) -> str:
+    """Return single-file self-contained Field Notes HTML for SEP-1865 MCP Apps or loopback local HTTP."""
     ui_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
-    return _FIELD_NOTES_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)
+    if transport == "local_http":
+        cfg_json = json.dumps(local_config or {}, ensure_ascii=False).replace("</", "<\\/")
+        bridge = LOCAL_HTTP_BRIDGE.replace("__LOCAL_CONFIG__", cfg_json)
+    elif transport == "mcp_app":
+        bridge = APP_BRIDGE
+    else:
+        raise ValidationError(f"Unsupported Field Notes UI transport: {transport!r}")
+    return (
+        _FIELD_NOTES_UI_TEMPLATE.replace("__UI_LANG__", ui_lang)
+        .replace("__PALETTE__", PANEL_PALETTE)
+        .replace("__PANEL_THEME__", PANEL_THEME_JS)
+        .replace("__APP_BRIDGE__", bridge)
+    )

@@ -116,7 +116,7 @@ lab --root ./my-study export --out ./review-pack --mode formal --visibility publ
 
 Every path writes to `notes/<bucket>/*.md`, pins the active `ledger_seq` & Git branch, and locks Sections 1–2 under `immutable_sha256`:
 
-1. **Antigravity Side-Pane Panel**: Open **Field Notes**, paste the excerpt (`Ctrl+V`), pick a bucket (`Support Evidence` / `Counter & Risk` / `Paper Material` / `Conditional Reserve`) and source AI, optionally jot down why it matters, and click **Save** (form resets cleanly after every save).
+1. **Antigravity Side-Pane Panel**: Open **Field Notes**, paste the excerpt (`Ctrl+V`), and click **Save**. Bucket, source and intent are optional. Each new capture defaults to Unclassified.
 2. **Paste in Any MCP Agent Chat**: Copy the useful sentences from another AI and tell your main agent:
    > *"Save these exact sentences into Counter & Risk verbatim (from DeepSeek); intent: defense against search-space critique."*
 3. **One-Line Clipboard Capture (`lab note clip`)**: Copy text anywhere, then run:

@@ -57,6 +57,7 @@
 
 ![科研现场笔记可选扩展界面示例](docs/images/field-notes-preview-zh.jpg)
 
+- **只粘贴原文即可保存。** 未选分桶时保存到「未分类」。用 `note_open` 打开面板，点击「查看」先看分桶和数量，点进分桶或搜索才读取历史正文。
 - **零 AI 摘要污染 + 正文不可变锁**：只原字保存你选中的那几句摘录与简短意图，自动落盘到可自定义物理分桶（`notes/<分桶>/`）并自动快照当前 `ledger_seq` 与 Git 分支；服务端硬拒 AI 摘要/解读字段，并以 `immutable_sha256` 锁定正文防篡改。
 - **中英双语卡片式交互（`--lang zh` / `--lang en`）**：简洁双栏速记页（保存后自动完整复位），查看页顶部仅保留搜索，分桶与内容均采用卡片式点击浏览，支持卡片原地编辑、非空删桶弹窗确认（内容自动迁入「归档」零丢件）及纯文字易读排版。
 - **与正式账本严格物理隔离**：`notes/` 绝不进入 `08`、`TIMELINE.md` 与 `lab export --mode formal`，`blind_reviewer` 角色调用一律返回 `403`。
@@ -112,7 +113,8 @@
 | **Antigravity** | `stdio` / Streamable HTTP | `lab setup` 或 `lab setup-client antigravity --out-dir ...`（核心：[research-ledger](plugins/antigravity/research-ledger)，可选扩展：[field-notes](plugins/antigravity/research-ledger-field-notes)） | MCP Apps 侧边面板（`text/html;profile=mcp-app`）+ 终端 TUI |
 | **OpenAI Codex CLI** | `stdio` / Streamable HTTP | `lab setup-client codex`（`config.toml` + `AGENTS.md`） | 服务端 403 硬拦截 + 终端 `lab review` / Git PR |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae`（`.trae/mcp.json`） | 终端 `lab review` / Git PR |
-| **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy`（`.workbuddy/mcp.json`） | 终端 `lab review` / Git PR |
+| **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy`（自定义连接器） | 终端 `lab review` / Git PR |
+| **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps / `lab review` |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness`（`cordis.patch.yml`） | 终端 `lab review` / Git PR |
 | **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | 终端 `lab review` / Git PR |
 

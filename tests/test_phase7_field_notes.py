@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from research_ledger import (
 from research_ledger.adapters import build_antigravity_field_notes_plugin_bundle, generate_client_config
 from research_ledger.cli import main as cli_main, run_setup_wizard
 from research_ledger.exporter import export_review_pack
-from research_ledger.mcp_server import MCP_APP_MIME_TYPE, MCP_NOTES_APP_URI, LedgerMCPServer
+from research_ledger.mcp_server import MCP_APP_MIME_TYPE, MCP_APP_URI, MCP_NOTES_APP_URI, LedgerMCPServer
 from research_ledger.project import init_project
 
 
@@ -63,6 +64,8 @@ def test_field_notes_auto_snapshot_and_anti_pollution_rejection(tmp_path: Path) 
     assert not any(t["name"].startswith("note_") for t in core_srv.tool_definitions())
     core_resources = core_srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "resources/list"})["result"]["resources"]
     assert all(r["uri"] != MCP_NOTES_APP_URI for r in core_resources)
+    with pytest.raises(ValidationError, match="Field Notes 扩展未启用"):
+        core_srv.call_tool("note_open", {}, auth_token="tok-agent")
     with pytest.raises(ValidationError, match="Field Notes 扩展未启用"):
         core_srv.call_tool("note_pull", {}, auth_token="tok-agent")
 
@@ -152,20 +155,20 @@ def test_field_notes_custom_buckets_crud_and_safe_delete_to_archive(tmp_path: Pa
     """Users can create, rename/edit, and safely delete custom buckets; deleted bucket notes migrate to archive_discarded."""
     store = FieldNotesStore(tmp_path)
 
-    # Default buckets do NOT include inbox_raw; archive_discarded is protected from deletion
+    # The permanent neutral default is independent of legacy inbox_raw.
     default_ids = [b["id"] for b in store.list_buckets()]
-    assert "inbox_raw" not in default_ids
+    assert default_ids.count("unclassified") == 1
     assert "archive_discarded" in default_ids
     with pytest.raises(ValidationError, match="不可删除"):
         store.delete_bucket(bucket_ref="archive_discarded")
 
-    # Legacy empty inbox_raw in an existing buckets.json is automatically cleaned up
+    # Keep legacy buckets intact, even if empty.
     legacy_dir = tmp_path / "notes" / "inbox_raw"
     legacy_dir.mkdir(parents=True, exist_ok=True)
     cfg = json.loads((tmp_path / "notes" / "buckets.json").read_text(encoding="utf-8"))
     cfg["buckets"].insert(0, {"id": "inbox_raw", "alias": "inbox", "label": "收件箱", "system": True, "order": 0})
     (tmp_path / "notes" / "buckets.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-    assert "inbox_raw" not in [b["id"] for b in store.list_buckets()]
+    assert "inbox_raw" in [b["id"] for b in store.list_buckets()]
 
     # Create a custom bucket & capture a note into it by Chinese label
     created = store.create_bucket(
@@ -239,6 +242,7 @@ def test_field_notes_security_isolation_export_exclusion_and_promote(tmp_path: P
     # blind_reviewer is blocked (403) from ALL note_* tools
     for tool_name, targs in (
         ("note_capture", {"excerpt_verbatim": "x"}),
+        ("note_open", {}),
         ("note_pull", {}),
         ("note_mark", {"note_id": cap["id"], "status": "consumed"}),
         ("note_manage_buckets", {"action": "list"}),
@@ -276,19 +280,21 @@ def test_field_notes_standalone_mode_sep1865_ui_setup_wizard_and_cli(tmp_path: P
     assert not (tmp_path / ".research-lab" / "ledger.sqlite").exists()
 
     tool_names = {t["name"] for t in srv.tool_definitions()}
-    assert tool_names == {"note_capture", "note_pull", "note_mark", "note_manage_buckets"}
+    assert tool_names == {"note_open", "note_capture", "note_pull", "note_mark", "note_manage_buckets"}
 
     with pytest.raises(ValidationError, match="notes-only"):
         srv.call_tool("get_current_status", {})
 
     # 2. SEP-1865 MCP Apps compliance & sandbox hygiene checks
     tools_map = {t["name"]: t for t in srv.tool_definitions()}
-    pull_tool = tools_map["note_pull"]
-    assert pull_tool["_meta"]["ui"]["resourceUri"] == MCP_NOTES_APP_URI
-    entrypoints = pull_tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
+    assert "_meta" not in tools_map["note_pull"]
+    open_tool = tools_map["note_open"]
+    assert open_tool["_meta"]["ui"]["resourceUri"] == MCP_NOTES_APP_URI
+    entrypoints = open_tool["_meta"]["com.google.antigravity/ui"]["entrypoints"]
     assert {e["type"] for e in entrypoints} == {"aux_pane", "global"}
 
-    # Entrypoint launches invoke note_pull with {}
+    # Opening the panel is distinct from explicitly retrieving recent notes.
+    assert srv.call_tool("note_open", {}) == {"panel": "field-notes"}
     empty_pull = srv.call_tool("note_pull", {})
     assert "buckets" in empty_pull and "notes" in empty_pull
 
@@ -359,3 +365,111 @@ def test_field_notes_standalone_mode_sep1865_ui_setup_wizard_and_cli(tmp_path: P
     assert "--mode" in fn_mcp["mcpServers"]["research-ledger-field-notes"]["args"]
     assert "notes-only" in fn_mcp["mcpServers"]["research-ledger-field-notes"]["args"]
     assert "en" in fn_mcp["mcpServers"]["research-ledger-field-notes"]["args"]
+
+    skill_path = Path("skills/field-notes/SKILL.md")
+    packaged = Path(__file__).resolve().parents[1] / "plugins/antigravity/research-ledger-field-notes"
+    assert (fn_plugin / skill_path).read_text("utf-8") == (packaged / skill_path).read_text("utf-8")
+
+
+def test_unclassified_capture_across_clients(tmp_path, monkeypatch):
+    store = FieldNotesStore(tmp_path)
+    store.create_bucket(label="First", alias="first", order=-30)
+    store.capture_note(excerpt_verbatim="explicit", bucket="paper")
+    assert store.capture_note(excerpt_verbatim="next", bucket="  ")["bucket"] == "unclassified"
+    with pytest.raises(ValidationError):
+        store.capture_note(excerpt_verbatim="missing bucket", bucket="invalid")
+    with pytest.raises(ValidationError):
+        store.capture_note(excerpt_verbatim=" ")
+    with pytest.raises(ValidationError):
+        store.update_bucket(bucket_ref="unclassified", label="Support")
+    with pytest.raises(ValidationError):
+        store.delete_bucket(bucket_ref="unclassified")
+
+    cli = ["--root", str(tmp_path), "note"]
+    assert cli_main([*cli, "add", "--text", "from CLI"]) == 0
+    monkeypatch.setattr("research_ledger.cli.read_clipboard_text", lambda: "from clipboard")
+    assert cli_main([*cli, "clip"]) == 0
+    srv = LedgerMCPServer(None, root=tmp_path, mode="notes-only")
+    cap = srv.call_tool("note_capture", {
+        "excerpt_verbatim": "an excerpt",
+        "user_prompts_verbatim": ["What happened?"],
+    })
+    assert cap["bucket"] == "unclassified"
+    assert cap["human_intent_verbatim"] == ""
+    saved = store.pull_notes(bucket="未分类")
+    assert saved["total"] == 4
+    assert all(n["intent_input_mode"] == "none" and n["integrity_ok"] for n in saved["notes"])
+    assert "What happened?" in next(n["content"] for n in saved["notes"] if n["id"] == cap["id"])
+    assert store.pull_notes(bucket="support")["total"] == 0
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_upgrade_keeps_old_buckets_and_original_files(tmp_path, collision):
+    store = FieldNotesStore(tmp_path)
+    store.list_buckets()
+    path = tmp_path / "notes/buckets.json"
+    cfg = json.loads(path.read_text("utf-8"))
+    cfg["buckets"] = [b for b in cfg["buckets"] if not b.get("default_capture")]
+    (tmp_path / "notes/unclassified").rmdir()
+    if collision:
+        cfg["buckets"].append({"id": "unclassified", "label": "Custom", "alias": "custom"})
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    legacy_id = "unclassified" if collision else "01_support_evidence"
+    old = tmp_path / "notes" / legacy_id / "old.md"
+    old.parent.mkdir(exist_ok=True)
+    old.write_bytes(b"old original")
+    for _ in range(2):
+        current = FieldNotesStore(tmp_path)
+        defaults = [b for b in current.list_buckets() if b.get("default_capture")]
+        assert len(defaults) == 1
+        assert defaults[0]["id"] != legacy_id
+        assert current.capture_note(excerpt_verbatim="new")["bucket"] == defaults[0]["id"]
+        if collision:
+            assert current.capture_note(excerpt_verbatim="explicit", bucket="custom")["bucket"] == legacy_id
+    assert old.read_bytes() == b"old original"
+
+
+def test_open_and_browse_never_read_bodies(tmp_path, monkeypatch):
+    srv = LedgerMCPServer(None, root=tmp_path, mode="notes-only")
+    srv.call_tool("note_capture", {"excerpt_verbatim": "private excerpt"})
+    calls = []
+    original = srv.notes._read_note_record
+
+    def track_read(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(srv.notes, "_read_note_record", track_read)
+    for name, args in [("note_open", {}), ("note_manage_buckets", {"action": "list"})]:
+        result = srv.handle_jsonrpc({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": args},
+        })["result"]
+        assert "private excerpt" not in json.dumps(result)
+        if name == "note_open":
+            assert result["structuredContent"] == {"panel": "field-notes"}
+        else:
+            assert sum(b["note_count"] for b in result["structuredContent"]["buckets"]) == 1
+    srv.call_tool("note_capture", {"excerpt_verbatim": "second"})
+    assert calls == []
+    assert srv.call_tool("note_pull", {"bucket": "unclassified"})["total"] == 2
+    assert len(calls) == 2
+    assert srv.call_tool("note_pull", {"query": "private excerpt"})["total"] == 1
+
+
+@pytest.mark.parametrize("uri", [MCP_APP_URI, MCP_NOTES_APP_URI])
+def test_embedded_panel_protocol_and_navigation(tmp_path, uri):
+    ledger = init_project(tmp_path, project_name="Panels", objective_summary="Check UI", plan_summary="Demo")
+    srv = LedgerMCPServer(ledger, mode="full")
+    html = srv.handle_jsonrpc({
+        "jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": uri}
+    })["result"]["contents"][0]["text"]
+    assert 'const uiVersion = "2026-01-26"' in html
+    assert "protocolVersion: uiVersion" in html and "hostCapabilities" in html
+    if not shutil.which("node"):
+        pytest.skip("Node.js is optional for the embedded JavaScript smoke test")
+    subprocess.run(
+        ["node", str(Path(__file__).with_name("panel_host.cjs"))],
+        input=json.dumps({"html": html, "notes": uri == MCP_NOTES_APP_URI}),
+        text=True, encoding="utf-8", check=True, timeout=15,
+    )

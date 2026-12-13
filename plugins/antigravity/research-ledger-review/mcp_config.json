@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "research-ledger-review": {
+      "command": "research-ledger-mcp",
+      "args": [
+        "--root",
+        ".",
+        "--transport",
+        "stdio",
+        "--mode",
+        "review-only",
+        "--lang",
+        "zh"
+      ]
+    }
+  }
+}

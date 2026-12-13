@@ -57,6 +57,7 @@ This repository ships **two drop-in integration modes** powered by the exact sam
 
 ![Field Notes Optional Extension Preview](docs/images/field-notes-preview-en.jpg)
 
+- **Save just the excerpt.** No selection saves to Unclassified. Opening the panel with `note_open` and browsing bucket counts never retrieves past note bodies. Choose a bucket or search to load notes.
 - **Zero AI Summary Pollution**: Captures only your verbatim excerpt and short intent into customizable physical buckets (`notes/<bucket>/`), automatically pinned to `ledger_seq` & Git branch, while mechanically rejecting AI summary/analysis fields and locking Sections 1–2 with `immutable_sha256`.
 - **Card-Based Bilingual UI (`--lang en` / `--lang zh`)**: Clean two-column quick capture (auto-resets after save), clickable bucket cards with inline edit / safe delete (non-empty buckets prompt before migrating notes to `Archive`), and plain-text note cards stripped of Markdown noise.
 - **Strict Isolation**: Never leaks into `08`, `TIMELINE.md`, or `lab export --mode formal`, and returns `403` for `blind_reviewer`.
@@ -112,7 +113,8 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 | **Antigravity** | `stdio` / Streamable HTTP | `lab setup` or `lab setup-client antigravity --out-dir ...` (Core: [research-ledger](plugins/antigravity/research-ledger), Optional: [field-notes](plugins/antigravity/research-ledger-field-notes)) | MCP Apps side-pane (`text/html;profile=mcp-app`) + Terminal TUI |
 | **OpenAI Codex CLI** | `stdio` / Streamable HTTP | `lab setup-client codex` (`config.toml` + `AGENTS.md`) | Server-side 403 + Terminal `lab review` / Git PR |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | Terminal `lab review` / Git PR |
-| **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy` (`.workbuddy/mcp.json`) | Terminal `lab review` / Git PR |
+| **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy` (Custom connector) | Terminal `lab review` / Git PR |
+| **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps / `lab review` |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | Terminal `lab review` / Git PR |
 | **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | Terminal `lab review` / Git PR |
 

@@ -238,5 +238,250 @@
         "en": "Revoked"
       }
     }
+  },
+  "display_terms": {
+    "review_baseline_item": {
+      "in_use": {
+        "zh": "当前使用",
+        "en": "In Use",
+        "note": "该项与 08 对应现行指针一致。"
+      },
+      "historical": {
+        "zh": "历史版本",
+        "en": "Historical Version",
+        "note": "该项与已知现行指针不同，不表示原决策撤销。"
+      },
+      "unconfirmed": {
+        "zh": "无法确认",
+        "en": "Unconfirmed",
+        "note": "缺少可核对的现行指针或记录。"
+      }
+    },
+    "review_baseline_usage": {
+      "current_baseline": {
+        "zh": "当前基线",
+        "en": "Current Baseline",
+        "note": "数据集和协议均记录且均为当前使用。"
+      },
+      "current_dataset": {
+        "zh": "当前数据集",
+        "en": "Current Dataset",
+        "note": "该节点只记录数据集且与现行指针一致。"
+      },
+      "current_protocol": {
+        "zh": "当前协议",
+        "en": "Current Protocol",
+        "note": "该节点只记录协议且与现行指针一致。"
+      },
+      "partial_dataset_only": {
+        "zh": "数据集当前使用",
+        "en": "Dataset in Use",
+        "note": "双项中仅数据集确认在用，协议状态另列。"
+      },
+      "partial_protocol_only": {
+        "zh": "协议当前使用",
+        "en": "Protocol in Use",
+        "note": "双项中仅协议确认在用，数据集状态另列。"
+      },
+      "historical_version": {
+        "zh": "历史版本",
+        "en": "Historical Version",
+        "note": "所记录的各项均确认是历史版本。"
+      },
+      "unconfirmed": {
+        "zh": "无法确认",
+        "en": "Unconfirmed",
+        "note": "无法确定整体使用情况，保留分项依据。"
+      }
+    },
+    "review_node": {
+      "root_objective": {
+        "zh": "初始研究目标",
+        "en": "Initial Research Objective",
+        "note": "项目初始化时的目标。"
+      },
+      "objective_shift": {
+        "zh": "研究目标变更",
+        "en": "Research Objective Change",
+        "note": "目标变更事件，不自动推断原因。"
+      },
+      "dataset_protocol_freeze": {
+        "zh": "数据集或协议冻结",
+        "en": "Dataset or Protocol Freeze",
+        "note": "冻结或切换记录，现行性另查 08。"
+      },
+      "plan_branch": {
+        "zh": "实验方案",
+        "en": "Experiment Plan",
+        "note": "由 plan_id 标识，不代表必然是分支。"
+      }
+    },
+    "review_relation": {
+      "derived_from": {
+        "zh": "衍生自",
+        "en": "Derived From",
+        "note": "以明确登记的父方案为准。"
+      },
+      "supersedes": {
+        "zh": "替代",
+        "en": "Supersedes",
+        "note": "以明确的替代引用为准。"
+      },
+      "approved_plan": {
+        "zh": "定稿方案",
+        "en": "Approved Plan",
+        "note": "定稿时的目标背景，不代表衍生。"
+      },
+      "baseline_freeze": {
+        "zh": "基线冻结",
+        "en": "Baseline Freeze",
+        "note": "冻结时的目标背景，不代表衍生。"
+      },
+      "objective_shift": {
+        "zh": "目标变更",
+        "en": "Objective Change",
+        "note": "目标事件的演进顺序，不代表因果。"
+      }
+    },
+    "review_value_source": {
+      "batch": {
+        "zh": "批次记录",
+        "en": "Batch Record",
+        "note": "来自批次本身，不能据此推断已校验。"
+      },
+      "plan": {
+        "zh": "方案记录",
+        "en": "Plan Record",
+        "note": "只有设计依据，不确认实际执行值。"
+      },
+      "missing": {
+        "zh": "未记录",
+        "en": "Not Recorded",
+        "note": "对应来源未提供，不表示数值为零。"
+      }
+    },
+    "review_citation_summary": {
+      "no_claims": {
+        "zh": "无已登记结论",
+        "en": "No Registered Claims",
+        "note": "批次无已登记结论，不等于未核准。"
+      },
+      "mixed_with_hold": {
+        "zh": "混合（含可引用与暂缓引用）",
+        "en": "Mixed (Citable and on Hold)",
+        "note": "保留各结论状态，包括受限可引用的限制。"
+      },
+      "mixed": {
+        "zh": "多种引用状态",
+        "en": "Multiple Citation Statuses",
+        "note": "其他多状态组合，展开逐条查看。"
+      }
+    },
+    "review_display": {
+      "unlinked": {
+        "zh": "未关联",
+        "en": "Unlinked",
+        "note": "缺少明确关联，不推断原因。"
+      },
+      "unknown_time": {
+        "zh": "时间未知",
+        "en": "Unknown Time",
+        "note": "没有可用的时间定位。"
+      },
+      "cannot_reconstruct": {
+        "zh": "无法还原",
+        "en": "Cannot Reconstruct",
+        "note": "缺少当时的历史版本或证据。"
+      },
+      "not_computed": {
+        "zh": "不计算",
+        "en": "Not Computed",
+        "note": "未生成差值，不能解释为零或方法无效。"
+      }
+    },
+    "review_milestone": {
+      "project_initialized": {
+        "zh": "项目立项初始化",
+        "en": "Project Initialized",
+        "note": "项目起点。"
+      },
+      "plan_abandoned": {
+        "zh": "放弃实验方案",
+        "en": "Plan Abandoned",
+        "note": "已有放弃事件。"
+      },
+      "conflict_opened": {
+        "zh": "发现作用域冲突",
+        "en": "Conflict Opened",
+        "note": "已有冲突登记。"
+      },
+      "conflict_resolved": {
+        "zh": "争议冲突已裁决",
+        "en": "Conflict Resolved",
+        "note": "已有冲突裁决记录。"
+      },
+      "authority_migrated": {
+        "zh": "权威模式迁移",
+        "en": "Authority Migrated",
+        "note": "账本权威来源变更。"
+      }
+    },
+    "review_change": {
+      "claim_downgrade": {
+        "zh": "结论降级或替代",
+        "en": "Claim Downgrade or Replacement",
+        "note": "须同时给出具体结论状态。"
+      },
+      "claim_revision": {
+        "zh": "结论裁决更新",
+        "en": "Claim Adjudication Update",
+        "note": "已有结论裁决变更。"
+      },
+      "conflict_downgrade": {
+        "zh": "后续冲突触发暂缓引用",
+        "en": "Citation Hold Following Conflict",
+        "note": "仅指受影响的结论。"
+      },
+      "conflict_resolved": {
+        "zh": "后续冲突已裁决",
+        "en": "Later Conflict Resolution",
+        "note": "不推断自动恢复引用。"
+      },
+      "plan_abandoned": {
+        "zh": "后续放弃方案",
+        "en": "Later Plan Abandonment",
+        "note": "关联方案后续被放弃。"
+      },
+      "plan_superseded": {
+        "zh": "后续替代方案",
+        "en": "Later Plan Replacement",
+        "note": "关联方案后续被替代。"
+      },
+      "decision_superseded": {
+        "zh": "后续替代决策",
+        "en": "Later Decision Replacement",
+        "note": "关联决策后续被替代。"
+      },
+      "objective_revised": {
+        "zh": "后续变更研究目标",
+        "en": "Later Objective Change",
+        "note": "当前节点之后的目标变更。"
+      },
+      "baseline_revised": {
+        "zh": "后续变更基线",
+        "en": "Later Baseline Change",
+        "note": "当前节点之后的数据集或协议变更。"
+      },
+      "evidence_superseded": {
+        "zh": "后续替代证据",
+        "en": "Later Evidence Replacement",
+        "note": "证据出现替代记录，不自动裁决结论。"
+      },
+      "later_failure_recorded": {
+        "zh": "后续登记失败记录",
+        "en": "Later Failure Record",
+        "note": "具体类别及归因沿用核心字典。"
+      }
+    }
   }
 }

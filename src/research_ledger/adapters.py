@@ -1,4 +1,4 @@
-"""Verified multi-client configuration generators (Antigravity, Codex, Trae, WorkBuddy, DeepSeek Harness, Claude/Cursor)."""
+"""Multi-client configuration generators (Antigravity, Codex, Trae, WorkBuddy, DeepSeek Harness, Claude/Cursor)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ SUPPORTED_CLIENTS = (
     "codex",
     "trae",
     "workbuddy",
+    "codebuddy",
     "deepseek-harness",
     "claude-code",
     "cursor",
@@ -26,21 +27,31 @@ def generate_client_config(
     project_root: str = ".",
     transport: str = "stdio",
     remote_url: str = "http://127.0.0.1:8765/mcp",
-    server_name: str = "research-ledger",
+    server_name: str | None = None,
     mode: str = "core",
+    with_review: bool = False,
     lang: str = "zh",
 ) -> dict[str, Any]:
-    """Generate official-spec-compliant configuration snippet & target path for the given client."""
+    """Generate a client configuration template and setup instructions."""
     if client not in SUPPORTED_CLIENTS:
         raise ValueError(f"Unsupported client {client!r}; supported: {', '.join(SUPPORTED_CLIENTS)}")
     if transport not in ("stdio", "http"):
         raise ValueError("transport must be 'stdio' or 'http'")
-    if mode not in ("core", "full", "notes-only"):
-        raise ValueError("mode must be 'core', 'full', or 'notes-only'")
+    if mode not in ("core", "full", "notes-only", "review-only"):
+        raise ValueError("mode must be 'core', 'full', 'notes-only', or 'review-only'")
+    if mode == "notes-only" and with_review:
+        raise ValueError("Use full --with-review or configure a separate review-only server.")
+    server_name = server_name or {
+        "notes-only": "research-ledger-field-notes", "review-only": "research-ledger-review",
+    }.get(mode, "research-ledger")
+    if not all(c.isascii() and (c.isalnum() or c in "-_") for c in server_name):
+        raise ValueError("Use letters, digits, hyphens or underscores in the server name.")
     clean_lang = "en" if str(lang or "zh").strip().lower().startswith("en") else "zh"
 
     root_arg = str(project_root)
     stdio_args = ["--root", root_arg, "--transport", "stdio", "--mode", mode, "--lang", clean_lang]
+    if with_review and mode in ("core", "full"):
+        stdio_args.append("--with-review")
 
     if client == "antigravity":
         mcp_cfg = (
@@ -57,6 +68,8 @@ def generate_client_config(
                 "mcpServers": {
                     server_name: {
                         "serverUrl": remote_url,
+                        "variables": [{"name": "RESEARCH_LEDGER_TOKEN", "title": "Research Ledger token",
+                                       "description": "Agent bearer token for this server"}],
                         "headers": {"Authorization": "Bearer ${RESEARCH_LEDGER_TOKEN}"},
                     }
                 }
@@ -64,33 +77,30 @@ def generate_client_config(
         )
         return {
             "client": client,
-            "target_path": "~/.gemini/config/plugins/research-ledger/mcp_config.json",
+            "target_path": f"~/.gemini/config/plugins/{server_name}/mcp_config.json",
             "format": "json",
             "content": json.dumps(mcp_cfg, ensure_ascii=False, indent=2) + "\n",
-            "notes": (
-                "Copy `plugins/antigravity/research-ledger/` to `~/.gemini/config/plugins/research-ledger/` "
-                "for full Plugin + Skill + MCP Apps side-pane review UI support."
-            ),
+            "notes": "Install the matching plugin bundle. Configure the token in Antigravity for HTTP.",
         }
 
     if client == "codex":
         disabled_line = (
             ""
-            if mode == "notes-only"
+            if mode in ("notes-only", "review-only")
             else 'disabled_tools = ["approve_proposal", "defer_proposal", "dismiss_proposal"]\n'
         )
         if transport == "stdio":
-            args_toml = ", ".join(f'"{a}"' for a in stdio_args)
+            args_toml = json.dumps(stdio_args, ensure_ascii=False)
             toml = (
                 f"[mcp_servers.{server_name}]\n"
                 'command = "research-ledger-mcp"\n'
-                f"args = [{args_toml}]\n"
+                f"args = {args_toml}\n"
                 f"{disabled_line}"
             )
         else:
             toml = (
                 f"[mcp_servers.{server_name}]\n"
-                f'url = "{remote_url}"\n'
+                f'url = {json.dumps(remote_url, ensure_ascii=False)}\n'
                 'bearer_token_env_var = "RESEARCH_LEDGER_TOKEN"\n'
                 f"{disabled_line}"
             )
@@ -105,65 +115,28 @@ def generate_client_config(
             ),
         }
 
-    if client == "trae":
-        cfg = (
-            {
-                "mcpServers": {
-                    server_name: {
-                        "command": "research-ledger-mcp",
-                        "args": stdio_args,
-                    }
-                }
-            }
+    if client in ("trae", "workbuddy"):
+        entry = (
+            {"command": "research-ledger-mcp", "args": stdio_args}
             if transport == "stdio"
-            else {
-                "mcpServers": {
-                    server_name: {
-                        "url": remote_url,
-                        "headers": {"Authorization": "Bearer ${RESEARCH_LEDGER_TOKEN}"},
-                    }
-                }
-            }
+            else {"url": remote_url, "headers": {"Authorization": "Bearer <AGENT_TOKEN>"}}
         )
+        if client == "workbuddy" and transport == "http":
+            entry["type"] = "http"
+        target = ("TRAE Settings > MCP (or <project>/.trae/mcp.json)" if client == "trae"
+                  else "WorkBuddy > Connectors > Custom connector")
         return {
             "client": client,
-            "target_path": "~/.trae/mcp.json (or <project>/.trae/mcp.json)",
+            "target_path": target,
             "format": "json",
-            "content": json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
-            "notes": "Enable 'Project MCP' in TRAE Settings > MCP if using project-level `.trae/mcp.json`.",
-        }
-
-    if client == "workbuddy":
-        cfg = (
-            {
-                "mcpServers": {
-                    server_name: {
-                        "command": "research-ledger-mcp",
-                        "args": stdio_args,
-                    }
-                }
-            }
-            if transport == "stdio"
-            else {
-                "mcpServers": {
-                    server_name: {
-                        "type": "http",
-                        "url": remote_url,
-                    }
-                }
-            }
-        )
-        return {
-            "client": client,
-            "target_path": "~/.workbuddy/mcp.json (or <workspace>/.workbuddy/mcp.json)",
-            "format": "json",
-            "content": json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
-            "notes": "Supports both local `stdio` and remote Streamable HTTP (`type: http`).",
+            "content": json.dumps({"mcpServers": {server_name: entry}}, ensure_ascii=False, indent=2) + "\n",
+            "notes": ("Set <AGENT_TOKEN> in private client settings only. Never commit credentials."
+                      if transport == "http" else "For desktop browser panels see docs/CLIENT_SETUP.md."),
         }
 
     if client == "deepseek-harness":
         if transport == "stdio":
-            args_yaml = ", ".join(f'"{a}"' for a in stdio_args)
+            args_yaml = json.dumps(stdio_args, ensure_ascii=False)
             yml = (
                 "- insert:\n"
                 f"  - id: {server_name}-mcp\n"
@@ -172,7 +145,7 @@ def generate_client_config(
                 f'      serverName: "{server_name}"\n'
                 '      transport: "stdio"\n'
                 '      command: "research-ledger-mcp"\n'
-                f"      args: [{args_yaml}]\n"
+                f"      args: {args_yaml}\n"
             )
         else:
             yml = (
@@ -182,7 +155,8 @@ def generate_client_config(
                 "    config:\n"
                 f'      serverName: "{server_name}"\n'
                 '      transport: "streamable-http"\n'
-                f'      url: "{remote_url}"\n'
+                f'      url: {json.dumps(remote_url, ensure_ascii=False)}\n'
+                "      expandTemplates: true\n"
                 "      headers:\n"
                 '        Authorization: "Bearer ${credential:RESEARCH_LEDGER_TOKEN}"\n'
             )
@@ -197,8 +171,9 @@ def generate_client_config(
             ),
         }
 
-    # claude-code / cursor / generic
+    # CodeBuddy Code, Claude Code, Cursor and generic MCP JSON
     target_map = {
+        "codebuddy": "~/.codebuddy/.mcp.json (or .mcp.json)",
         "claude-code": ".mcp.json",
         "cursor": ".cursor/mcp.json (or ~/.cursor/mcp.json)",
         "generic": "mcp.json",
@@ -223,6 +198,11 @@ def generate_client_config(
             }
         }
     )
+    entry = cfg["mcpServers"][server_name]
+    if transport == "stdio" and client in ("codebuddy", "claude-code"):
+        entry["type"] = "stdio"
+    if client == "cursor" and transport == "http":
+        entry["headers"]["Authorization"] = "Bearer ${env:RESEARCH_LEDGER_TOKEN}"
     return {
         "client": client,
         "target_path": target_map[client],
@@ -237,7 +217,10 @@ def build_antigravity_plugin_bundle(
     *,
     project_root: str = ".",
     mode: str = "core",
+    with_review: bool = False,
     lang: str = "zh",
+    transport: str = "stdio",
+    remote_url: str = "http://127.0.0.1:8765/mcp",
 ) -> Path:
     """Write a spec-compliant Antigravity plugin bundle (only valid plugin.json top-level fields)."""
     out = Path(output_dir).resolve()
@@ -265,8 +248,10 @@ def build_antigravity_plugin_bundle(
     mcp_cfg = generate_client_config(
         "antigravity",
         project_root=project_root,
-        transport="stdio",
+        transport=transport,
+        remote_url=remote_url,
         mode=mode,
+        with_review=with_review,
         lang=lang,
     )
     (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
@@ -303,6 +288,8 @@ def build_antigravity_field_notes_plugin_bundle(
     *,
     project_root: str = ".",
     lang: str = "zh",
+    transport: str = "stdio",
+    remote_url: str = "http://127.0.0.1:8765/mcp",
 ) -> Path:
     """Write the optional standalone Field Notes Antigravity plugin bundle (on-demand extension)."""
     out = Path(output_dir).resolve()
@@ -329,7 +316,8 @@ def build_antigravity_field_notes_plugin_bundle(
     mcp_cfg = generate_client_config(
         "antigravity",
         project_root=project_root,
-        transport="stdio",
+        transport=transport,
+        remote_url=remote_url,
         server_name="research-ledger-field-notes",
         mode="notes-only",
         lang=lang,
@@ -342,11 +330,11 @@ def build_antigravity_field_notes_plugin_bundle(
         "description: Optional Field Notes extension discipline — zero-pollution verbatim capture into customizable physical buckets.\n"
         "---\n\n"
         "# Field Notes Optional Extension Skill\n\n"
-        "1. **Human-Initiated Only**: Call `note_capture` ONLY when the user explicitly asks to save a snippet. Never auto-capture in the background.\n"
-        "2. **Verbatim & Zero AI Pollution**: Save only the exact sentences indicated by the user. Never pass `summary`, `analysis`, `interpretation`, or `tags`.\n"
-        "3. **Verbatim Trigger Prompts**: If passing `user_prompts_verbatim`, copy the user's exact prompt verbatim without paraphrasing.\n"
-        "4. **One-Line Confirmation**: After saving, reply with one brief confirmation line (e.g. `Saved to Counter & Risk (id: ...)`). Do not ask follow-up organizing questions.\n"
-        "5. **Clean Retrieval**: Call `note_pull(..., include_ai_speculation=false)` by default so human intent, objective snapshot, and verbatim excerpt are shown cleanly.\n",
+        "1. **Human-initiated capture**. Call `note_capture` only for an explicit save request. Copy only the selected excerpt. Never supply `summary`, `analysis`, `interpretation`, or `tags`. Omit the bucket unless the user chose one. Missing intent stays empty. Never use the question as intent.\n"
+        "2. **Original question**. Optionally copy one directly available, permitted triggering question verbatim. Do not reconstruct it, fetch a conversation, or ask extra questions.\n"
+        "3. **Confirmation**. Confirm a save in one line with the actual bucket and ID.\n"
+        "4. **Open and read**. Use `note_open` to open the panel. Only call `note_pull` for requested records. Default to `include_ai_speculation=false` and show original material, source, recorded user words and context. Treat missing intent as unknown.\n"
+        "5. **Analysis**. Only analyze on request. Label possible uses as current suggestions. Never infer past intent from a bucket, excerpt, or project goal. Never write suggestions back as original intent.\n",
         encoding="utf-8",
     )
 
@@ -355,6 +343,72 @@ def build_antigravity_field_notes_plugin_bundle(
         "Install this plugin **only if you want the optional Field Notes sidecar**.\n\n"
         "Copy this directory to `~/.gemini/config/plugins/research-ledger-field-notes/` and adjust `--root` "
         "and `--lang` (`zh` or `en`) in `mcp_config.json`.\n",
+        encoding="utf-8",
+    )
+    return out
+
+
+def build_antigravity_review_plugin_bundle(
+    output_dir: Path,
+    *,
+    project_root: str = ".",
+    lang: str = "zh",
+    transport: str = "stdio",
+    remote_url: str = "http://127.0.0.1:8765/mcp",
+) -> Path:
+    """Write the optional standalone read-only Research Review Antigravity plugin bundle."""
+    out = Path(output_dir).resolve()
+    (out / "skills" / "research-review").mkdir(parents=True, exist_ok=True)
+
+    plugin_json = {
+        "name": "research-ledger-review",
+        "displayName": "Research Review (Optional Read-Only Extension)",
+        "version": "0.3.0",
+        "description": (
+            "Optional read-only Research Review extension for Research Ledger: inspect roadmap evolution, "
+            "compare experiments across 03-06 without synthetic ranking, and replay decisions by ledger_seq."
+        ),
+        "suggestedPrompts": [
+            "Open the Research Review panel to trace the research roadmap and unlinked branches",
+            "Compare recent experiment batches side by side and highlight differing conditions",
+            "Replay the research decision timeline before the latest claim downgrade",
+        ],
+    }
+    (out / "plugin.json").write_text(
+        json.dumps(plugin_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    mcp_cfg = generate_client_config(
+        "antigravity",
+        project_root=project_root,
+        transport=transport,
+        remote_url=remote_url,
+        server_name="research-ledger-review",
+        mode="review-only",
+        lang=lang,
+    )
+    (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
+
+    (out / "skills" / "research-review" / "SKILL.md").write_text(
+        "---\n"
+        "name: research-review\n"
+        "description: Optional read-only Research Review extension — cross-file roadmap, experiment comparison, and ledger_seq timeline replay.\n"
+        "---\n\n"
+        "# Research Review Optional Extension Skill (Read-Only)\n\n"
+        "1. **Strictly read-only**. Use `review_open`, `review_roadmap`, `review_experiments`, `review_timeline`, and `review_source` only for inspection and retrospective review. Never modify ledger records, never approve proposals, and never read `notes/`.\n"
+        "2. **No invented causality**. Report items without explicit recorded links as Unlinked (`未关联`). Never infer causality from timestamps alone.\n"
+        "3. **No ranking across mismatched scopes**. Keep execution status, artifact verification, and claim citability strictly separate. When dataset, protocol, config, or evidence versions differ or fields are missing, flag the mismatch and do not rank runs.\n"
+        "4. **No future leakage in replay**. When replaying an earlier `ledger_seq`, distinguish what was recorded at that sequence from `Later Changes` (`后来发生的变化`) and mark missing historical snapshots as `Cannot Reconstruct` (`无法还原`).\n",
+        encoding="utf-8",
+    )
+
+    (out / "README.md").write_text(
+        "# Research Review Optional Extension for Antigravity (Read-Only)\n\n"
+        "Install this plugin independently on top of Research Ledger Core — it does **not** require Field Notes "
+        "and never reads `notes/` or writes to the ledger.\n\n"
+        "Copy this directory to `~/.gemini/config/plugins/research-ledger-review/` and adjust `--root` "
+        "and `--lang` (`zh` or `en`) in `mcp_config.json`, or run `lab --root <dir> review-ui --open` "
+        "for a large local browser window.\n",
         encoding="utf-8",
     )
     return out

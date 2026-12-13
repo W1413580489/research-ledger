@@ -16,6 +16,7 @@ from .adapters import (
     SUPPORTED_CLIENTS,
     build_antigravity_field_notes_plugin_bundle,
     build_antigravity_plugin_bundle,
+    build_antigravity_review_plugin_bundle,
     generate_client_config,
 )
 from .auth import init_auth_tokens, load_auth_tokens
@@ -24,6 +25,12 @@ from .evidence_store import EvidenceStore
 from .exporter import export_review_pack
 from .hashing import file_sha256
 from .hooks import install_pre_commit_hook, run_ci_merge_check, validate_working_changes
+from .local_service import (
+    create_no_terminal_launcher,
+    ensure_local_ui_service,
+    find_running_service,
+    stop_local_ui_service,
+)
 from .notes import FieldNotesStore, read_clipboard_text
 from .project import init_project, reconcile_workspace, sync_append_only_projections
 from .remote import RemoteMCPClient
@@ -46,6 +53,7 @@ def run_setup_wizard(
     lang: str | None = None,
     mode: str | None = None,
     with_notes: bool = False,
+    with_review: bool = False,
     client: str | None = None,
     transport: str | None = None,
     remote_url: str = "http://127.0.0.1:8765/mcp",
@@ -118,6 +126,11 @@ def run_setup_wizard(
             "core",
         )
 
+    if chosen_mode == "review-only" and with_notes:
+        raise ValueError("Use full --with-review or configure separate notes-only and review-only servers.")
+    if chosen_mode == "notes-only" and with_review:
+        raise ValueError("Use full --with-review or configure separate notes-only and review-only servers.")
+
     # 3. Client selection
     if client:
         chosen_client = client
@@ -150,6 +163,7 @@ def run_setup_wizard(
         "lang": chosen_lang,
         "mode": chosen_mode,
         "with_notes": chosen_mode in ("full", "notes-only"),
+        "with_review": bool(with_review or chosen_mode == "review-only"),
         "client": chosen_client,
         "transport": chosen_transport,
     }
@@ -158,12 +172,15 @@ def run_setup_wizard(
         base_out = Path(out_dir).resolve()
         bundles: dict[str, str] = {}
         if chosen_mode in ("core", "full"):
-            core_dir = base_out / "research-ledger" if chosen_mode == "full" else base_out
+            core_dir = base_out / "research-ledger" if (chosen_mode == "full" or with_review) else base_out
             bundles["core_plugin"] = str(
                 build_antigravity_plugin_bundle(
                     core_dir,
                     project_root=project_root,
+                    transport=chosen_transport,
+                    remote_url=remote_url,
                     mode=chosen_mode,
+                    with_review=with_review and chosen_transport == "http",
                     lang=chosen_lang,
                 )
             )
@@ -172,6 +189,20 @@ def run_setup_wizard(
                 build_antigravity_field_notes_plugin_bundle(
                     base_out,
                     project_root=project_root,
+                    transport=chosen_transport,
+                    remote_url=remote_url,
+                    lang=chosen_lang,
+                )
+            )
+        # One remote endpoint already exposes all tools enabled on the server.
+        if chosen_mode == "review-only" or (with_review and chosen_transport == "stdio"):
+            rev_dir = base_out / "research-ledger-review" if chosen_mode in ("core", "full") else base_out
+            bundles["review_plugin"] = str(
+                build_antigravity_review_plugin_bundle(
+                    rev_dir,
+                    project_root=project_root,
+                    transport=chosen_transport,
+                    remote_url=remote_url,
                     lang=chosen_lang,
                 )
             )
@@ -183,6 +214,7 @@ def run_setup_wizard(
             transport=chosen_transport,
             remote_url=remote_url,
             mode=chosen_mode,
+            with_review=bool(with_review),
             lang=chosen_lang,
         )
 
@@ -275,11 +307,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_wiz = sub.add_parser(
         "setup",
-        help="Interactive setup wizard: choose language (zh/en), optional Field Notes extension, and AI client",
+        help="Interactive setup wizard: choose language (zh/en), optional extensions (Field Notes / Research Review), and AI client",
     )
     s_wiz.add_argument("--lang", default=None, choices=["zh", "en"])
-    s_wiz.add_argument("--mode", default=None, choices=["core", "full", "notes-only"])
+    s_wiz.add_argument("--mode", default=None, choices=["core", "full", "notes-only", "review-only"])
     s_wiz.add_argument("--with-notes", action="store_true", help="Enable optional Field Notes extension")
+    s_wiz.add_argument("--with-review", action="store_true", help="Enable optional read-only Research Review extension")
     s_wiz.add_argument("--client", default=None, choices=list(SUPPORTED_CLIENTS))
     s_wiz.add_argument("--transport", default=None, choices=["stdio", "http"])
     s_wiz.add_argument("--url", default="http://127.0.0.1:8765/mcp")
@@ -290,8 +323,9 @@ def build_parser() -> argparse.ArgumentParser:
     s_setup.add_argument("client", choices=list(SUPPORTED_CLIENTS))
     s_setup.add_argument("--transport", default="stdio", choices=["stdio", "http"])
     s_setup.add_argument("--url", default="http://127.0.0.1:8765/mcp")
-    s_setup.add_argument("--mode", default="core", choices=["core", "full", "notes-only"])
+    s_setup.add_argument("--mode", default="core", choices=["core", "full", "notes-only", "review-only"])
     s_setup.add_argument("--with-notes", action="store_true", help="Enable optional Field Notes extension alongside core")
+    s_setup.add_argument("--with-review", action="store_true", help="Enable optional read-only Research Review extension")
     s_setup.add_argument("--lang", default="zh", choices=["zh", "en"])
     s_setup.add_argument("--out-dir", default=None, help="Output dir when generating Antigravity plugin bundle")
 
@@ -370,7 +404,7 @@ def build_parser() -> argparse.ArgumentParser:
     note_sub = s_note.add_subparsers(dest="note_cmd", required=True)
 
     n_clip = note_sub.add_parser("clip", help="Capture verbatim text directly from system clipboard (0 LLM)")
-    n_clip.add_argument("-b", "--bucket", default=None, help="Bucket ID, alias, or label (defaults to first active bucket)")
+    n_clip.add_argument("-b", "--bucket", default=None, help="Bucket ID, alias, or label (defaults to Unclassified)")
     n_clip.add_argument("-m", "--intent", default="", help="Optional short verbatim human intent")
     n_clip.add_argument("-s", "--source", default="", help="Source AI / tool (e.g. Claude, Gemini, GPT, DeepSeek)")
     n_clip.add_argument("--prompt", action="append", default=[], help="Optional verbatim user prompt (repeatable)")
@@ -380,7 +414,7 @@ def build_parser() -> argparse.ArgumentParser:
     n_add.add_argument("--text", default=None, help="Verbatim excerpt text")
     n_add.add_argument("--file", default=None, help="Read verbatim excerpt from a file")
     n_add.add_argument("--from-clipboard", action="store_true", help="Read verbatim excerpt from system clipboard")
-    n_add.add_argument("-b", "--bucket", default=None)
+    n_add.add_argument("-b", "--bucket", default=None, help="Bucket ID, alias, or label (defaults to Unclassified)")
     n_add.add_argument("-m", "--intent", default="")
     n_add.add_argument("-s", "--source", default="")
     n_add.add_argument("--prompt", action="append", default=[])
@@ -435,6 +469,35 @@ def build_parser() -> argparse.ArgumentParser:
     b_del.add_argument("bucket_ref")
     b_del.add_argument("--move-to", default="archive_discarded")
 
+    n_ui = note_sub.add_parser("ui", help="B+C local loopback web UI for Field Notes (reuse or cold-start on demand)")
+    n_ui.add_argument("--open", action="store_true", help="Open the local Field Notes URL in your browser")
+    n_ui.add_argument("--stop", action="store_true", help="Stop the running Field Notes local service for this project")
+    n_ui.add_argument("--status", action="store_true", help="Check whether a Field Notes local service is running")
+    n_ui.add_argument("--port", type=int, default=0, help="Loopback port (0 = auto free port)")
+    n_ui.add_argument("--idle-timeout", type=float, default=900.0, help="Idle auto-exit timeout in seconds")
+    n_ui.add_argument("--lang", default=None, choices=["zh", "en"])
+    n_ui.add_argument("--runtime-dir", default=None, help="Override user-private runtime registry directory")
+    n_ui.add_argument("--create-launcher", default=None, help="Write a no-terminal click-to-launch shortcut in this directory")
+
+    s_rev_ui = sub.add_parser(
+        "review-ui",
+        help="Optional read-only Research Review local browser window (Roadmap, Experiments & Compare, Decision Timeline Replay)",
+    )
+    s_rev_ui.add_argument("--open", action="store_true", help="Open the local Research Review URL in your browser")
+    s_rev_ui.add_argument("--stop", action="store_true", help="Stop the running Research Review local service for this project")
+    s_rev_ui.add_argument("--status", action="store_true", help="Check whether a Research Review local service is running")
+    s_rev_ui.add_argument("--port", type=int, default=0, help="Loopback port (0 = auto free port)")
+    s_rev_ui.add_argument("--idle-timeout", type=float, default=900.0, help="Idle auto-exit timeout in seconds")
+    s_rev_ui.add_argument("--lang", default=None, choices=["zh", "en"])
+    s_rev_ui.add_argument(
+        "--role",
+        default="human_approver",
+        choices=["human_approver", "agent", "evaluator", "blind_reviewer"],
+        help="Visibility scope for read-only evidence display (never grants write/approval in review-ui)",
+    )
+    s_rev_ui.add_argument("--runtime-dir", default=None, help="Override user-private runtime registry directory")
+    s_rev_ui.add_argument("--create-launcher", default=None, help="Write a no-terminal click-to-launch shortcut in this directory")
+
     return p
 
 
@@ -445,12 +508,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command in ("setup", "setup-client"):
+        if args.mode == "notes-only" and args.with_review:
+            parser.error("--mode notes-only cannot enable review. Use --mode full --with-review or separate servers.")
+        if args.mode == "review-only" and args.with_notes:
+            parser.error("--mode review-only cannot enable notes. Use --mode full --with-review or separate servers.")
+
     if args.command == "setup":
         res = run_setup_wizard(
             project_root=args.root,
             lang=args.lang,
             mode=args.mode,
             with_notes=args.with_notes,
+            with_review=args.with_review,
             client=args.client,
             transport=args.transport,
             remote_url=args.url,
@@ -465,16 +535,32 @@ def main(argv: list[str] | None = None) -> int:
         if args.client == "antigravity" and args.out_dir:
             if effective_mode == "notes-only":
                 out_path = build_antigravity_field_notes_plugin_bundle(
-                    Path(args.out_dir), project_root=args.root, lang=args.lang
+                    Path(args.out_dir), project_root=args.root, lang=args.lang,
+                    transport=args.transport, remote_url=args.url,
+                )
+            elif effective_mode == "review-only":
+                out_path = build_antigravity_review_plugin_bundle(
+                    Path(args.out_dir), project_root=args.root, lang=args.lang,
+                    transport=args.transport, remote_url=args.url,
                 )
             else:
                 out_path = build_antigravity_plugin_bundle(
                     Path(args.out_dir),
                     project_root=args.root,
                     mode=effective_mode,
+                    with_review=args.with_review,
+                    transport=args.transport,
+                    remote_url=args.url,
                     lang=args.lang,
                 )
-            _json_out({"plugin_bundle": str(out_path), "mode": effective_mode, "lang": args.lang})
+            _json_out(
+                {
+                    "plugin_bundle": str(out_path),
+                    "mode": effective_mode,
+                    "with_review": bool(args.with_review or effective_mode == "review-only"),
+                    "lang": args.lang,
+                }
+            )
         else:
             _json_out(
                 generate_client_config(
@@ -483,13 +569,78 @@ def main(argv: list[str] | None = None) -> int:
                     transport=args.transport,
                     remote_url=args.url,
                     mode=effective_mode,
+                    with_review=bool(args.with_review),
                     lang=args.lang,
                 )
             )
         return 0
 
+    if args.command == "review-ui":
+        root_path = Path(args.root).resolve()
+        if args.create_launcher:
+            lp = create_no_terminal_launcher(
+                root_path,
+                Path(args.create_launcher),
+                app="review",
+                lang=args.lang,
+                idle_timeout_sec=args.idle_timeout,
+                role=args.role,
+            )
+            _json_out({"launcher": str(lp), "app": "review"})
+            return 0
+        if args.status:
+            found = find_running_service(root_path, app="review", runtime_dir=args.runtime_dir)
+            _json_out(found or {"running": False, "app": "review"})
+            return 0
+        if args.stop:
+            _json_out(stop_local_ui_service(root_path, app="review", runtime_dir=args.runtime_dir))
+            return 0
+        _json_out(
+            ensure_local_ui_service(
+                root_path,
+                app="review",
+                lang=args.lang,
+                port=args.port,
+                idle_timeout_sec=args.idle_timeout,
+                role=args.role,
+                runtime_dir=args.runtime_dir,
+                open_browser=args.open,
+            )
+        )
+        return 0
+
     if args.command == "note":
         root_path = Path(args.root).resolve()
+        if args.note_cmd == "ui":
+            if args.create_launcher:
+                lp = create_no_terminal_launcher(
+                    root_path,
+                    Path(args.create_launcher),
+                    app="notes",
+                    lang=args.lang,
+                    idle_timeout_sec=args.idle_timeout,
+                )
+                _json_out({"launcher": str(lp), "app": "notes"})
+                return 0
+            if args.status:
+                found = find_running_service(root_path, app="notes", runtime_dir=args.runtime_dir)
+                _json_out(found or {"running": False, "app": "notes"})
+                return 0
+            if args.stop:
+                _json_out(stop_local_ui_service(root_path, app="notes", runtime_dir=args.runtime_dir))
+                return 0
+            _json_out(
+                ensure_local_ui_service(
+                    root_path,
+                    app="notes",
+                    lang=args.lang,
+                    port=args.port,
+                    idle_timeout_sec=args.idle_timeout,
+                    runtime_dir=args.runtime_dir,
+                    open_browser=args.open,
+                )
+            )
+            return 0
         ledger_opt = ResearchLedger(root_path) if (root_path / ".research-lab" / "ledger.sqlite").exists() else None
         store = FieldNotesStore(root_path, ledger=ledger_opt)
         if args.note_cmd == "clip":

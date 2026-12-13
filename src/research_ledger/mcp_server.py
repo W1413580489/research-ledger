@@ -26,6 +26,7 @@ from .errors import (
     ValidationError,
 )
 from .evidence_store import EvidenceStore
+from .mcp_apps import PANEL_PALETTE, PANEL_THEME_JS, APP_BRIDGE
 from .notes import FieldNotesStore, render_field_notes_html
 from .project import sync_append_only_projections
 from .render import render_08_current_status
@@ -34,6 +35,7 @@ PROTOCOL_VERSION = "2025-03-26"
 MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
 MCP_APP_URI = "ui://research-ledger/review-panel"
 MCP_NOTES_APP_URI = "ui://research-ledger/field-notes-panel"
+MCP_REVIEW_WORKBENCH_URI = "ui://research-ledger/research-review-panel"
 
 _MCP_APP_REVIEW_HTML = """<!doctype html>
 <html lang="zh-CN">
@@ -42,51 +44,43 @@ _MCP_APP_REVIEW_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Research Ledger · Proposal Review</title>
 <style>
-  :root { color-scheme: light dark; }
+__PALETTE__
+  * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 16px;
-    background: var(--color-background-primary, #0d1117);
-    color: var(--color-text-primary, #e6edf3);
-    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
-    font-size: 13px; line-height: 1.5;
+    max-width: 860px; margin: auto; padding: clamp(12px, 3vw, 28px);
+    color: var(--color-text-primary); background: var(--color-background-primary);
+    font: 14px/1.6 var(--font-sans, system-ui, "Microsoft YaHei UI", sans-serif);
+    overflow-wrap: anywhere;
   }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
-  h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  .hint { font-size: 12px; color: var(--color-text-secondary, #8b949e); margin: 0 0 12px; }
-  .card {
-    border: 1px solid var(--color-border-primary, #30363d);
-    background: var(--color-background-secondary, #161b22);
-    border-radius: 8px; padding: 14px; margin-bottom: 10px;
-  }
-  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
-  .title { font-weight: 600; font-size: 14px; }
-  .tag {
-    font-size: 11px; padding: 2px 7px; border-radius: 4px;
-    border: 1px solid var(--color-border-primary, #30363d);
-    color: var(--color-text-secondary, #8b949e);
-  }
-  .meta { font-size: 11px; color: var(--color-text-secondary, #8b949e); margin-bottom: 8px; font-family: ui-monospace, monospace; }
-  pre {
-    background: var(--color-background-tertiary, #0d1117);
-    border: 1px solid var(--color-border-secondary, #21262d);
-    border-radius: 6px; padding: 8px 10px; overflow: auto; font-size: 11px; margin: 8px 0;
-  }
-  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  button {
-    border: 1px solid var(--color-border-primary, #30363d);
-    background: var(--color-background-tertiary, #21262d);
-    color: var(--color-text-primary, #e6edf3);
-    border-radius: 6px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
-  }
-  button:hover { opacity: 0.92; }
-  .btn-approve { background: #238636; border-color: #2ea043; color: #ffffff; }
-  .btn-edit { background: #196c2e; border-color: #2ea043; color: #e6ffed; }
-  .btn-defer { background: #9e6a03; border-color: #bb8009; color: #ffffff; }
-  .btn-dismiss { background: #b62324; border-color: #da3633; color: #ffffff; }
-  .banner { padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 12px; display: none; border: 1px solid #30363d; }
-  .banner.err { display: block; background: rgba(248,81,73,.1); border-color: #f85149; color: #ffa198; }
-  .banner.ok  { display: block; background: rgba(46,160,67,.1); border-color: #2ea043; color: #7ee787; }
-  .empty { padding: 18px; text-align: center; color: var(--color-text-secondary, #8b949e); border: 1px dashed var(--color-border-primary, #30363d); border-radius: 8px; }
+  header, .card-head, .actions, .edit-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  header, .card-head { justify-content:space-between; }
+  header { padding-bottom:12px; border-bottom:1px solid var(--color-border-primary); }
+  h2 { margin:0; font-size:18px; font-weight:650; }
+  .hint, .meta, .tag, summary, .empty { color:var(--color-text-secondary); font-size:12px; }
+  .hint { margin:12px 0 18px; }
+  .card, .empty { padding:clamp(14px, 3vw, 22px); margin-bottom:14px; border:1px solid var(--color-border-primary);
+    background:var(--color-background-secondary); border-radius:12px; }
+  .title { font-size:16px; font-weight:650; }
+  .tag::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--pivot); margin-right:6px; }
+  .tag.deferred::before { background:var(--history); }
+  .summary { margin:10px 0; white-space:pre-wrap; line-height:1.75; }
+  .meta { margin:6px 0; font-variant-numeric:tabular-nums; }
+  summary { cursor:pointer; padding:6px 0; }
+  pre, textarea { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.65 ui-monospace,Consolas,monospace;
+    background:var(--color-background-primary); color:inherit; padding:12px; border:1px solid var(--color-border-secondary);
+    border-radius:8px; width:100%; max-height:45vh; overflow:auto; margin:6px 0; }
+  textarea { min-height:160px; resize:vertical; }
+  .actions { margin-top:12px; padding-top:14px; border-top:1px solid var(--color-border-secondary); gap:8px; }
+  button { cursor:pointer; background:transparent; color:inherit; font:inherit; font-size:13px; padding:6px 12px;
+    border:1px solid var(--color-border-primary); border-radius:7px; }
+  button:hover { border-color:var(--color-text-secondary); }
+  :focus-visible { outline:2px solid var(--record); outline-offset:2px; }
+  .btn-approve, .confirm-edit { background:var(--color-text-primary); color:var(--color-background-primary); font-weight:600; }
+  .btn-dismiss, .err { color:var(--stopped); }
+  .ok { color:var(--current); }
+  .banner:not(:empty) { padding:10px 0; }
+  [hidden] { display:none !important; }
+  @media(max-width:500px) { .actions { display:grid; grid-template-columns:1fr 1fr; } button { padding:7px; } }
 </style>
 </head>
 <body>
@@ -97,33 +91,14 @@ _MCP_APP_REVIEW_HTML = """<!doctype html>
   <p class="hint">
     安全边界：审批须由服务端验证独立 <code>human_approver</code> 凭据；受限 <code>agent</code> 会话点击将返回 403，请改用本地终端 <code>lab review</code>。
   </p>
-  <div id="statusBanner" class="banner"></div>
+  <div role="status" aria-live="polite" id="statusBanner" class="banner"></div>
   <div id="cards"><div class="empty">正在加载待审候选决策卡... / Loading proposals...</div></div>
 
 <script>
 (() => {
-  let reqSeq = 1;
-  const pendingRpc = new Map();
+  __APP_BRIDGE__
 
-  function postRpc(method, params) {
-    const id = reqSeq++;
-    return new Promise((resolve, reject) => {
-      pendingRpc.set(id, { resolve, reject });
-      window.parent.postMessage({ jsonrpc: "2.0", id, method, params: params || {} }, "*");
-    });
-  }
-
-  function postNotify(method, params) {
-    window.parent.postMessage({ jsonrpc: "2.0", method, params: params || {} }, "*");
-  }
-
-  function applyTheme(ctx) {
-    if (!ctx || !ctx.styles || !ctx.styles.variables) return;
-    const root = document.documentElement;
-    for (const [k, v] of Object.entries(ctx.styles.variables)) {
-      root.style.setProperty(k, String(v));
-    }
-  }
+__PANEL_THEME__
 
   function showBanner(msg, isError) {
     const el = document.getElementById("statusBanner");
@@ -143,87 +118,77 @@ _MCP_APP_REVIEW_HTML = """<!doctype html>
       card.className = "card";
       card.innerHTML = `
         <div class="card-head"><span class="title"></span><span class="tag"></span></div>
-        <div class="meta"></div>
-        <pre class="payload"></pre>
+        <div class="scope meta"></div>
+        <div class="summary"></div>
+        <details open><summary>变更内容与依据 / Details</summary>
+          <div class="meta audit"></div><pre class="payload"></pre>
+        </details>
+        <div class="editor" hidden>
+          <label>编辑变更内容 / Edit JSON<textarea spellcheck="false"></textarea></label>
+          <div class="edit-actions"><button class="confirm-edit">确认批准 / Approve</button><button class="cancel-edit">取消 / Cancel</button></div>
+        </div>
         <div class="actions">
           <button class="btn-approve">批准生效 / Approve</button>
-          <button class="btn-edit">微调后批准 / Edit &amp; Approve</button>
+          <button class="btn-edit">编辑 / Edit</button>
           <button class="btn-defer">暂缓 / Defer</button>
           <button class="btn-dismiss">丢弃 / Dismiss</button>
         </div>`;
       card.querySelector(".title").textContent = `${p.title} (v${p.proposal_revision})`;
-      card.querySelector(".tag").textContent = p.status || "pending";
-      card.querySelector(".meta").textContent =
-        `ID: ${p.proposal_id} | Scope: ${p.grant_scope} | SHA-256: ${(p.content_sha256 || "").slice(0, 12)} | Base seq=${p.base_ledger_seq}`;
+      const deferred = p.status === "deferred";
+      const tag = card.querySelector(".tag");
+      tag.textContent = deferred ? "暂缓 / Deferred" : "待审 / Pending";
+      if (deferred) tag.classList.add("deferred");
+      card.querySelector(".scope").textContent = [p.grant_scope, p.event_type].filter(Boolean).join(" · ");
+      const summary = p.payload?.summary || p.payload?.objective_summary || p.payload?.reason;
+      card.querySelector(".summary").textContent = typeof summary === "string" ? summary : "";
+      card.querySelector(".audit").textContent =
+        `ID: ${p.proposal_id} | SHA-256: ${(p.content_sha256 || "").slice(0, 12)} | Base seq=${p.base_ledger_seq}`;
       card.querySelector(".payload").textContent = JSON.stringify(p.payload, null, 2);
 
-      card.querySelector(".btn-approve").onclick = async () => {
-        try {
-          const res = await postRpc("tools/call", {
-            name: "approve_proposal",
-            arguments: {
-              proposal_id: p.proposal_id,
-              expected_content_sha256: p.content_sha256,
-              approver_id: "human_approver"
-            }
-          });
-          if (res && res.isError) {
-            showBanner("审批被拦截: " + JSON.stringify(res), true);
-          } else {
-            showBanner(`已批准生效: ${p.proposal_id}`, false);
-            await refresh();
-          }
-        } catch (err) {
-          showBanner("审批失败（若返回 403 请使用终端 `lab review` 独立人类通道）: " + (err.message || err), true);
-        }
+      const editor = card.querySelector(".editor");
+      const input = editor.querySelector("textarea");
+      const actions = card.querySelector(".actions");
+      const edit = card.querySelector(".btn-edit");
+      edit.onclick = () => {
+        input.value = JSON.stringify(p.payload, null, 2);
+        actions.hidden = true;
+        editor.hidden = false;
+        input.focus();
+      };
+      card.querySelector(".cancel-edit").onclick = () => {
+        editor.hidden = true;
+        actions.hidden = false;
+        edit.focus();
       };
 
-      card.querySelector(".btn-edit").onclick = async () => {
-        const editedRaw = window.prompt("编辑 JSON 载荷 / Edit JSON payload:", JSON.stringify(p.payload));
-        if (editedRaw === null) return;
+      async function submit(name, args, message) {
+        const buttons = card.querySelectorAll("button");
+        buttons.forEach(btn => btn.disabled = true);
         try {
-          const editedPayload = JSON.parse(editedRaw);
-          await postRpc("tools/call", {
-            name: "approve_proposal",
-            arguments: {
-              proposal_id: p.proposal_id,
-              expected_content_sha256: p.content_sha256,
-              approver_id: "human_approver",
-              edited_payload: editedPayload
-            }
-          });
-          showBanner(`已微调并批准生效: ${p.proposal_id}`, false);
+          const result = await postRpc("tools/call", {name, arguments: {proposal_id: p.proposal_id, ...args}});
+          if (!result || result.isError) throw new Error(result?.content?.[0]?.text || "操作未完成");
+          showBanner(message + " · " + p.proposal_id, false);
           await refresh();
         } catch (err) {
-          showBanner("微调审批失败: " + (err.message || err), true);
+          showBanner(err.message || String(err), true);
+          buttons.forEach(btn => btn.disabled = false);
         }
-      };
-
-      card.querySelector(".btn-defer").onclick = async () => {
-        try {
-          await postRpc("tools/call", {
-            name: "defer_proposal",
-            arguments: { proposal_id: p.proposal_id }
-          });
-          showBanner(`已暂缓: ${p.proposal_id}`, false);
-          await refresh();
-        } catch (err) {
-          showBanner("暂缓操作被拒绝: " + (err.message || err), true);
+      }
+      const approval = {expected_content_sha256:p.content_sha256, approver_id:"human_approver"};
+      card.querySelector(".btn-approve").onclick = () => submit("approve_proposal", approval, "已批准生效");
+      card.querySelector(".confirm-edit").onclick = () => {
+        let data;
+        try { data = JSON.parse(input.value); } catch { data = null; }
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+          showBanner("请填写有效的 JSON 对象 / Expected a JSON object", true);
+          input.focus();
+          return;
         }
+        return submit("approve_proposal", {...approval, edited_payload:data}, "已修改并批准");
       };
-
-      card.querySelector(".btn-dismiss").onclick = async () => {
-        try {
-          await postRpc("tools/call", {
-            name: "dismiss_proposal",
-            arguments: { proposal_id: p.proposal_id, reason: "Dismissed in review panel" }
-          });
-          showBanner(`已丢弃并记录忽略指纹: ${p.proposal_id}`, false);
-          await refresh();
-        } catch (err) {
-          showBanner("操作被拒绝: " + (err.message || err), true);
-        }
-      };
+      card.querySelector(".btn-defer").onclick = () => submit("defer_proposal", {}, "已暂缓");
+      card.querySelector(".btn-dismiss").onclick = () =>
+        submit("dismiss_proposal", {reason:"Dismissed in review panel"}, "已丢弃并记录忽略指纹");
 
       container.appendChild(card);
     }
@@ -235,45 +200,33 @@ _MCP_APP_REVIEW_HTML = """<!doctype html>
       const data = res && res.structuredContent ? res.structuredContent : null;
       if (data && Array.isArray(data.proposals)) {
         renderProposals(data.proposals);
+      } else {
+        throw new Error(res?.content?.[0]?.text || "未收到决策列表");
       }
     } catch (err) {
       showBanner("刷新失败: " + (err.message || err), true);
     }
   }
 
-  window.addEventListener("message", (ev) => {
-    const msg = ev.data;
-    if (!msg || msg.jsonrpc !== "2.0") return;
-    if (msg.id && pendingRpc.has(msg.id)) {
-      const { resolve, reject } = pendingRpc.get(msg.id);
-      pendingRpc.delete(msg.id);
-      if (msg.error) reject(msg.error);
-      else resolve(msg.result);
-      return;
-    }
-    if (msg.method === "ui/notifications/tool-result" && msg.params && msg.params.structuredContent) {
-      const sc = msg.params.structuredContent;
-      if (Array.isArray(sc.proposals)) renderProposals(sc.proposals);
-    } else if (msg.method === "ui/notifications/host-context-changed") {
-      applyTheme(msg.params);
-    }
+  function onToolResult(sc) {
+    if (Array.isArray(sc.proposals)) renderProposals(sc.proposals);
+  }
+
+  const refreshBtn = document.getElementById("refreshBtn");
+  refreshBtn.disabled = true;
+  refreshBtn.onclick = refresh;
+  initializePanel("research-ledger-review", "2.1.0").then(() => {
+    refreshBtn.disabled = false;
+    return refresh();
+  }).catch((err) => {
+    document.getElementById("cards").textContent = "";
+    showBanner("无法连接审阅台 / Review panel unavailable: " + err.message + " (lab review)", true);
   });
-
-  document.getElementById("refreshBtn").onclick = refresh;
-
-  postRpc("ui/initialize", {
-    appInfo: { name: "research-ledger-review", version: "2.1.0" },
-    appCapabilities: {}
-  }).then((initRes) => {
-    applyTheme(initRes && initRes.hostContext);
-    postNotify("ui/notifications/initialized", {});
-    refresh();
-  }).catch(() => {});
 })();
 </script>
 </body>
 </html>
-"""
+""".replace("__PALETTE__", PANEL_PALETTE).replace("__PANEL_THEME__", PANEL_THEME_JS).replace("__APP_BRIDGE__", APP_BRIDGE)
 
 
 class LedgerMCPServer:
@@ -285,23 +238,27 @@ class LedgerMCPServer:
         *,
         root: Path | None = None,
         mode: str = "core",
+        with_review: bool = False,
         lang: str | None = None,
         role_tokens: dict[str, str] | None = None,
         default_role: str = "agent",
         require_auth: bool = False,
     ) -> None:
-        if mode not in ("core", "full", "notes-only"):
-            raise ValidationError(f"不支持的服务模式：{mode!r}（仅支持 core / full / notes-only）")
-        if mode in ("core", "full") and ledger is None:
+        if mode not in ("core", "full", "notes-only", "review-only"):
+            raise ValidationError(
+                f"不支持的服务模式：{mode!r}（仅支持 core / full / notes-only / review-only）"
+            )
+        if mode in ("core", "full", "review-only") and ledger is None:
             raise ValidationError(f"{mode} 模式必须提供 ResearchLedger 实例")
         self.mode = mode
+        self.with_review = bool(with_review or mode == "review-only")
         self.ledger = ledger
         self.root = ledger.root if ledger is not None else Path(root or ".").resolve()
         if lang is not None:
             self.lang = "en" if str(lang).strip().lower().startswith("en") else "zh"
         elif ledger is not None and ledger.db_path.exists():
             try:
-                detected = str(ledger.get_meta_snapshot().get("language") or "zh")
+                detected = str(ledger.profile.lang or ledger.get_meta_snapshot().get("language") or "zh")
             except Exception:
                 detected = "zh"
             self.lang = "en" if detected.lower().startswith("en") else "zh"
@@ -353,7 +310,7 @@ class LedgerMCPServer:
                         },
                         "bucket": {
                             "type": "string",
-                            "description": "Bucket ID, alias, or label (defaults to the first active bucket).",
+                            "description": "Bucket ID, alias, or label (omit unless the user selects a bucket, defaults to Unclassified).",
                         },
                         "human_intent_verbatim": {
                             "type": "string",
@@ -366,7 +323,7 @@ class LedgerMCPServer:
                         "user_prompts_verbatim": {
                             "type": "array",
                             "items": {"type": "string"},
-                            "description": "Optional exact verbatim copy of the last 1-2 user prompts that triggered this snippet (DO NOT paraphrase).",
+                            "description": "Optional original triggering question, only if available and permitted. Never infer intent or copy a whole conversation.",
                         },
                         "source_tool": {
                             "type": "string",
@@ -382,11 +339,33 @@ class LedgerMCPServer:
                 "_meta": {"ui": {"resourceUri": MCP_NOTES_APP_URI}},
             },
             {
-                "name": "note_pull",
+                "name": "note_open",
                 "title": "Field Notes",
+                "description": "Open the Field Notes panel without fetching any previous excerpts.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "_meta": {
+                    "ui": {"resourceUri": MCP_NOTES_APP_URI},
+                    "com.google.antigravity/ui": {
+                        "entrypoints": [
+                            {"type": "aux_pane", "title": "Field Notes"},
+                            {"type": "global", "title": "Field Notes"},
+                        ]
+                    },
+                    "openai/ui": {
+                        "entrypoints": [
+                            {"type": "thread"},
+                            {"type": "global"},
+                        ]
+                    },
+                },
+            },
+            {
+                "name": "note_pull",
+                "title": "Read Field Notes",
                 "description": (
-                    "Pull captured Field Notes by bucket/status/keyword/node/seq (returns immutable human intent, snapshot & excerpt only by default; "
-                    "opens the interactive Field Notes side-pane panel when called with {})."
+                    "Read matching original notes only on explicit request. Use note_open to open the panel. "
+                    "Missing intent is unknown. Never infer why a user saved an excerpt. "
+                    "Label requested analysis as a current suggestion and keep it out of the original record."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -400,15 +379,6 @@ class LedgerMCPServer:
                         "limit": {"type": "integer", "default": 20},
                         "include_archived": {"type": "boolean", "default": False},
                         "include_ai_speculation": {"type": "boolean", "default": False},
-                    },
-                },
-                "_meta": {
-                    "ui": {"resourceUri": MCP_NOTES_APP_URI},
-                    "com.google.antigravity/ui": {
-                        "entrypoints": [
-                            {"type": "aux_pane", "title": "Field Notes"},
-                            {"type": "global", "title": "Field Notes"},
-                        ]
                     },
                 },
             },
@@ -485,9 +455,93 @@ class LedgerMCPServer:
             )
         return tools
 
+    def _research_review_tool_definitions(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": "review_open",
+                "title": "Research Review",
+                "description": (
+                    "Open the read-only Research Review workbench (Roadmap Evolution, Experiments & Compare, "
+                    "Decision Timeline Replay) without reading Field Notes or mutating the ledger."
+                ),
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "_meta": {
+                    "ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI},
+                    "com.google.antigravity/ui": {
+                        "entrypoints": [
+                            {"type": "aux_pane", "title": "Research Review"},
+                            {"type": "global", "title": "Research Review"},
+                        ]
+                    },
+                    "openai/ui": {
+                        "entrypoints": [
+                            {"type": "thread"},
+                            {"type": "global"},
+                        ]
+                    },
+                },
+            },
+            {
+                "name": "review_roadmap",
+                "title": "Research Roadmap Evolution",
+                "description": "Read-only research route evolution graph from 00/01/04/05/06/07 aligned with 08 (missing links stay Unlinked).",
+                "inputSchema": {"type": "object", "properties": {}},
+                "_meta": {"ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI}},
+            },
+            {
+                "name": "review_experiments",
+                "title": "Experiments Panorama & Comparison",
+                "description": "Read-only filterable experiment panorama and side-by-side comparison across 03-06 (separates execution vs citability; never ranks non-comparable runs).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "plan_id": {"type": "string"},
+                        "execution_status": {"type": "string"},
+                        "claim_status": {"type": "string"},
+                        "since": {"type": "string"},
+                        "until": {"type": "string"},
+                        "query": {"type": "string"},
+                        "compare_batch_ids": {"type": "array", "items": {"type": "string"}},
+                        "baseline_batch_id": {"type": "string"},
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI}},
+            },
+            {
+                "name": "review_timeline",
+                "title": "Research Decision Timeline Replay",
+                "description": "Read-only point-in-time replay by authoritative ledger_seq (separates later revisions/downgrades and marks unreconstructible items).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "at_seq": {"type": "integer"},
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI}},
+            },
+            {
+                "name": "review_source",
+                "title": "Read Traceable Source",
+                "description": "Read-only authorized ledger document (00-08, TIMELINE) or ev:// evidence slice for traceability.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "doc_id": {"type": "string"},
+                        "evidence_ref": {"type": "string"},
+                        "record_id": {"type": "string"},
+                        "offset": {"type": "integer", "default": 0},
+                        "limit": {"type": "integer", "default": 16384},
+                    },
+                },
+                "_meta": {"ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI}},
+            },
+        ]
+
     def tool_definitions(self) -> list[dict[str, Any]]:
         if self.mode == "notes-only":
             return self._field_notes_tool_definitions()
+        if self.mode == "review-only":
+            return self._research_review_tool_definitions()
         assert self.ledger is not None
         vocab = self.ledger.vocab
         return [
@@ -651,6 +705,7 @@ class LedgerMCPServer:
                             {"type": "global", "title": "Research Ledger Review"},
                         ]
                     },
+                    "openai/ui": {"entrypoints": [{"type": "thread"}, {"type": "global"}]},
                 },
             },
             {
@@ -697,6 +752,7 @@ class LedgerMCPServer:
                 "_meta": {"ui": {"visibility": ["app"]}},
             },
             *(self._field_notes_tool_definitions() if self.mode == "full" else []),
+            *(self._research_review_tool_definitions() if self.with_review else []),
         ]
 
     def call_tool(
@@ -718,6 +774,9 @@ class LedgerMCPServer:
                 )
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色禁止读写科研现场笔记（403 Forbidden）")
+            if name == "note_open":
+                # The view loads bucket metadata after its own UI handshake.
+                return {"panel": "field-notes"}
             if name == "note_capture":
                 known_keys = {
                     "excerpt_verbatim",
@@ -810,6 +869,60 @@ class LedgerMCPServer:
                 )
                 sync_append_only_projections(self.ledger)
                 return res
+
+        # Research Review optional read-only extension (independent of Field Notes; never reads notes/)
+        if name.startswith("review_"):
+            if not self.with_review or self.ledger is None:
+                raise ValidationError(
+                    "Research Review 扩展未启用；请使用 `--with-review` 或 `--mode review-only` 启动"
+                )
+            if name == "review_open":
+                return {"panel": "research-review"}
+            from .review import (
+                build_experiments_view,
+                build_roadmap_view,
+                build_timeline_replay_view,
+                read_traceable_source,
+            )
+
+            if name == "review_roadmap":
+                return build_roadmap_view(self.ledger, role=role, lang=self.lang)
+            if name == "review_experiments":
+                return build_experiments_view(
+                    self.ledger,
+                    role=role,
+                    lang=self.lang,
+                    plan_id=args.get("plan_id"),
+                    execution_status=args.get("execution_status"),
+                    claim_status=args.get("claim_status"),
+                    since=args.get("since"),
+                    until=args.get("until"),
+                    query=args.get("query"),
+                    compare_batch_ids=args.get("compare_batch_ids"),
+                    baseline_batch_id=args.get("baseline_batch_id"),
+                )
+            if name == "review_timeline":
+                at_seq = args.get("at_seq")
+                return build_timeline_replay_view(
+                    self.ledger,
+                    role=role,
+                    lang=self.lang,
+                    at_seq=int(at_seq) if at_seq is not None else None,
+                )
+            if name == "review_source":
+                return read_traceable_source(
+                    self.ledger,
+                    role=role,
+                    doc_id=args.get("doc_id"),
+                    evidence_ref=args.get("evidence_ref"),
+                    record_id=args.get("record_id"),
+                    offset=int(args.get("offset", 0)),
+                    limit=int(args.get("limit", 16384)),
+                )
+            raise ValidationError(f"未知 Research Review 工具：{name}")
+
+        if self.mode == "review-only":
+            raise PermissionDeniedError(f"只读 review-only 复盘扩展禁止调用非复盘工具：{name}")
 
         if self.mode == "notes-only" or self.ledger is None or self.evidence is None:
             raise ValidationError(f"当前处于独立 notes-only 模式，未启用账本工具：{name}")
@@ -1040,6 +1153,15 @@ class LedgerMCPServer:
                             "_meta": {"ui": {"prefersBorder": False}},
                         }
                     )
+                if self.with_review:
+                    resources.append(
+                        {
+                            "uri": MCP_REVIEW_WORKBENCH_URI,
+                            "name": "Research Review Workbench (Read-Only)",
+                            "mimeType": MCP_APP_MIME_TYPE,
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        }
+                    )
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
@@ -1072,6 +1194,23 @@ class LedgerMCPServer:
                                     "uri": uri,
                                     "mimeType": MCP_APP_MIME_TYPE,
                                     "text": render_field_notes_html(lang=self.lang),
+                                    "_meta": {"ui": {"prefersBorder": False}},
+                                }
+                            ]
+                        },
+                    }
+                if uri == MCP_REVIEW_WORKBENCH_URI and self.with_review:
+                    from .review import render_research_review_html
+
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "contents": [
+                                {
+                                    "uri": uri,
+                                    "mimeType": MCP_APP_MIME_TYPE,
+                                    "text": render_research_review_html(lang=self.lang, transport="mcp_app"),
                                     "_meta": {"ui": {"prefersBorder": False}},
                                 }
                             ]
@@ -1448,13 +1587,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--mode",
         default="core",
-        choices=["core", "full", "notes-only"],
-        help="Server mode: core (default, main ledger only), full (ledger + optional Field Notes), or notes-only (standalone Field Notes)",
+        choices=["core", "full", "notes-only", "review-only"],
+        help="Server mode: core (default), full (core + Field Notes), notes-only (standalone Field Notes), or review-only (standalone read-only Research Review)",
     )
     parser.add_argument(
         "--with-notes",
         action="store_true",
         help="Opt-in shortcut to enable the optional Field Notes extension alongside the core ledger (sets --mode full)",
+    )
+    parser.add_argument(
+        "--with-review",
+        action="store_true",
+        help="Opt-in shortcut to enable the optional read-only Research Review extension (independent of Field Notes)",
     )
     parser.add_argument(
         "--lang",
@@ -1500,6 +1644,7 @@ def main(argv: list[str] | None = None) -> int:
         ledger,
         root=root,
         mode=effective_mode,
+        with_review=bool(args.with_review or effective_mode == "review-only"),
         lang=args.lang,
         role_tokens=tokens,
         default_role="agent",
