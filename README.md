@@ -11,9 +11,9 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
 
-[中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Optional Extension: Field Notes](docs/FIELD_NOTES.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
+**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
 
-[Codex local plugin](plugins/codex/README.md) · [Research Review](docs/RESEARCH_REVIEW.md) · [Agent workflow](src/research_ledger/data/templates/references/workflow.md)
+**Extensions & Plugins**: [Field Notes](docs/FIELD_NOTES.md) · [Research Review](docs/RESEARCH_REVIEW.md) · [Codex Local Plugin](plugins/codex/README.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
 
 </div>
 
@@ -24,67 +24,118 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 During empirical research or complex software engineering, you rarely finish everything inside one chat window. **One agent runs experiments, another audits results, a third drafts the paper, and another implements the next iteration** — often across different tools. Without a shared verifiable ledger, you end up manually forwarding context between sessions while risking overwritten history, contradictory metrics, repeated dead ends, and broken local links.
 
 **Research Ledger turns multi-agent chaos into a verifiable, self-maintaining memory layer:**
+
 - **Paper Drafting Support**: Every citable number is indexed by `(pool, comparison, metric, evidence_version, batch)` with explicit citability states (`Citable`, `Citable (Restricted)`, `Citation Hold`, `Unapproved`), so writing agents always cite verified numbers with their exact boundaries.
+
 - **End-to-End Research Retrospective**: Automatically preserves your milestone timeline, structured negative findings, post-hoc validity downgrades, and abandoned routes — preventing new agents from repeating past mistakes.
+
 - **Next-Round Experiment Design & Zero-Retelling Handoffs**: Any newly joined agent reads a single auto-generated entry page (`08-current-progress.md`) to immediately see the active objective, frozen baselines, isolated conflicts, and next planned runs.
+
 - **Works for Personal Software Projects Too**: Pass `--profile personal-dev` to switch the same engine into a lightweight project memory assistant (vision, architecture, ADRs, completed iterations, known pitfalls, and live progress).
 
 ### End-to-End Flow: Run Experiment → Auto-Ingest → Next Agent Handoff
 
 ![From experiment design to a human citation decision](docs/images/lifecycle-flow-en.svg)
 
+---
+
 ## Two Drop-In Integration Modes (Skill + MCP)
 
 This repository ships **two drop-in integration modes** powered by the exact same zero-dependency Python engine:
-- **Local `Skill` + Git Workflow (`SKILL.md` + `AGENTS.md` + `lab` CLI + Git hooks)**: for multi-agent setups sharing a local workspace or Git repository.
-- **Cross-Client `MCP` Server (`research-ledger-mcp`, `stdio` & Streamable HTTP)**: for collaborating across different AI clients (**Antigravity**, **Codex CLI**, **TRAE**, **WorkBuddy**, **DeepSeek Harness**, **Claude Code**, **Cursor**) or across separate machines without a shared folder.
 
-**Multi-project workspaces in 0.4.0.** Open a plugin panel and choose an archive or create one with an empty folder, name and profile. Bind it to the window, the session (when the client supplies a session ID), or the workspace. In a new conversation, an agent can use `binding_resume` to check the approved workspace anchor and resume the archive.
+- **Local `Skill` + Git Workflow (`SKILL.md` + `AGENTS.md` + `lab` CLI + Git hooks)**: for multi-agent setups sharing a local workspace or Git repository.
+
+- **Cross-Client `MCP` Server (`research-ledger-mcp`, `stdio` & Streamable HTTP)**: for collaborating across different AI clients (**Antigravity**, **Codex Local Plugin / CLI**, **TRAE IDE / TraeWork**, **WorkBuddy**, **CodeBuddy Code Web UI**, **DeepSeek Harness**, **Claude Code**, **Cursor**) or across separate machines without a shared folder.
+
+### Multi-Project Isolation & Workspace Resume in 0.4.0
+
+When opening a plugin panel for the first time, the **Research Archive Identity Card** lets you select an existing archive or create a new one with an empty folder, project name, and profile (all reads/writes are blocked with `LEDGER_UNBOUND` until bound to prevent cross-project mix-writes).
+
+You can scope the binding to **This Window Only (default)**, **This Session Only** (when the host provides an official session ID), or **Bind Workspace**. Once a workspace anchor is user-approved, agents in new conversations call `binding_resume` to verify and resume the same archive automatically. Locally, you can also manage known archives via `lab bind add / list / status / workspace`.
+
+---
 
 ## Architecture Overview
 
 ![Codex, Antigravity and the CLI connect to a shared archive](docs/images/architecture-overview-en.svg)
 
-## Proposal Review & Auto-Generated Progress Preview
+---
 
-**1. Pending Proposal Review Card & Auto-Generated `08` Current Progress**
+## Proposal Review & Human Approval Model
+
+### 1. Pending Proposal Review Card & Auto-Generated `08` Current Progress
 
 ![A pending pilot proposal in the read-only agent panel](docs/images/workflow-preview-en.png)
 
-**2. Proposal states and permissions**
+### 2. Read-Only Agent View vs. Human Approval Channels
 
-The screenshot shows a pending card in a read-only agent session. A human can approve, defer or dismiss the proposal. Approved changes appear in `08`. If the proposal has changed, `PROPOSAL_STALE` prompts the reviewer to check the diff. Unauthorized approvals return `403`.
+The screenshot above shows the **read-only Proposal Review panel inside an agent session**. To prevent autonomous self-approval, default `stdio` and `agent`-token HTTP sessions hide and reject (`403 Forbidden`) all approval tools; the side-pane card is strictly for inspecting pending proposals and diffs.
 
-> The Codex local plugin and full Antigravity bundle include Field Notes and Research Review. The opt-in instructions below apply to standalone MCP setups. Panel screenshots use synthetic data.
+Human decisions (approve, edit JSON & approve, defer, dismiss) happen through a dedicated human channel:
 
-## Optional Extension: Field Notes (On-Demand)
+- **Local Desktop Review Window (Recommended)**: Run `lab --root ./my-study review --gui` on the machine hosting the ledger (a zero-port, no-browser-bridge desktop window), then click refresh in the panel.
+
+- **Interactive Terminal Panel**: Run `lab --root ./my-study review` (supports local ledgers, or pass `--remote <url>` for remote HTTP servers).
+
+- **Dedicated `human_approver` HTTP Channel / Git PR**: Only when an MCP Apps client connects with a separate `human_approver` Bearer token do action buttons unlock inside the panel; Git workflows may also review via PR.
+
+Approved changes automatically propagate to `08` Current Progress and the `07` decision index. If a proposal changes before confirmation, `PROPOSAL_STALE` blocks approval and prompts a diff check; any unauthorized approval returns `403`.
+
+---
+
+> **Note on the two optional extensions below**: The Codex local plugin and full Antigravity bundle include both Field Notes and Research Review out of the box. The opt-in instructions below apply to standalone `research-ledger-mcp` setups or modular plugin installs. Panel screenshots use synthetic data.
+
+## Optional Extension 1: Field Notes (On-Demand)
 
 > **Opt-in by design**: By default, `research-ledger-mcp` runs in **`--mode core`** (main Research Ledger only, zero extra tools or panels). Enable **Field Notes** only when you need an informal sidecar for fleeting multi-AI insights.
 
 ![Field Notes buckets with one unclassified note](docs/images/field-notes-preview-en.png)
 
-- **Save just the excerpt.** No selection saves to Unclassified. Opening the panel with `note_open` and browsing bucket counts never retrieves past note bodies. Choose a bucket or search to load notes.
+- **Save just the excerpt**: Leaving the bucket unselected saves to **Unclassified**. Opening the panel with `note_open` and browsing bucket counts never retrieves past note bodies — choose a bucket or search to load notes.
+
 - **Zero AI Summary Pollution**: Captures only your verbatim excerpt and short intent into customizable physical buckets (`notes/<bucket>/`), automatically pinned to `ledger_seq` & Git branch, while mechanically rejecting AI summary/analysis fields and locking Sections 1–2 with `immutable_sha256`.
+
 - **Card-Based Bilingual UI (`--lang en` / `--lang zh`)**: Clean two-column quick capture (auto-resets after save), clickable bucket cards with inline edit / safe delete (non-empty buckets prompt before migrating notes to `Archive`), and plain-text note cards stripped of Markdown noise.
+
 - **Strict Isolation**: Never leaks into `08`, `TIMELINE.md`, or `lab export --mode formal`, and returns `403` for `blind_reviewer`.
-- **Three Ways to Enable On Demand**:
-  1. Run the interactive wizard `lab --root ./my-study setup` to choose language (`en`/`zh`), client, and whether to enable Field Notes;
-  2. Pass `--with-notes` (or `--mode full`) alongside the core ledger, or `--mode notes-only` to use Field Notes standalone without `00~08`;
-  3. For Antigravity, install the separate optional plugin [plugins/antigravity/research-ledger-field-notes](plugins/antigravity/research-ledger-field-notes) (while [plugins/antigravity/research-ledger](plugins/antigravity/research-ledger) stays Core-only). See [docs/FIELD_NOTES.md](docs/FIELD_NOTES.md).
 
-## Optional Extension: Research Review (Read-Only)
+### How to Enable On Demand
 
-**Roadmap and experiments.** Approved plans and their explicit descendants appear on the roadmap. Independent drafts remain under Unlinked, with their runs visible in Experiments. Both runs below finished, but the artifacts await verification and the claims remain unapproved.
+1. **Interactive Setup Wizard**: Run `lab --root ./my-study setup` to choose language (`en`/`zh`), client, and whether to enable Field Notes.
+
+2. **CLI / MCP Flags**: Pass `--with-notes` (or `--mode full`) alongside the core ledger, `--mode notes-only` to use Field Notes standalone without `00~08`, or run `lab --root ./my-study note ui --open` for the local loopback browser window.
+
+3. **Independent Antigravity Plugin**: Install [plugins/antigravity/research-ledger-field-notes](plugins/antigravity/research-ledger-field-notes) alongside [plugins/antigravity/research-ledger](plugins/antigravity/research-ledger). See [docs/FIELD_NOTES.md](docs/FIELD_NOTES.md).
+
+---
+
+## Optional Extension 2: Research Review (Strictly Read-Only)
+
+> **Independent Read-Only Extension**: Research Review installs independently on top of Research Ledger Core **without requiring Field Notes, never reads `notes/`, never modifies `ledger.sqlite` or `00~08`, and never exposes approval or mutation endpoints**.
+
+Opening the panel enters one of three direct views:
+
+- **Research Roadmap (`#roadmap`) & Experiments Panorama (`#experiments`)**: Approved plans and their explicit descendants appear on the roadmap. Independent drafts remain under **Unlinked**, with their runs visible in **Experiments**. Both runs below finished, but the artifacts await verification and the claims remain unapproved.
 
 ![The experiments table shows two finished runs pending verification, with unapproved claims](docs/images/experiments-en.png)
 
-**Research Timeline Replay.** The panel and `TIMELINE.md` share milestones including runs, failure records, backfills and decisions. The ledger is at sequence 6, but the latest milestone is 5 because event 6 registered a metric. [Review guide](docs/RESEARCH_REVIEW.md)
+- **Research Timeline Replay (`#timeline`)**: The panel and `TIMELINE.md` share the same milestone scope, including batch runs, failure records, backfills, and key decisions. In the screenshot below, the ledger is at sequence 6 while the latest milestone is 5 because event 6 registered a metric.
 
 ![Timeline replay at event 5 with two batch records and project initialization](docs/images/timeline-en.png)
 
+### How to Enable On Demand
+
+1. **MCP Server Flags**: Append `--with-review` alongside core, or run `--mode review-only` as a standalone read-only server.
+
+2. **Local Browser Window**: Run `lab --root ./my-study review-ui --open` (binds strictly to `127.0.0.1`, auto-exits when idle; `--create-launcher` creates a no-terminal shortcut).
+
+3. **Independent Antigravity Plugin**: Install [plugins/antigravity/research-ledger-review](plugins/antigravity/research-ledger-review). See [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md).
+
+---
+
 ## Document Skeleton (`00~08` & Profile Mapping)
 
-### Research Profile (`academic-research`, default — `--lang en` or `--lang zh`)
+### 1. Research Profile (`academic-research`, default — `--lang en` or `--lang zh`)
 
 Every workspace combines unnumbered entrypoints, the fixed `00~08` core research documents, optional project-specific appendices, and read-only evidence:
 
@@ -105,10 +156,13 @@ Every workspace combines unnumbered entrypoints, the fixed `00~08` core research
 | `appendices/` | Optional project-specific documents (method naming tables, protocols, independent audits) | Optional |
 | `evidence/` | Immutable raw artifacts (`runs/`, `datasets/`, `audits/`) referenced via `ev://` or relative paths | Read-Only Archive |
 
-### Personal Software Profile (`personal-dev`)
+### 2. Personal Software Profile (`personal-dev`)
 
 Switch with `--profile personal-dev --lang en` for a lightweight engineering skeleton on the exact same engine:
+
 `00-vision-and-scope.md` · `01-architecture-and-stack.md` · `02-planned-iterations.md` · `03-completed-iterations.md` · `04-known-issues-and-pitfalls.md` · `05-architecture-decisions-adr.md` · `06-current-progress.md` *(auto-generated)*.
+
+---
 
 ## Core Design Guarantees
 
@@ -122,23 +176,31 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 | **Immutable Evidence Versioning & Cross-Machine 20 MB Tiering** | Every `ev://<id>` is permanently pinned to an immutable SHA-256 content version (same version can promote `local_only` -> `hosted_available`; content changes mint `@v2`/`@vN` via `--new-version` while preserving old refs, and `ev://<id>@sha256:<prefix>` is supported). `lab reconcile --remote <url>` auto-uploads `<= 20 MB` artifacts over HTTP and registers `> 20 MB` raw files as `local_only` with summaries; `lab evidence push --remote <url>` streams `> 20 MB` files via HTTP `PUT /evidence/<id>/upload` (`Expect: 100-continue`). Enforces logical `ev://` IDs only, streaming secret scanning, role visibility isolation (`public` / `holdout_isolated` / `blind_restricted`), 32 KB slice cap & binary summary-only guard, and untrusted data envelopes. |
 | **Zero Extra LLM Calls** | Batch ingestion, hashing, threshold checks, reconciliation, view rendering (`08`, `README.md`, `TIMELINE.md`, `07` index), and review-pack export are 100% deterministic scripts. |
 
+---
+
 ## Supported Clients
 
-| Client | Transport | Setup Command | Approval Surface |
-| --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab setup` or `lab setup-client antigravity --out-dir ...` (Core: [research-ledger](plugins/antigravity/research-ledger), Optional: [field-notes](plugins/antigravity/research-ledger-field-notes)) | MCP Apps side-pane (`text/html;profile=mcp-app`) + Terminal TUI |
-| **OpenAI Codex CLI** | `stdio` / Streamable HTTP | `lab setup-client codex` (`config.toml` + `AGENTS.md`) | Server-side 403 + Terminal `lab review` / Git PR |
-| **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | Terminal `lab review` / Git PR |
-| **WorkBuddy** | `stdio` / Streamable HTTP | `lab setup-client workbuddy` (Custom connector) | Terminal `lab review` / Git PR |
-| **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps / `lab review` |
-| **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | Terminal `lab review` / Git PR |
-| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | Terminal `lab review` / Git PR |
+> **Unified Approval Rule**: Autonomous AI agent sessions can never self-approve (`403 Forbidden` enforced server-side). Clients with MCP Apps panels render proposal cards in **read-only mode** during agent sessions. Human approvals happen via the local desktop window `lab review --gui`, terminal `lab review` (local or `--remote`), a separate `human_approver` HTTP channel, or Git PR. Local loopback browser windows (`lab note ui` / `lab review-ui`) serve Field Notes and Research Review only and **do not include approval controls**.
 
-See full configuration details in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
+| Client | Transport | Setup Command / Plugin | Panel View & Human Approval Surface |
+| --- | --- | --- | --- |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --multi-project --mode full --with-review --out-dir ...` (Modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on dedicated `human_approver` HTTP channel) + Desktop `lab review --gui` / Terminal `lab review` |
+| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | [Local plugin](plugins/codex/README.md) (`plugins/codex/build_local.py`) or `lab setup-client codex` (`config.toml` + `AGENTS.md`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + Desktop `lab review --gui` / Terminal `lab review` / Git PR |
+| **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps panel (read-only in agent sessions) + Desktop `lab review --gui` / Terminal `lab review` |
+| **WorkBuddy / TraeWork Desktop** | `stdio` / Streamable HTTP / Loopback UI | `lab setup-client workbuddy` (Custom connector) or `lab note ui --open` / `lab review-ui --open` | Local browser pane for Field Notes & Research Review (no approval controls); human approval via `lab review --gui` / `lab review` / Git PR |
+| **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
+| **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
+| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
+
+See full configuration details, credential variables, and the multi-project session isolation matrix in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
+
+---
 
 ## Quick Start
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and the optional Field Notes extension.
+
+### 1. Install & Run the 30-Second Demo
 
 ```bash
 # Install (Python 3.11+, zero runtime dependencies)
@@ -148,11 +210,24 @@ pip install -e .
 python examples/run_demo.py
 ```
 
-**Plugin setup in 0.4.0.** After installing the Python package, follow the [Codex local plugin instructions](plugins/codex/README.md) or build the full Antigravity bundle with `lab setup-client antigravity --multi-project --mode full --with-review --lang en --out-dir ~/.gemini/config/plugins/research-ledger`. Back up any existing configuration first.
+### 2. Plugin Setup & New 0.4.0 Commands
 
-Both plugins share three skills and five reference guides. Use `get_plan` to inspect a plan and `draft_plan` to create or update a draft. CLI commands include `lab draft-plan`, `lab record-batch`, `lab record-claim` and `lab call`. [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
+After installing the Python package above, set up your client plugin:
 
-> Use a new empty folder to avoid overwriting existing README and AGENTS files. For an existing archive, skip initialization and verify its identity with `lab --root ./my-study status`.
+- **Codex users**: Follow the [Codex local plugin instructions](plugins/codex/README.md) to build and install via `plugins/codex/build_local.py` (`--multi-project` enabled by default).
+
+- **Antigravity users**: Build the full all-in-one bundle (back up any existing configuration first):
+
+  ```bash
+  lab setup-client antigravity --multi-project --mode full --with-review --lang en \
+    --out-dir ~/.gemini/config/plugins/research-ledger
+  ```
+
+Both plugins share three skills and five reference guides. MCP adds `get_plan` (inspect a plan) and `draft_plan` (create or update a draft); CLI adds `lab draft-plan`, `lab record-batch`, `lab record-claim`, `lab call`, and `lab bind` for multi-project management. See [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md).
+
+### 3. Initialize Your Project & Daily Commands
+
+> Use a **new empty folder** to avoid overwriting existing `README.md` and `AGENTS.md` files. For an existing archive, skip initialization and verify its identity with `lab --root ./my-study status`; for existing repositories, see the [Migration Guide](docs/MIGRATION.md).
 
 Initialize your own project (pass `--lang en` for English documents or `--lang zh` for Chinese):
 
@@ -169,14 +244,15 @@ lab --root ./my-study init \
 # 2. Generate per-role MCP auth tokens & HMAC approval signing key (gitignored automatically)
 lab --root ./my-study auth init
 
-# 3. Interactive setup wizard: choose language (en/zh), optional extensions (core / +Field Notes / notes-only), and AI client
+# 3. Interactive setup wizard: choose language (en/zh), optional extensions, and AI client
 lab --root ./my-study setup
 # Or generate a client config directly with flags (defaults to --mode core):
 # lab --root ./my-study setup-client codex --transport stdio --lang en --mode core
-# lab --root ./my-study setup-client codex --transport stdio --lang en --with-notes
+# lab --root ./my-study setup-client codex --transport stdio --lang en --with-notes --with-review
 
-# 4. Open the zero-port interactive terminal approval panel (local or --remote)
-lab --root ./my-study review
+# 4. Human approval: open the local desktop review window (recommended) or terminal TUI (local / --remote)
+lab --root ./my-study review --gui
+# lab --root ./my-study review
 
 # 5. Reconcile manifests locally or over HTTP (auto-uploads <=20MB, registers >20MB local_only)
 lab --root ./my-study reconcile
@@ -191,6 +267,8 @@ lab --root ./my-study export --out ./review-pack --mode formal --visibility publ
 research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8765
 ```
 
+---
+
 ## Run the Automated Acceptance Suite
 
 ```bash
@@ -198,8 +276,12 @@ pip install -e ".[dev]"
 python -m pytest -v
 ```
 
+---
+
 ## License
 
 Licensed under **PolyForm Noncommercial License 1.0.0** ([LICENSE](LICENSE)):
+
 - **Free** for personal, academic, research, educational, and noncommercial use.
+
 - **Commercial use is not permitted** without a separate commercial license from the copyright holder.
