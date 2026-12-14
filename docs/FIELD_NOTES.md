@@ -2,7 +2,7 @@
 
 > **Opt-in Extension / 按需启用扩展**: Research Ledger MCP defaults to `--mode core` (main ledger only). Enable **Field Notes** only if you want an informal, zero-pollution cognitive sidecar alongside `00~08` — or run it standalone with `--mode notes-only`.
 
-![Field Notes UI Preview](images/field-notes-preview-en.jpg)
+![Field Notes UI Preview](images/field-notes-preview-en.png)
 
 **Field Notes** lets you capture fleeting multi-AI insights, counterarguments, paper-writing ammunition, and conditional probe ideas **without interrupting your mainline work or letting AI editorialize your thinking**.
 

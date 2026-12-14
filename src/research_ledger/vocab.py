@@ -74,13 +74,26 @@ class Vocabulary:
         lines = [
             "# Vocabulary & State Glossary / 权威状态与术语双语对照表",
             "",
-            f"> Auto-generated from `vocab.json` (version `{self.version}`). "
-            "All machine schemas strictly validate the `Machine Enum` column; human views render `ZH` or `EN`.",
+            f"> 词典结构版本 / Vocabulary schema `{self.version}` · `lab glossary` · `vocab.json`",
+            "",
+            "运行结束、工件校验通过与结论可引用分别判断。 / Track execution, verification and citability separately.",
+            "",
+            "| 判断 / Question | 字段 / Field | 示例 / Example |",
+            "| --- | --- | --- |",
+            "| 是否运行结束？ / Did the run finish? | `execution_status` | `finished` |",
+            "| 是否已核验？ / Are artifacts verified? | `verification_status` | `pending_verify` → `verified` |",
+            "| 能否正式引用？ / Can I cite the claim? | `claim_status` | `unapproved` → `citable` / `citable_restricted` |",
+            "",
+            "箭头仅示意可能的变化。受限引用须附限制说明。 / Changes require review. Include the boundary note for restricted citations.",
+            "",
+            "## 状态与枚举 / Machine enums",
+            "",
+            "按字段选择合法值，写入仍受角色和审批限制。 / Allowed values depend on the field, role and approval.",
             "",
         ]
         for domain, entries in self.enums.items():
             lines.extend([
-                f"## `{domain}`",
+                f"### `{domain}`",
                 "",
                 "| Machine Enum | 中文展示 (ZH) | English Display (EN) |",
                 "| --- | --- | --- |",
@@ -92,11 +105,11 @@ class Vocabulary:
             lines.append("")
         if self.display_terms:
             lines.extend([
-                "# 复盘只读展示词条 / Read-only Review Terms", "",
-                "仅用于显示，不是可写入账本的状态或事件。 / Display only. Never use as ledger states or events.", "",
+                "## 档案、工作流与复盘术语 / Archive, workflow and review terms", "",
+                "以下是界面、字段与工具的说明。请勿作为状态枚举提交。 / These labels describe fields, controls and tools. Do not submit them as status values.", "",
             ])
             for domain, entries in self.display_terms.items():
-                lines.extend([f"## `{domain}`", "", "| Display Key | 中文 | English | 适用范围 |", "| --- | --- | --- | --- |"])
+                lines.extend([f"### `{domain}`", "", "| Display Key | 中文 | English | 适用范围 |", "| --- | --- | --- | --- |"])
                 for key, entry in entries.items():
                     lines.append(f"| `{key}` | {entry['zh']} | {entry['en']} | {entry['note']} |")
                 lines.append("")

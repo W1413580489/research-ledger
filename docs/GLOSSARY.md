@@ -1,15 +1,29 @@
 # Vocabulary & State Glossary / 权威状态与术语双语对照表
 
-> Auto-generated from `vocab.json` (version `2.1.0`). All machine schemas strictly validate the `Machine Enum` column; human views render `ZH` or `EN`.
+> 词典结构版本 / Vocabulary schema `2.1.0` · `lab glossary` · `vocab.json`
 
-## `authority_mode`
+运行结束、工件校验通过与结论可引用分别判断。 / Track execution, verification and citability separately.
+
+| 判断 / Question | 字段 / Field | 示例 / Example |
+| --- | --- | --- |
+| 是否运行结束？ / Did the run finish? | `execution_status` | `finished` |
+| 是否已核验？ / Are artifacts verified? | `verification_status` | `pending_verify` → `verified` |
+| 能否正式引用？ / Can I cite the claim? | `claim_status` | `unapproved` → `citable` / `citable_restricted` |
+
+箭头仅示意可能的变化。受限引用须附限制说明。 / Changes require review. Include the boundary note for restricted citations.
+
+## 状态与枚举 / Machine enums
+
+按字段选择合法值，写入仍受角色和审批限制。 / Allowed values depend on the field, role and approval.
+
+### `authority_mode`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
 | `git_main_authority` | 本地 Git 主干权威 | Git Main Branch Authority |
 | `mcp_server_authority` | 中心 MCP 服务端权威 | Central MCP Server Authority |
 
-## `doc_write_rule`
+### `doc_write_rule`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -17,7 +31,7 @@
 | `working_writable` | 自由编辑 | Working (Writable) |
 | `append_only` | 只追加留痕 | Append-Only |
 
-## `gated_event_type`
+### `gated_event_type`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -26,7 +40,7 @@
 | `approve_experiment_plan` | 正式实验方案定稿/改版/批复预算 | Approve / Freeze Experiment Plan |
 | `adjudicate_claim_status` | 裁决、降级或撤销可引用结论 | Adjudicate Claim Citability Status |
 
-## `plan_status`
+### `plan_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -37,7 +51,7 @@
 | `superseded` | 已替代 | Superseded |
 | `abandoned` | 已放弃 | Abandoned |
 
-## `execution_status`
+### `execution_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -46,7 +60,7 @@
 | `finished` | 运行结束 | Finished |
 | `failed_tech` | 运行异常 | Execution Failed |
 
-## `verification_status`
+### `verification_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -54,7 +68,7 @@
 | `verified` | 校验通过 | Verified |
 | `verify_failed` | 校验异常 | Verification Failed |
 
-## `claim_status`
+### `claim_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -65,7 +79,7 @@
 | `superseded` | 已替代 | Superseded |
 | `revoked` | 已撤销 | Revoked |
 
-## `failure_kind`
+### `failure_kind`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -75,7 +89,7 @@
 | `validity_downgrade` | 事后效度降级 | Post-Hoc Validity Downgrade |
 | `abandoned_route` | 被放弃的路线 | Abandoned Approach |
 
-## `failure_attribution`
+### `failure_attribution`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -84,7 +98,7 @@
 | `mitigated` | 已修补 | Mitigated |
 | `accepted_limitation` | 固有边界 | Accepted Limitation |
 
-## `evidence_visibility`
+### `evidence_visibility`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -92,14 +106,14 @@
 | `holdout_isolated` | 留出隔离 | Holdout Isolated |
 | `blind_restricted` | 盲核专用 | Blind-Review Restricted |
 
-## `evidence_availability`
+### `evidence_availability`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
 | `hosted_available` | 已托管可用 | Hosted & Available |
 | `local_only` | 仅在源机本地 | Local Only (Source Host) |
 
-## `proposal_status`
+### `proposal_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -109,14 +123,14 @@
 | `dismissed` | 已丢弃（仅为讨论） | Dismissed (Discussion Only) |
 | `withdrawn` | 已撤回 | Withdrawn |
 
-## `conflict_status`
+### `conflict_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
 | `open` | 待裁决冲突 | Open Conflict |
 | `resolved` | 已裁决 | Resolved |
 
-## `decision_status`
+### `decision_status`
 
 | Machine Enum | 中文展示 (ZH) | English Display (EN) |
 | --- | --- | --- |
@@ -124,11 +138,40 @@
 | `superseded` | 已被替代 | Superseded |
 | `revoked` | 已撤销 | Revoked |
 
-# 复盘只读展示词条 / Read-only Review Terms
+## 档案、工作流与复盘术语 / Archive, workflow and review terms
 
-仅用于显示，不是可写入账本的状态或事件。 / Display only. Never use as ledger states or events.
+以下是界面、字段与工具的说明。请勿作为状态枚举提交。 / These labels describe fields, controls and tools. Do not submit them as status values.
 
-## `review_baseline_item`
+### `archive_identity`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `project_uuid` | 研究档案身份证号 | Archive UUID | 项目名可重复。写入前核对该档案的唯一标识。 |
+| `ledger_id` | 绑定档案标识 | Bound ledger ID | 新档案应与 project_uuid 一致。读取失败时暂停访问。 |
+| `window` | 仅本次窗口 | This window | 只影响当前面板窗口。 |
+| `session` | 仅当前会话 | This session | 依赖宿主传递可识别的会话标识。 |
+| `workspace` | 绑定工作区 | Workspace binding | 用户确认后，可由新会话接续同一档案。 |
+| `binding_resume` | 接续已确认档案 | Resume approved binding | 查找工作区锚点或已确认的绑定。不会自动新建项目。 |
+| `LEDGER_UNBOUND` | 尚未绑定 | No archive bound | 用户可通过面板选择档案。不可猜测目标。 |
+
+### `workflow_reference`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `plan_id` | 实验方案编号 | Plan ID | 标识实验设计。定稿后修改须另建方案。 |
+| `derived_from` | 父方案 | Parent plan | 明确的方案派生关系，不表示子方案已获批。 |
+| `batch_id` | 实验批次编号 | Batch ID | 标识一次执行，关联 plan_id。 |
+| `manifest_sha256` | 运行清单摘要 | Run manifest SHA-256 | 以运行清单的实际字节计算，不能代替独立核验。 |
+| `evidence_uris` | 证据引用列表 | Evidence URIs | 批次通过 summary.evidence_uris 关联 ev:// 证据。 |
+| `evidence_version` | 证据版本 | Evidence version | 标明指标计算所用的证据版本。 |
+| `claim_id` | 指标结论编号 | Claim ID | 每项结论有独立的引用资格。 |
+| `topic_key` | 提案议题键 | Proposal topic key | 同一事项复用该键，避免产生重复待审卡。 |
+| `grant_scope` | 授权范围 | Grant scope | 审批只适用于获批内容与范围。 |
+| `ledger_seq` | 台账序号 | Ledger sequence | 本档案事件的权威顺序，不等于里程碑总数。 |
+| `selected_seq` | 回放序号 | Replay position | 默认选择最近里程碑，可能早于最新台账序号。 |
+| `ranking_allowed` | 允许排名 | Ranking allowed | 为 false 时不能据此排名。排名与正式引用分别判断。 |
+
+### `review_baseline_item`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -136,7 +179,7 @@
 | `historical` | 历史版本 | Historical Version | 该项与已知现行指针不同，不表示原决策撤销。 |
 | `unconfirmed` | 无法确认 | Unconfirmed | 缺少可核对的现行指针或记录。 |
 
-## `review_baseline_usage`
+### `review_baseline_usage`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -148,7 +191,7 @@
 | `historical_version` | 历史版本 | Historical Version | 所记录的各项均确认是历史版本。 |
 | `unconfirmed` | 无法确认 | Unconfirmed | 无法确定整体使用情况，保留分项依据。 |
 
-## `review_node`
+### `review_node`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -157,7 +200,7 @@
 | `dataset_protocol_freeze` | 数据集或协议冻结 | Dataset or Protocol Freeze | 冻结或切换记录，现行性另查 08。 |
 | `plan_branch` | 实验方案 | Experiment Plan | 由 plan_id 标识，不代表必然是分支。 |
 
-## `review_relation`
+### `review_relation`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -167,7 +210,7 @@
 | `baseline_freeze` | 基线冻结 | Baseline Freeze | 冻结时的目标背景，不代表衍生。 |
 | `objective_shift` | 目标变更 | Objective Change | 目标事件的演进顺序，不代表因果。 |
 
-## `review_value_source`
+### `review_value_source`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -175,7 +218,7 @@
 | `plan` | 方案记录 | Plan Record | 只有设计依据，不确认实际执行值。 |
 | `missing` | 未记录 | Not Recorded | 对应来源未提供，不表示数值为零。 |
 
-## `review_citation_summary`
+### `review_citation_summary`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -183,7 +226,7 @@
 | `mixed_with_hold` | 混合（含可引用与暂缓引用） | Mixed (Citable and on Hold) | 保留各结论状态，包括受限可引用的限制。 |
 | `mixed` | 多种引用状态 | Multiple Citation Statuses | 其他多状态组合，展开逐条查看。 |
 
-## `review_display`
+### `review_display`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
@@ -192,17 +235,20 @@
 | `cannot_reconstruct` | 无法还原 | Cannot Reconstruct | 缺少当时的历史版本或证据。 |
 | `not_computed` | 不计算 | Not Computed | 未生成差值，不能解释为零或方法无效。 |
 
-## `review_milestone`
+### `review_milestone`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
+| `batch_recorded` | 实验批次记录 | Batch Recorded | 展示当次执行和校验状态。 |
+| `failure_recorded` | 失败记录 | Failure Recorded | 以实际失败类型展示，不自动推断原因。 |
+| `history_backfill` | 历史补录 | History Backfill | 补录背景，不改变现行研究主线。 |
 | `project_initialized` | 项目立项初始化 | Project Initialized | 项目起点。 |
 | `plan_abandoned` | 放弃实验方案 | Plan Abandoned | 已有放弃事件。 |
 | `conflict_opened` | 发现作用域冲突 | Conflict Opened | 已有冲突登记。 |
 | `conflict_resolved` | 争议冲突已裁决 | Conflict Resolved | 已有冲突裁决记录。 |
 | `authority_migrated` | 权威模式迁移 | Authority Migrated | 账本权威来源变更。 |
 
-## `review_change`
+### `review_change`
 
 | Display Key | 中文 | English | 适用范围 |
 | --- | --- | --- | --- |
