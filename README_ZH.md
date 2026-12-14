@@ -57,7 +57,7 @@
 
 > Codex 本地插件与 Antigravity 全功能包均包含现场笔记和研究复盘。下文的按需启用说明适用于单独配置 MCP 服务的用户。本页面板截图使用合成数据。
 
-## 可选扩展：科研现场笔记（Field Notes · 按需启用）
+## 可选扩展一：科研现场笔记（Field Notes · 按需启用）
 
 > **默认不开启，按需选用**：`research-ledger-mcp` 默认以 **`--mode core`** 启动，仅加载核心科研账本工具与审批面板；只有当你确实需要跨 AI 随手记录灵感/反例/论文素材时，再按需开启 **Field Notes** 扩展。
 
@@ -72,7 +72,7 @@
   2. 启动或生成配置时按需附加 `--with-notes`（与主账本共用）或 `--mode notes-only`（脱离 `00~08` 独立使用）；
   3. Antigravity 用户可将核心插件 [plugins/antigravity/research-ledger](plugins/antigravity/research-ledger) 与独立可选扩展插件 [plugins/antigravity/research-ledger-field-notes](plugins/antigravity/research-ledger-field-notes) 按需分别安装。详见 [docs/FIELD_NOTES.md](docs/FIELD_NOTES.md)。
 
-## 可选扩展：研究复盘（Research Review · 只读）
+## 可选扩展二：研究复盘（Research Review · 只读）
 
 **研究路线演进图与实验全景**。已批准方案及其明确派生的方案进入主线。独立草稿保留在「未关联」中，相关批次仍可在「实验全景与横向对比」查看。下图的两批实验均已结束，工件仍待校验，指标也尚未核准，不能直接引用。
 
