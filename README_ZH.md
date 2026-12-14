@@ -13,6 +13,8 @@
 
 [English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [可选扩展：科研现场笔记](docs/FIELD_NOTES.md) · [中英双语术语词典](docs/GLOSSARY.md) · [存量项目迁移指南](docs/MIGRATION.md)
 
+[Codex 本地插件](plugins/codex/README.md) · [研究复盘](docs/RESEARCH_REVIEW.md) · [Agent 科研工作流](src/research_ledger/data/templates/references/workflow.md)
+
 </div>
 
 ---

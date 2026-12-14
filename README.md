@@ -13,6 +13,8 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Optional Extension: Field Notes](docs/FIELD_NOTES.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Migration Guide](docs/MIGRATION.md)
 
+[Codex local plugin](plugins/codex/README.md) · [Research Review](docs/RESEARCH_REVIEW.md) · [Agent workflow](src/research_ledger/data/templates/references/workflow.md)
+
 </div>
 
 ---
