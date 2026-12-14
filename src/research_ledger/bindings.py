@@ -285,6 +285,7 @@ def inspect_ledger_dir(root: str | Path, *, allow_notes_only: bool = False) -> d
         except Exception:
             pass
 
+    identity_error = None
     if initialized:
         try:
             uri = f"file:{urllib.parse.quote(str(db_path))}?mode=ro"
@@ -314,11 +315,13 @@ def inspect_ledger_dir(root: str | Path, *, allow_notes_only: bool = False) -> d
                 ]
             finally:
                 conn.close()
-        except Exception:
-            pass
+        except (sqlite3.Error, OSError) as exc:
+            # Do not present a path-derived ID as a different archive on a failed SQLite read.
+            identity_error = getattr(exc, "sqlite_errorname", None) or type(exc).__name__
 
-    ledger_id = project_uuid or compute_project_id(resolved)
+    ledger_id = "" if identity_error else (project_uuid or compute_project_id(resolved))
     return {
+        "identity_error": identity_error,
         "ledger_id": ledger_id,
         "project_uuid": project_uuid,
         "root_path": str(resolved),
@@ -326,7 +329,7 @@ def inspect_ledger_dir(root: str | Path, *, allow_notes_only: bool = False) -> d
         "lang": lang,
         "exists": exists,
         "initialized": initialized,
-        "usable": initialized or (allow_notes_only and exists and notes_only_ready),
+        "usable": not identity_error and (initialized or (allow_notes_only and exists and notes_only_ready)),
         "plans": plans,
     }
 
@@ -387,6 +390,7 @@ class UserBindingStore:
     ) -> dict[str, Any]:
         """Register an existing ledger folder in the user's local known_ledgers catalog."""
         info = inspect_ledger_dir(root_path, allow_notes_only=allow_notes_only)
+        _require_readable_identity(info)
         if not info["exists"]:
             raise ValidationError(f"账本目录不存在：{info['root_path']}")
         if not info["initialized"] and not allow_notes_only:
@@ -525,7 +529,7 @@ class UserBindingStore:
         # If the host workspace itself is an initialized ledger not yet registered, surface as a read-only suggestion!
         if canon_ws and canon_ws not in seen_paths:
             ws_info = inspect_ledger_dir(canon_ws, allow_notes_only=False)
-            if ws_info["initialized"]:
+            if ws_info["initialized"] and ws_info["usable"]:
                 results.insert(
                     0,
                     {
@@ -724,6 +728,7 @@ class UserBindingStore:
         if matched_info is None:
             for d in walk_dirs:
                 info = inspect_ledger_dir(d, allow_notes_only=False)
+                _require_readable_identity(info)
                 if info["initialized"]:
                     matched_info = info
                     anchor_type = "same_directory_ledger"
@@ -980,7 +985,16 @@ def _find_git_boundary(start: Path) -> Path | None:
     return None
 
 
+def _require_readable_identity(info: dict[str, Any]) -> None:
+    if info.get("identity_error"):
+        raise PermissionDeniedError(
+            f"无法读取研究档案身份证（{info['identity_error']}）。请检查当前环境对档案目录和 SQLite 文件的访问权限，"
+            "确认档案可读后重新核对 UUID。已暂停访问，未切换项目。"
+        )
+
+
 def _verify_expected_project(info: dict[str, Any], expect_project: str | None) -> None:
+    _require_readable_identity(info)
     if not expect_project or not str(expect_project).strip():
         return
     expected = str(expect_project).strip()

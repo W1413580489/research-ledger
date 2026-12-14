@@ -465,9 +465,21 @@ def test_cli_bind_codex_multi_project_plugin_and_panel_js_smoke(tmp_path: Path) 
 
         out_multi = tmp_path / "market_multi"
         mod.build(out_multi, root=proj_a, lang="zh", fixed_root=False, bindings_dir=bdir)
-        mcp_cfg = json.loads((out_multi / "plugins" / "research-ledger" / ".mcp.json").read_text(encoding="utf-8"))
-        srv_args = mcp_cfg["mcpServers"]["research-ledger-local"]["args"]
+        plugin_dir = out_multi / "plugins" / "research-ledger"
+        pjson = json.loads((plugin_dir / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        assert pjson["skills"] == "./skills/"
+        assert pjson["mcpServers"] == "./.mcp.json"
+        assert not (plugin_dir / "hooks.json").exists()
+        for sk_name in ("research-ledger", "field-notes", "research-review"):
+            sk_path = plugin_dir / "skills" / sk_name / "SKILL.md"
+            assert sk_path.is_file(), f"Missing bundled Codex skill: {sk_name}"
+            sk_txt = sk_path.read_text(encoding="utf-8")
+            assert "binding_resume" in sk_txt
+        mcp_cfg = json.loads((plugin_dir / ".mcp.json").read_text(encoding="utf-8"))
+        srv_entry = mcp_cfg["mcpServers"]["research-ledger-local"]
+        srv_args = srv_entry["args"]
         assert "--multi-project" in srv_args and "--root" not in srv_args
+        assert set(srv_entry["disabled_tools"]) == {"approve_proposal", "defer_proposal", "dismiss_proposal"}
         # Pre-registered into user-local bindings.json without mutating proj_a!
         assert any(k["root_path"] == str(proj_a.resolve()) for k in UserBindingStore(config_dir=bdir).list_known_ledgers())
 

@@ -2610,3 +2610,27 @@ def test_section5_sparse_records_ambiguous_pct_and_visibility_boundary(tmp_path:
         else {}
     )
     assert event_files_after == event_files_before
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_timeline_matches_markdown_without_linking_drafts(tmp_path: Path, lang: str) -> None:
+    from research_ledger.render import render_timeline
+
+    ledger = init_project(tmp_path / lang, project_name="Timeline", objective_summary="O",
+                          plan_summary="P", authority_mode="git_main_authority", lang=lang)
+    ledger.upsert_draft_plan(plan_id="draft", title="Trial", is_exploratory=True)
+    ledger.record_batch(batch_id="trial-1", plan_id="draft", execution_status="interrupted",
+                        verification_status="pending_verify", manifest_sha256="a" * 64,
+                        summary={"note": "not a decision"})
+    ledger.append_history_backfill(doc_id="03", title="Origin", body="Example", source_ref="doc")
+    ledger.abandon_plan(plan_id="draft", reason="End of trial")
+    view = build_timeline_replay_view(ledger, role="agent", lang=lang, at_seq=3)
+    nodes = view["timeline_nodes"]
+    seqs = [int(n) for n in re.findall(r"^\| (\d+) \|", render_timeline(ledger), re.M)]
+    assert seqs == [n["ledger_seq"] for n in nodes] == [1, 3, 4, 5]
+    assert [n["event_type"] for n in nodes[1:]] == ["batch_recorded", "history_backfill", "plan_abandoned"]
+    sel = view["selected_node"]
+    assert sel["title"] == "trial-1" and not sel["rationale_missing"]
+    assert ledger.vocab.label("execution_status", "interrupted", lang=lang) in sel["record_summary"]
+    assert [r["doc_id"] for r in sel["source_refs"]] == ["05", "TIMELINE"]
+    assert build_roadmap_view(ledger)["unlinked"]["plans"][0]["plan_id"] == "draft"

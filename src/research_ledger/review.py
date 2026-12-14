@@ -20,21 +20,10 @@ from .db import ResearchLedger
 from .errors import EvidenceSecurityError, LedgerError, PermissionDeniedError, ValidationError
 from .evidence_store import ROLE_ALLOWED_VISIBILITY, EvidenceStore
 from .hashing import ensure_within_root
+from .render import timeline_entry
 from .vocab import DEFAULT_VOCAB
 
-_DECISION_MILESTONE_EVENTS = frozenset(
-    {
-        "project_initialized",
-        "change_active_objective",
-        "activate_dataset_or_protocol",
-        "approve_experiment_plan",
-        "plan_abandoned",
-        "adjudicate_claim_status",
-        "conflict_opened",
-        "conflict_resolved",
-        "authority_migrated",
-    }
-)
+_RECORD_EVENTS = {"batch_recorded", "failure_recorded", "history_backfill"}
 
 _META_SUMMARY_SKIP_KEYS = frozenset({"evidence_uris", "client_claimed_verification_status"})
 # P1-1: descriptive/result/operator keys in free-form summary_json are NOT experimental parameters
@@ -2663,15 +2652,13 @@ def build_timeline_replay_view(
     timeline_nodes: list[dict[str, Any]] = []
     for ev in events:
         et = ev["event_type"]
-        if et not in _DECISION_MILESTONE_EVENTS:
-            continue
         p = _safe_json_loads(ev["payload_json"], {})
-        if et in ledger.vocab.enums["gated_event_type"]:
-            type_label = _vocab_label(ledger, "gated_event_type", et, ui_lang)
-        elif et in ("project_initialized", "plan_abandoned", "conflict_opened", "conflict_resolved", "authority_migrated"):
+        entry = timeline_entry(ledger, et, p, ui_lang)
+        if entry is None:
+            continue
+        type_label, recorded_summary = entry
+        if et in ("project_initialized", "plan_abandoned", "conflict_opened", "conflict_resolved", "authority_migrated"):
             type_label = _display_label(ledger, "review_milestone", et, ui_lang)
-        else:
-            type_label = f"{et} (unrecognized)" if is_en else f"{et}（未识别）"
 
         title = str(
             p.get("title")
@@ -2696,6 +2683,9 @@ def build_timeline_replay_view(
             or p.get("protocol_ref")
             or ""
         )
+        if et in _RECORD_EVENTS:
+            title = str(p.get("batch_id") or p.get("title") or p.get("failure_id") or type_label)
+            summary = recorded_summary.replace("`", "") if et == "batch_recorded" else recorded_summary
         occ_raw = str(ev.get("occurred_at") or "").strip()
         date_key = occ_raw[:10] if len(occ_raw) >= 10 and occ_raw[4:5] == "-" and occ_raw[7:8] == "-" else ""
         month_key = date_key[:7] if date_key else "unknown"
@@ -2748,7 +2738,10 @@ def build_timeline_replay_view(
         or selected_payload.get("boundary_note")
         or ""
     ).strip()
-    rationale_missing = selected_event is not None and not raw_rationale and selected_event["event_type"] != "project_initialized"
+    is_record = selected_event is not None and selected_event["event_type"] in _RECORD_EVENTS
+    if is_record:
+        raw_rationale = ""
+    rationale_missing = not is_record and selected_event is not None and not raw_rationale and selected_event["event_type"] != "project_initialized"
 
     # Explicit "无法还原 / Cannot be reconstructed" items for historical replay
     unreconstructible: list[dict[str, Any]] = []
@@ -2852,7 +2845,17 @@ def build_timeline_replay_view(
             )
         )
         sel_type_label = matched_tl["type_label"] if matched_tl else selected_event["event_type"]
+        source_specs = [("TIMELINE", None)]
+        if selected_event["event_type"] == "batch_recorded":
+            source_specs.insert(0, ("05", f"batch:{selected_payload['batch_id']}"))
+        elif selected_event["event_type"] == "failure_recorded":
+            source_specs.insert(0, ("06", selected_payload.get("failure_id")))
+        elif selected_event["event_type"] == "history_backfill":
+            source_specs.insert(0, (selected_payload["doc_id"], selected_payload.get("entry_id")))
+        else:
+            source_specs.insert(0, ("07", selected_payload.get("decision_id") or f"dec-{selected_event['event_id']}"))
         selected_node_info = {
+            "record_summary": matched_tl["summary"] if is_record and matched_tl else None,
             "ledger_seq": selected_seq,
             "event_id": selected_event["event_id"],
             "event_type": selected_event["event_type"],
@@ -2866,13 +2869,7 @@ def build_timeline_replay_view(
             "rationale": raw_rationale,
             "rationale_missing": rationale_missing,
             "payload": selected_payload,
-            "source_refs": _collect_doc_refs(
-                ledger,
-                [
-                    ("07", selected_payload.get("decision_id") or f"dec-{selected_event['event_id']}"),
-                    ("TIMELINE", None),
-                ],
-            ),
+            "source_refs": _collect_doc_refs(ledger, source_specs),
         }
 
     return {

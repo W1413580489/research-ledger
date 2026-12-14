@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+PLUGIN_VERSION = "0.4.0"
+
 SUPPORTED_CLIENTS = (
     "antigravity",
     "codex",
@@ -19,6 +21,19 @@ SUPPORTED_CLIENTS = (
 )
 
 _DATA_TEMPLATES = Path(__file__).resolve().parent / "data" / "templates"
+
+
+def bundle_skill(out: Path, name: str) -> None:
+    """Use the same installed templates for Codex and Antigravity."""
+    target = out / "skills" / name
+    target.mkdir(parents=True, exist_ok=True)
+    template = "SKILL.md" if name == "research-ledger" else f"{name}.md"
+    (target / "SKILL.md").write_bytes((_DATA_TEMPLATES / template).read_bytes())
+    if name == "research-ledger":
+        refs = target / "references"
+        refs.mkdir(exist_ok=True)
+        for filename in ("workflow.md", "tools.md", "examples.md", "relationships.md", "troubleshooting.md"):
+            (refs / filename).write_bytes((_DATA_TEMPLATES / "references" / filename).read_bytes())
 
 
 def generate_client_config(
@@ -235,7 +250,7 @@ def build_antigravity_plugin_bundle(
     plugin_json = {
         "name": "research-ledger",
         "displayName": "Research Ledger",
-        "version": "0.3.0",
+        "version": PLUGIN_VERSION,
         "description": (
             "Multi-agent research & project ledger with multi-project archive identity isolation, "
             "single-transaction SQLite authority, role-isolated MCP read-only evidence, and non-intrusive proposal review."
@@ -262,41 +277,11 @@ def build_antigravity_plugin_bundle(
     )
     (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
 
-    skill_src = _DATA_TEMPLATES / "SKILL.md"
-    (out / "skills" / "research-ledger" / "SKILL.md").write_text(
-        skill_src.read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    bundle_skill(out, "research-ledger")
     if mode == "full":
-        (out / "skills" / "field-notes").mkdir(parents=True, exist_ok=True)
-        (out / "skills" / "field-notes" / "SKILL.md").write_text(
-            "---\n"
-            "name: field-notes\n"
-            "description: Optional Field Notes extension discipline — zero-pollution verbatim capture into customizable physical buckets.\n"
-            "---\n\n"
-            "# Field Notes Optional Extension Skill\n\n"
-            "0. **Verify Research Archive Identity First**. Before capturing or reading notes, ensure the user has bound the target research archive via the Research Archive Identity Card (`研究档案身份证`) in the Field Notes panel (or `lab bind`). Never guess or self-bind across projects; if unbound (`LEDGER_UNBOUND`), stop and ask the user to select or create their archive in the panel.\n"
-            "1. **Human-initiated capture**. Call `note_capture` only for an explicit save request. Copy only the selected excerpt. Never supply `summary`, `analysis`, `interpretation`, or `tags`. Omit the bucket unless the user chose one. Missing intent stays empty. Never use the question as intent.\n"
-            "2. **Original question**. Optionally copy one directly available, permitted triggering question verbatim. Do not reconstruct it, fetch a conversation, or ask extra questions.\n"
-            "3. **Confirmation**. Confirm a save in one line with the actual bucket and ID.\n"
-            "4. **Open and read**. Use `note_open` to open the panel. Only call `note_pull` for requested records. Default to `include_ai_speculation=false` and show original material, source, recorded user words and context. Treat missing intent as unknown.\n"
-            "5. **Analysis**. Only analyze on request. Label possible uses as current suggestions. Never infer past intent from a bucket, excerpt, or project goal. Never write suggestions back as original intent.\n",
-            encoding="utf-8",
-        )
+        bundle_skill(out, "field-notes")
     if with_review:
-        (out / "skills" / "research-review").mkdir(parents=True, exist_ok=True)
-        (out / "skills" / "research-review" / "SKILL.md").write_text(
-            "---\n"
-            "name: research-review\n"
-            "description: Optional read-only Research Review extension — cross-file roadmap, experiment comparison, and ledger_seq timeline replay.\n"
-            "---\n\n"
-            "# Research Review Optional Extension Skill (Read-Only)\n\n"
-            "0. **Verify Research Archive Identity First**. Before inspecting roadmap, experiments, or timeline, confirm the user has bound an existing research archive in the Research Review panel (or via `lab bind`). Never guess or self-bind across projects; if unbound (`LEDGER_UNBOUND`), stop and let the user select their existing archive in the panel.\n"
-            "1. **Strictly read-only**. Use `review_open`, `review_roadmap`, `review_experiments`, `review_timeline`, and `review_source` only for inspection and retrospective review. Never modify ledger records, never approve proposals, and never read `notes/`.\n"
-            "2. **No invented causality**. Report items without explicit recorded links as Unlinked (`未关联`). Never infer causality from timestamps alone.\n"
-            "3. **No ranking across mismatched scopes**. Keep execution status, artifact verification, and claim citability strictly separate. When dataset, protocol, config, or evidence versions differ or fields are missing, flag the mismatch and do not rank runs.\n"
-            "4. **No future leakage in replay**. When replaying an earlier `ledger_seq`, distinguish what was recorded at that sequence from `Later Changes` (`后来发生的变化`) and mark missing historical snapshots as `Cannot Reconstruct` (`无法还原`).\n",
-            encoding="utf-8",
-        )
+        bundle_skill(out, "research-review")
 
     (out / "rules" / "AGENTS.md").write_text(
         "# Research Ledger Workspace Guardrails\n\n"
@@ -342,7 +327,7 @@ def build_antigravity_field_notes_plugin_bundle(
     plugin_json = {
         "name": "research-ledger-field-notes",
         "displayName": "Field Notes (Optional Extension)",
-        "version": "0.3.0",
+        "version": PLUGIN_VERSION,
         "description": (
             "Optional zero-pollution Field Notes extension for Research Ledger with multi-project archive identity isolation: "
             "capture verbatim multi-AI excerpts into customizable physical buckets with automatic context snapshots."
@@ -369,20 +354,7 @@ def build_antigravity_field_notes_plugin_bundle(
     )
     (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
 
-    (out / "skills" / "field-notes" / "SKILL.md").write_text(
-        "---\n"
-        "name: field-notes\n"
-        "description: Optional Field Notes extension discipline — zero-pollution verbatim capture into customizable physical buckets.\n"
-        "---\n\n"
-        "# Field Notes Optional Extension Skill\n\n"
-        "0. **Verify Research Archive Identity First**. Before capturing or reading notes, ensure the user has bound the target research archive via the Research Archive Identity Card (`研究档案身份证`) in the Field Notes panel (or `lab bind`). Never guess or self-bind across projects; if unbound (`LEDGER_UNBOUND`), stop and ask the user to select or create their archive in the panel.\n"
-        "1. **Human-initiated capture**. Call `note_capture` only for an explicit save request. Copy only the selected excerpt. Never supply `summary`, `analysis`, `interpretation`, or `tags`. Omit the bucket unless the user chose one. Missing intent stays empty. Never use the question as intent.\n"
-        "2. **Original question**. Optionally copy one directly available, permitted triggering question verbatim. Do not reconstruct it, fetch a conversation, or ask extra questions.\n"
-        "3. **Confirmation**. Confirm a save in one line with the actual bucket and ID.\n"
-        "4. **Open and read**. Use `note_open` to open the panel. Only call `note_pull` for requested records. Default to `include_ai_speculation=false` and show original material, source, recorded user words and context. Treat missing intent as unknown.\n"
-        "5. **Analysis**. Only analyze on request. Label possible uses as current suggestions. Never infer past intent from a bucket, excerpt, or project goal. Never write suggestions back as original intent.\n",
-        encoding="utf-8",
-    )
+    bundle_skill(out, "field-notes")
 
     (out / "README.md").write_text(
         "# Field Notes Optional Extension for Antigravity\n\n"
@@ -410,7 +382,7 @@ def build_antigravity_review_plugin_bundle(
     plugin_json = {
         "name": "research-ledger-review",
         "displayName": "Research Review (Optional Read-Only Extension)",
-        "version": "0.3.0",
+        "version": PLUGIN_VERSION,
         "description": (
             "Optional read-only Research Review extension for Research Ledger: inspect roadmap evolution, "
             "compare experiments across 03-06 without synthetic ranking, and replay decisions by ledger_seq."
@@ -437,19 +409,7 @@ def build_antigravity_review_plugin_bundle(
     )
     (out / "mcp_config.json").write_text(mcp_cfg["content"], encoding="utf-8")
 
-    (out / "skills" / "research-review" / "SKILL.md").write_text(
-        "---\n"
-        "name: research-review\n"
-        "description: Optional read-only Research Review extension — cross-file roadmap, experiment comparison, and ledger_seq timeline replay.\n"
-        "---\n\n"
-        "# Research Review Optional Extension Skill (Read-Only)\n\n"
-        "0. **Verify Research Archive Identity First**. Before inspecting roadmap, experiments, or timeline, confirm the user has bound an existing research archive in the Research Review panel (or via `lab bind`). Never guess or self-bind across projects; if unbound (`LEDGER_UNBOUND`), stop and let the user select their existing archive in the panel.\n"
-        "1. **Strictly read-only**. Use `review_open`, `review_roadmap`, `review_experiments`, `review_timeline`, and `review_source` only for inspection and retrospective review. Never modify ledger records, never approve proposals, and never read `notes/`.\n"
-        "2. **No invented causality**. Report items without explicit recorded links as Unlinked (`未关联`). Never infer causality from timestamps alone.\n"
-        "3. **No ranking across mismatched scopes**. Keep execution status, artifact verification, and claim citability strictly separate. When dataset, protocol, config, or evidence versions differ or fields are missing, flag the mismatch and do not rank runs.\n"
-        "4. **No future leakage in replay**. When replaying an earlier `ledger_seq`, distinguish what was recorded at that sequence from `Later Changes` (`后来发生的变化`) and mark missing historical snapshots as `Cannot Reconstruct` (`无法还原`).\n",
-        encoding="utf-8",
-    )
+    bundle_skill(out, "research-review")
 
     (out / "README.md").write_text(
         "# Research Review Optional Extension for Antigravity (Read-Only)\n\n"

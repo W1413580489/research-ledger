@@ -262,6 +262,45 @@ def _cmd_hook_pre_commit(ledger: ResearchLedger) -> int:
     return 0
 
 
+_AGENT_WRITES = {"draft-plan": "draft_plan", "record-batch": "record_batch", "record-claim": "record_claim"}
+_LOCAL_TOOLS = (
+    *_AGENT_WRITES.values(), "get_plan", "get_current_status", "list_evidence", "read_evidence_slice",
+    "propose_gated_change", "list_pending_proposals", "review_experiments", "review_timeline",
+    "review_source", "review_roadmap", "note_capture", "note_pull",
+)
+
+
+def _agent_call(ledger: ResearchLedger, args: argparse.Namespace) -> dict[str, Any]:
+    """Share MCP dispatch and permissions. No arbitrary RPC, role or credential overrides."""
+    from .mcp_server import LedgerMCPServer
+
+    name = args.tool
+    server = LedgerMCPServer(ledger, mode="full", with_review=True, default_role="agent")
+    spec = next(t for t in server.tool_definitions() if t["name"] == name)
+    if args.schema:
+        return spec
+    data = {}
+    if args.input:
+        raw = sys.stdin.buffer.read() if args.input == "-" else Path(args.input).read_bytes()
+        data = json.loads(raw.decode("utf-8-sig"))
+    schema = spec["inputSchema"]
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object")
+    missing = set(schema.get("required", [])) - data.keys()
+    extra = data.keys() - schema["properties"].keys()
+    if missing or extra or "approval_receipt" in data:
+        raise ValueError(f"Missing {sorted(missing)}, unknown {sorted(extra)}. No approval receipts. See --schema")
+    kinds = {"string": (str,), "object": (dict,), "array": (list,), "boolean": (bool,),
+             "integer": (int,), "number": (int, float)}
+    for key, value in data.items():
+        rule = schema["properties"][key]
+        if rule.get("type") in kinds and type(value) not in kinds[rule["type"]]:
+            raise ValueError(f"Invalid type for {key}")
+        if "enum" in rule and value not in rule["enum"]:
+            raise ValueError(f"Invalid value for {key}")
+    return server.call_tool(name, data)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lab", description="Research Ledger (V2.1) CLI")
     p.add_argument("--root", default=None, help="Explicit project root directory (auto-resolves via ancestor archive or workspace binding if omitted)")
@@ -291,6 +330,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="Show current ledger metadata snapshot")
     sub.add_parser("render", help="Deterministically render 08, README, TIMELINE, and 07 index")
+
+    for command, tool in {**_AGENT_WRITES, "call": None}.items():
+        op = sub.add_parser(command, help=f"Run {tool or 'a local ledger tool'} as agent with JSON input")
+        if tool:
+            op.set_defaults(tool=tool)
+        else:
+            op.add_argument("tool", choices=_LOCAL_TOOLS)
+        inputs = op.add_mutually_exclusive_group()
+        inputs.add_argument("--input", metavar="FILE", help="UTF-8 JSON object file, or - for stdin")
+        inputs.add_argument("--schema", action="store_true", help="Show parameters without executing the tool")
 
     s_rec = sub.add_parser("reconcile", help="Zero-LLM scan of evidence/runs/**/run_manifest.json (local or --remote)")
     s_rec.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
@@ -891,6 +940,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         _json_out(ledger.get_meta_snapshot())
+    elif args.command in _AGENT_WRITES or args.command == "call":
+        from .errors import LedgerError
+
+        try:
+            _json_out(_agent_call(ledger, args))
+        except (LedgerError, ValueError, OSError) as exc:
+            _json_out({"error": type(exc).__name__, "message": str(exc)})
+            return 1
     elif args.command == "render":
         written = sync_append_only_projections(ledger)
         views = render_all_readonly_views(ledger)

@@ -9,6 +9,7 @@ from typing import Any
 
 from .db import ResearchLedger
 from .hashing import bytes_sha256
+from .vocab import DEFAULT_VOCAB
 
 GENERATED_SIG_RE = re.compile(r"<!-- GENERATED:LEDGER_SEQ=(\d+):SHA256=([0-9a-f]{64}) -->\s*$")
 INDEX_START = "<!-- GENERATED:07-INDEX:START -->"
@@ -262,11 +263,60 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
     return _sign_generated("\n".join(lines), seq)
 
 
+def timeline_entry(ledger: ResearchLedger, etype: str, p: dict[str, Any], lang: str) -> tuple[str, str] | None:
+    """One milestone policy for Markdown and replay. Use only the recorded event payload."""
+    vocab = ledger.vocab
+    is_en = lang == "en"
+    if etype in vocab.enums["gated_event_type"]:
+        type_label = vocab.label("gated_event_type", etype, lang=lang)
+        summary = p.get("title") or p.get("summary") or etype
+    elif etype == "batch_recorded":
+        type_label = "Batch Recorded" if is_en else "实验批次记录"
+        ex_l = vocab.label("execution_status", p["execution_status"], lang=lang)
+        vf_l = vocab.label("verification_status", p["verification_status"], lang=lang)
+        summary = (
+            f"Batch `{p['batch_id']}` (execution: {ex_l}, verification: {vf_l})"
+            if is_en
+            else f"批次 `{p['batch_id']}`（运行：{ex_l}，校验：{vf_l}）"
+        )
+    elif etype == "failure_recorded":
+        type_label = vocab.label("failure_kind", p["failure_kind"], lang=lang)
+        summary = p["summary"]
+    elif etype == "conflict_opened":
+        type_label = "Scoped Conflict Opened" if is_en else "发现作用域冲突"
+        summary = (
+            f"Scope `{p['scope_key']}` conflict `{p['conflict_id']}`"
+            if is_en
+            else f"作用域 `{p['scope_key']}` 存在冲突 `{p['conflict_id']}`"
+        )
+    elif etype == "project_initialized":
+        type_label = "Project Initialized" if is_en else "项目初始化"
+        summary = (
+            f"Initialized '{p['project_name']}' ({p['profile_name']} / {p['authority_mode']})"
+            if is_en
+            else f"初始化项目「{p['project_name']}」（{p['profile_name']} / {p['authority_mode']}）"
+        )
+    elif etype == "history_backfill":
+        type_label = "History Backfill" if is_en else "历史补录"
+        summary = (
+            f"Backfilled doc {p['doc_id']}: {p['title']} (source: {p['source_ref']})"
+            if is_en
+            else f"补录至文档 {p['doc_id']}：{p['title']}（出处：{p['source_ref']}）"
+        )
+    elif etype in {"plan_abandoned", "conflict_resolved", "authority_migrated"}:
+        labels = vocab.display_terms.get("review_milestone", {}).get(etype)
+        type_label = labels[lang] if labels else DEFAULT_VOCAB.display_label("review_milestone", etype, lang=lang)
+        ref = p.get("plan_id") or p.get("conflict_id") or p.get("to_mode")
+        summary = " · ".join(str(x) for x in (ref, p.get("reason") or p.get("summary")) if x) or type_label
+    else:
+        return None
+    return type_label, str(summary)
+
+
 def render_timeline(ledger: ResearchLedger) -> str:
     """Deterministically render TIMELINE.md from ledger milestones (ZH or EN)."""
     state = ledger.fetch_all_state()
     meta = state["meta"]
-    vocab = ledger.vocab
     lang = ledger.profile.lang
     is_en = lang == "en"
     seq = meta["ledger_seq"]
@@ -295,44 +345,11 @@ def render_timeline(ledger: ResearchLedger) -> str:
     for ev in state["events"]:
         p = json.loads(ev["payload_json"])
         etype = ev["event_type"]
-        if etype in vocab.enums["gated_event_type"]:
-            type_label = vocab.label("gated_event_type", etype, lang=lang)
-            summary = p.get("title") or p.get("summary") or etype
-        elif etype == "batch_recorded":
-            type_label = "Batch Recorded" if is_en else "实验批次记录"
-            ex_l = vocab.label("execution_status", p["execution_status"], lang=lang)
-            vf_l = vocab.label("verification_status", p["verification_status"], lang=lang)
-            summary = (
-                f"Batch `{p['batch_id']}` (execution: {ex_l}, verification: {vf_l})"
-                if is_en
-                else f"批次 `{p['batch_id']}`（运行：{ex_l}，校验：{vf_l}）"
-            )
-        elif etype == "failure_recorded":
-            type_label = vocab.label("failure_kind", p["failure_kind"], lang=lang)
-            summary = p["summary"]
-        elif etype == "conflict_opened":
-            type_label = "Scoped Conflict Opened" if is_en else "发现作用域冲突"
-            summary = (
-                f"Scope `{p['scope_key']}` conflict `{p['conflict_id']}`"
-                if is_en
-                else f"作用域 `{p['scope_key']}` 存在冲突 `{p['conflict_id']}`"
-            )
-        elif etype == "project_initialized":
-            type_label = "Project Initialized" if is_en else "项目初始化"
-            summary = (
-                f"Initialized '{p['project_name']}' ({p['profile_name']} / {p['authority_mode']})"
-                if is_en
-                else f"初始化项目「{p['project_name']}」（{p['profile_name']} / {p['authority_mode']}）"
-            )
-        elif etype == "history_backfill":
-            type_label = "History Backfill" if is_en else "历史补录"
-            summary = (
-                f"Backfilled doc {p['doc_id']}: {p['title']} (source: {p['source_ref']})"
-                if is_en
-                else f"补录至文档 {p['doc_id']}：{p['title']}（出处：{p['source_ref']}）"
-            )
-        else:
+        entry = timeline_entry(ledger, etype, p, lang)
+        if entry is None:
             continue
+        type_label, summary = entry
+        summary = summary.replace("|", "&#124;").replace("\n", " ").replace("\r", " ")
         lines.append(f"| {ev['ledger_seq']} | {ev['occurred_at']} | {type_label} | {summary} |")
 
     lines.append("")

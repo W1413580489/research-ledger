@@ -1327,6 +1327,17 @@ class ResearchLedger:
             idempotency_key=f"backfill:{doc_id}:{canonical_sha256({'title': title, 'body': body, 'src': source_ref})}",
         )
 
+    def get_plan(self, plan_id: str) -> dict[str, Any] | None:
+        """Fetch one design without loading unrelated evidence and history."""
+        with self._tx() as conn:
+            row = conn.execute("SELECT * FROM plans WHERE plan_id=?", (plan_id,)).fetchone()
+        if row is None:
+            return None
+        plan = dict(row)
+        plan["thresholds"] = json.loads(plan.pop("thresholds_json"))
+        plan["is_exploratory"] = bool(plan["is_exploratory"])
+        return plan
+
     def upsert_draft_plan(
         self,
         *,
@@ -1337,31 +1348,63 @@ class ResearchLedger:
         thresholds: dict[str, Any] | None = None,
         is_exploratory: bool = False,
         notes: str = "",
+        derived_from: str | None = None,
         actor: str = "agent",
     ) -> dict[str, Any]:
-        """Free-edit upsert for DRAFT plans in 04. Refuses overwriting frozen plans."""
+        """Replace a draft atomically. Parent links are fixed at creation."""
+        for key, value in (("plan_id", plan_id), ("title", title), ("derived_from", derived_from)):
+            if key == "derived_from" and value is None:
+                continue
+            if not isinstance(value, str) or not value.strip() or value != value.strip():
+                raise ValidationError(f"{key} must be a nonempty trimmed string")
+        if not isinstance(is_exploratory, bool) or not isinstance(notes, str):
+            raise ValidationError("Expected boolean is_exploratory and text notes")
+        if thresholds is not None and not isinstance(thresholds, dict):
+            raise ValidationError("thresholds must be an object")
+        if any(v is not None and not isinstance(v, str) for v in (dataset_ref, protocol_ref)):
+            raise ValidationError("Dataset and protocol references must be strings")
         with self._tx() as conn:
-            row = conn.execute("SELECT status FROM plans WHERE plan_id = ?", (plan_id,)).fetchone()
+            row = conn.execute("SELECT * FROM plans WHERE plan_id = ?", (plan_id,)).fetchone()
             if row and row["status"] != "draft":
                 raise PrerequisiteError(
                     f"方案 {plan_id} 当前状态为「{self.vocab.label('plan_status', row['status'])}」，"
                     "禁止原地覆写；请分叉新版本并通过定稿审批",
                     missing=["fork_new_plan_version"],
                 )
-        return self.commit_event(
-            event_type="plan_draft_upserted",
-            actor=actor,
-            payload={
-                "plan_id": plan_id,
-                "title": title,
-                "dataset_ref": dataset_ref,
-                "protocol_ref": protocol_ref,
-                "thresholds": thresholds or {},
-                "is_exploratory": is_exploratory,
-                "notes": notes,
-            },
-            idempotency_key=f"draft:{plan_id}:{canonical_sha256({'t': title, 'd': dataset_ref, 'p': protocol_ref, 'th': thresholds, 'n': notes, 'e': is_exploratory})}",
-        )
+            if row:
+                if derived_from is not None and derived_from != row["derived_from"]:
+                    raise ValidationError("Cannot change a draft's parent. Fork a new plan.")
+                derived_from = row["derived_from"]
+            elif derived_from and (derived_from == plan_id or not conn.execute(
+                "SELECT 1 FROM plans WHERE plan_id=?", (derived_from,)
+            ).fetchone()):
+                raise ValidationError("derived_from must identify an existing different plan")
+            payload = {
+                "plan_id": plan_id, "title": title, "dataset_ref": dataset_ref,
+                "protocol_ref": protocol_ref, "thresholds": thresholds or {},
+                "is_exploratory": is_exploratory, "notes": notes, "derived_from": derived_from,
+            }
+            # Only an identical retry of the current draft is a duplicate. A -> B -> A is an edit.
+            previous = conn.execute(
+                "SELECT event_id, ledger_seq, payload_json FROM events "
+                "WHERE event_type='plan_draft_upserted' AND json_extract(payload_json, '$.plan_id')=? "
+                "ORDER BY ledger_seq DESC LIMIT 1", (plan_id,),
+            ).fetchone() if row else None
+            if previous and json.loads(previous["payload_json"]) == payload:
+                return {"ack": True, "deduplicated": True, "event_id": previous["event_id"],
+                        "ledger_seq": previous["ledger_seq"]}
+            now = utc_now()
+            event = {
+                "event_id": make_id("ev"), "event_type": "plan_draft_upserted",
+                "actor": actor, "payload": payload, "occurred_at": now, "recorded_at": now,
+                "parent_event_ids": [], "approval_receipt": None,
+                "idempotency_key": f"draft:{plan_id}:" + canonical_sha256(
+                    [previous["event_id"] if previous else None, payload]
+                ),
+            }
+            return self._apply_event_in_tx(
+                conn, event, persist_git_file=self.profile.authority_mode == "git_main_authority",
+            )
 
     def abandon_plan(self, *, plan_id: str, reason: str, actor: str = "agent") -> dict[str, Any]:
         if not reason.strip():

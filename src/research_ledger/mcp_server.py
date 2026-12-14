@@ -773,7 +773,7 @@ class LedgerMCPServer:
                 "title": self.panel_titles["review"],
                 "description": (
                     "Open the read-only Research Review workbench (Roadmap Evolution, Experiments & Compare, "
-                    "Decision Timeline Replay) without reading Field Notes or mutating the ledger."
+                    "Research Timeline Replay) without reading Field Notes or mutating the ledger."
                 ),
                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
                 "_meta": {
@@ -820,8 +820,8 @@ class LedgerMCPServer:
             },
             {
                 "name": "review_timeline",
-                "title": "Research Decision Timeline Replay",
-                "description": "Read-only point-in-time replay by authoritative ledger_seq (separates later revisions/downgrades and marks unreconstructible items).",
+                "title": "Research Timeline Replay",
+                "description": "Read-only replay of TIMELINE.md milestones, including batches, failures and decisions, by ledger_seq (separates later revisions/downgrades and marks unreconstructible items).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -903,6 +903,32 @@ class LedgerMCPServer:
                         "source_host": {"type": "string"},
                         "summary": {"type": "object"},
                         "on_content_change": {"type": "string", "enum": ["error", "new_version"], "default": "error"},
+                    },
+                },
+            },
+            {
+                "name": "get_plan",
+                "title": "Read plan",
+                "description": "Read one plan with status, parent link and full draft fields. Returns null if absent.",
+                "inputSchema": {"type": "object", "required": ["plan_id"], "additionalProperties": False,
+                                "properties": {"plan_id": {"type": "string"}}},
+            },
+            {
+                "name": "draft_plan",
+                "title": "Create or replace a draft plan",
+                "description": (
+                    "Write a complete draft, never approve. Read get_plan first. Omitted settings reset to "
+                    "defaults except the immutable derived_from link. Use a new ID to fork a frozen plan."
+                ),
+                "inputSchema": {
+                    "type": "object", "required": ["plan_id", "title"], "additionalProperties": False,
+                    "properties": {
+                        "plan_id": {"type": "string", "minLength": 1},
+                        "title": {"type": "string", "minLength": 1},
+                        "is_exploratory": {"type": "boolean", "default": False},
+                        "dataset_ref": {"type": "string"}, "protocol_ref": {"type": "string"},
+                        "thresholds": {"type": "object"}, "notes": {"type": "string"},
+                        "derived_from": {"type": "string", "description": "Explicit existing parent ID only"},
                     },
                 },
             },
@@ -1453,6 +1479,22 @@ class LedgerMCPServer:
                 on_content_change=on_content_change,
                 actor=role,
             )
+
+        if name in ("get_plan", "draft_plan"):
+            if role == "blind_reviewer":
+                raise PermissionDeniedError("盲核角色不能访问方案详情或编辑草稿（403 Forbidden）")
+            plan_id = args.get("plan_id")
+            if not isinstance(plan_id, str) or not plan_id.strip():
+                raise ValidationError("plan_id is required")
+            if name == "get_plan":
+                return {"plan": active_ledger.get_plan(plan_id)}
+            allowed = {"plan_id", "title", "dataset_ref", "protocol_ref", "thresholds",
+                       "is_exploratory", "notes", "derived_from"}
+            if "title" not in args or set(args) - allowed:
+                raise ValidationError("draft_plan requires title and accepts only draft fields")
+            res = active_ledger.upsert_draft_plan(**args, actor=role)
+            sync_append_only_projections(active_ledger)
+            return {**res, "plan_id": plan_id}
 
         if name == "record_batch":
             if role == "blind_reviewer":

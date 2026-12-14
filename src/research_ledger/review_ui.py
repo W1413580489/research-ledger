@@ -12,7 +12,7 @@ Three read-only direct-entry views sharing the authoritative ledger:
    - Single unified comparison table sharing column grid & scroll between Conditions and Results,
      scannable per-batch comparability vs citation-restriction notices, switchable baseline preserving
      focus, Diff-only toggle keeping missing fields, and safe same-group bar charts.
-3. Decision Timeline Replay:
+3. Research Timeline Replay:
    - Split vertical timeline (1/3 left consecutive year-month groups in strict ledger_seq order,
      2/3 right point-in-time reading pane) with independent scrolling, auto-selected latest node,
      clear 'State at #seq' vs 'Later Changes' with jump-and-return history, and narrow-screen master/detail flow.
@@ -649,7 +649,7 @@ __BINDING_CSS__
     </div>
     <div class="nav-tabs" role="tablist">
       <button type="button" id="tabRoadmap" class="nav-tab active" role="tab">研究路线演进图</button>
-      <button type="button" id="tabTimeline" class="nav-tab" role="tab">研究决策时间线回放</button>
+      <button type="button" id="tabTimeline" class="nav-tab" role="tab">研究时间线回放</button>
       <button type="button" id="tabExperiments" class="nav-tab" role="tab">实验全景与横向对比</button>
     </div>
     <div class="topbar-right">
@@ -772,7 +772,7 @@ __BINDING_CSS__
       <div id="tlLeftPane" class="tl-left">
         <div class="tl-left-head">
           <div style="display:flex;align-items:center;gap:8px">
-            <strong id="tlRailHeading" style="font-size:13.5px">决策时间线</strong>
+            <strong id="tlRailHeading" style="font-size:13.5px">研究时间线</strong>
             <span id="tlStepCounter" class="sub-badge"></span>
           </div>
           <button type="button" id="tlToggleMonthsBtn" class="btn-sm hidden"></button>
@@ -826,7 +826,7 @@ __BINDING_CSS__
   const T = IS_EN ? {
     readonly: "Read-Only",
     tabRoadmap: "Roadmap",
-    tabTimeline: "Decision Timeline",
+    tabTimeline: "Research Timeline",
     tabExperiments: "Experiments & Compare",
     refresh: "Refresh",
     stopService: "Stop Service",
@@ -950,8 +950,8 @@ __BINDING_CSS__
     baseInsufficientTitle: (base) => `Baseline ${base}: insufficient info for delta`,
     allComparableBanner: "Selected batches meet automatic delta conditions. Deltas are computed against baseline without ranking.",
     sameGroupBars: "Comparable Group Chart",
-    tlRailHeading: "Decision Timeline",
-    tlEmpty: "No decision milestones recorded in this project yet.",
+    tlRailHeading: "Research Timeline",
+    tlEmpty: "No milestones recorded in this project yet.",
     tlExpandAll: "Expand All",
     tlCollapseOthers: "Focus Current Month",
     tlMobileBack: "← Back to Timeline",
@@ -959,12 +959,13 @@ __BINDING_CSS__
     tlPrev: "↑ Prev",
     tlNext: "↓ Next",
     tlStep: (i, total) => `${i} / ${total}`,
+    tlRecordLabel: "Recorded summary",
     tlRationaleLabel: "Rationale at the time",
     tlRationaleMissing: `${vDisp("review_display", "cannot_reconstruct")}: no detailed rationale was recorded in this event.`,
     tlStateTitle: (seq) => `State at that moment  up to #${seq}`,
     tlLaterTitle: "Later Changes",
-    tlNoLater: "No later revisions or downgrades recorded after this decision.",
-    tlJumpTo: (seq) => `View decision #${seq} →`,
+    tlNoLater: "No later revisions or downgrades recorded after this event.",
+    tlJumpTo: (seq) => `View event #${seq} →`,
     tlUnrecTitle: `${vDisp("review_display", "cannot_reconstruct")} at This Historical Point`,
     tlCurrentFileNote: "(current file only — not historical)",
     tlGoals: "Objective & Frozen Baseline",
@@ -978,7 +979,7 @@ __BINDING_CSS__
   } : {
     readonly: "只读",
     tabRoadmap: "研究路线演进图",
-    tabTimeline: "研究决策时间线回放",
+    tabTimeline: "研究时间线回放",
     tabExperiments: "实验全景与横向对比",
     refresh: "刷新",
     stopService: "停止服务",
@@ -1102,21 +1103,22 @@ __BINDING_CSS__
     baseInsufficientTitle: (base) => `基准 ${base} 信息不足，暂不自动计算差值`,
     allComparableBanner: "所选批次满足自动差值计算条件，已按基准计算差值（不自动排名）。",
     sameGroupBars: "同口径可比结果条形图",
-    tlRailHeading: "决策时间线",
-    tlEmpty: "当前项目尚未记录任何决策节点。",
+    tlRailHeading: "研究时间线",
+    tlEmpty: "当前项目尚未记录任何里程碑。",
     tlExpandAll: "展开全部",
     tlCollapseOthers: "仅展开当前月",
     tlMobileBack: "← 返回时间线",
-    tlJumpBack: (seq) => `← 返回决策 #${seq}`,
+    tlJumpBack: (seq) => `← 返回事件 #${seq}`,
     tlPrev: "↑ 上一项",
     tlNext: "↓ 下一项",
     tlStep: (i, total) => `${i} / ${total}`,
+    tlRecordLabel: "记录摘要",
     tlRationaleLabel: "当时理由",
     tlRationaleMissing: `${vDisp("review_display", "cannot_reconstruct")}：该事件当时未记录详细理由，不依据后续结果倒推。`,
     tlStateTitle: (seq) => `当时现场　截至 #${seq}`,
     tlLaterTitle: "后来发生的变化",
-    tlNoLater: "该决策之后暂无针对当时记录的修订、替代或降级。",
-    tlJumpTo: (seq) => `查看决策 #${seq} →`,
+    tlNoLater: "该事件之后暂无针对当时记录的修订、替代或降级。",
+    tlJumpTo: (seq) => `查看事件 #${seq} →`,
     tlUnrecTitle: `${vDisp("review_display", "cannot_reconstruct")}的历史项（不以当前文件替代）`,
     tlCurrentFileNote: "（仅为当前文件，非历史版本）",
     tlGoals: "当时目标与冻结基线",
@@ -3453,13 +3455,13 @@ __PANEL_THEME__
       const ratRow = document.createElement("div");
       ratRow.style.marginBottom = "10px";
       const rLbl = document.createElement("span");
-      rLbl.className = "muted"; rLbl.style.marginRight = "8px"; rLbl.textContent = T.tlRationaleLabel;
+      rLbl.className = "muted"; rLbl.style.marginRight = "8px"; rLbl.textContent = sel.record_summary != null ? T.tlRecordLabel : T.tlRationaleLabel;
       ratRow.appendChild(rLbl);
       if (sel.rationale_missing) {
         ratRow.appendChild(makePill(T.tlRationaleMissing, "pill pill-warn"));
       } else {
         const rTxt = document.createElement("span");
-        rTxt.textContent = sel.rationale || sel.title;
+        rTxt.textContent = sel.record_summary ?? (sel.rationale || sel.title);
         ratRow.appendChild(rTxt);
       }
       snapPanel.appendChild(ratRow);

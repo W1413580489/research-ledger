@@ -1,12 +1,12 @@
 ---
 name: research-review
-description: Optional read-only Research Review extension — cross-file roadmap, experiment comparison, and ledger_seq timeline replay.
+description: 对 Research Ledger 做只读研究复盘、实验全景比较、路线图溯源与历史时间线回放。适用于核实研究进度、关联和引用边界，不修改账本。
 ---
 
-# Research Review Optional Extension Skill (Read-Only)
+# 研究复盘
 
-0. **Verify Research Archive Identity First**. Before inspecting roadmap, experiments, or timeline, confirm the user has bound an existing research archive in the Research Review panel (or via `lab bind`). Never guess or self-bind across projects; if unbound (`LEDGER_UNBOUND`), stop and let the user select their existing archive in the panel.
-1. **Strictly read-only**. Use `review_open`, `review_roadmap`, `review_experiments`, `review_timeline`, and `review_source` only for inspection and retrospective review. Never modify ledger records, never approve proposals, and never read `notes/`.
-2. **No invented causality**. Report items without explicit recorded links as Unlinked (`未关联`). Never infer causality from timestamps alone.
-3. **No ranking across mismatched scopes**. Keep execution status, artifact verification, and claim citability strictly separate. When dataset, protocol, config, or evidence versions differ or fields are missing, flag the mismatch and do not rank runs.
-4. **No future leakage in replay**. When replaying an earlier `ledger_seq`, distinguish what was recorded at that sequence from `Later Changes` (`后来发生的变化`) and mark missing historical snapshots as `Cannot Reconstruct` (`无法还原`).
+1. 核对研究档案身份证。多项目用 binding_status 核对项目名、ledger_id。未绑定只用 binding_resume 接续用户明确指定工作区的现有锚点，失败请用户在面板选择。固定根按已确认档案操作。本地用 lab --root 档案目录 status 核对 UUID。lab --root 档案目录 --expect-project UUID call 工具名 --input 文件名 接收 UTF-8 JSON 对象，无参省略 --input，用 --schema 看参数。
+2. 用户确需面板时 review_open。查主线用 review_roadmap({})，同时检查 unlinked.plans、batches 和 failures。正式批准或明确派生自获批方案才进入主线。未关联仍可有实验，不依据时间推断因果。
+3. 查批次用 review_experiments({})，核对 total_runs 与 filtered_runs。可传 plan_id 或 baseline_batch_id、compare_batch_ids。分开报告执行、校验、引用状态。数据、协议、配置、指标单位或证据版本缺失或不一致时解释差异，不做排名。未核准或暂缓引用的结果不能作为正式结论。
+4. review_timeline({}) 默认最近里程碑，可能早于最新 ledger_seq。指定 at_seq 回放时，区分 selected_seq、state_at_seq 与 later_changes。只在有当时证据时还原理由；无快照标记无法还原。草稿和普通指标不逐条出现在里程碑中。
+5. review_source 传 doc_id（如 TIMELINE、05）和可选 record_id，或 evidence_ref（ev:// URI）。核对返回的来源、权限与截断信息。严格只读，不读 notes/，不批准或写入任何记录。

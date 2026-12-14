@@ -1,0 +1,34 @@
+# 调用方式与必要字段
+
+以下名称对应 MCP 工具。配套本地 CLI 0.4.0 提供同一组常用操作。以已安装版本的 schema 为准。
+
+## 本地 CLI
+
+将下例中的 lab 换成用户指定或本插件配套的可执行文件。PowerShell 可用变量避免重复路径。先核对 status 输出和用户指定档案，再构造参数。不要把示例占位符原样写入。
+
+```powershell
+$lab = 'lab'
+$root = '档案目录'
+& $lab --root $root status
+$target = @('--root',$root,'--expect-project','已核实的UUID')
+& $lab @target call get_current_status
+& $lab @target draft-plan --schema
+& $lab @target draft-plan --input plan.json
+& $lab @target call get_plan --input lookup.json
+& $lab @target reconcile
+& $lab @target render
+```
+
+lab call 工具名 --schema 只打印定义。用 --input 文件名 传一个 UTF-8 JSON 对象，无参数调用省略 --input。终端支持 UTF-8 时也可用 --input - 读标准输入。lab call --help 列出可用工具。draft-plan、record-batch、record-claim 分别等价于 call draft_plan、call record_batch、call record_claim。其他原生命令如 evidence register、reconcile、render 直接作为子命令。任何错误先核对退出码和读回，勿当成功。CLI 不需要传 MCP 会话令牌。
+
+## MCP 与本地参数
+
+- get_current_status 无参。get_plan 传 plan_id，返回 plan 或 null。draft_plan 必传 plan_id、title，可传 dataset_ref、protocol_ref、thresholds、is_exploratory（布尔）、notes、derived_from。更新时先读再完整提交允许的字段，省略可选设置会恢复默认值，父关系创建后固定。不要回传 status、version、updated_at 或 null。
+- upload_evidence 用 filename、visibility、content_base64，可附 evidence_id 和 sha256。只传符合权限和大小限制的内容。本地直接用 lab evidence register 文件名 --id 编号 --visibility public，公开级别仅用于明确允许的材料。大于 20 MiB 默认只登记摘要。检查 list_evidence 和 read_evidence_slice 的权限及实际返回。
+- record_batch 必填 batch_id、plan_id、execution_status（running / finished / interrupted / failed_tech）、verification_status（pending_verify）、manifest_sha256（真实文件的完整 SHA-256）。传 config_version、dataset_ref、protocol_ref 和 summary 对象，含 evidence_uris。
+- record_claim 必填 pool_id、comparison_id、metric_name、evidence_version、batch_id、value_text，可传 numeric_value、derived_from_claim_ids、base_ledger_seq。默认未核准。
+- propose_gated_change 必填 topic_key、event_type、title、grant_scope、payload。同一事项沿用 topic_key。仅申请用户授权范围，检查返回状态和 list_pending_proposals，已有匹配回执时可能直接生效。禁止自行签发或代传凭据。
+- 提案 payload 随类型变化。change_active_objective 需要 objective_summary 或 plan_summary。activate_dataset_or_protocol 需要 dataset_ref 或 protocol_ref。approve_experiment_plan 提供完整方案、版本、数据、协议及正式门槛。adjudicate_claim_status 提供 claim_id 与 new_status，受限引用附 boundary_note。人工审批由用户在独立审阅通道执行。
+- review_roadmap、review_experiments、review_timeline、review_source 详见复盘技能。note_capture 和 note_pull 仅用于用户授权的笔记任务。面板入口仅在相应客户端使用。
+
+- 批次 summary 顶层只放影响可比性的实验参数和已定义的专用字段，如 run_name、evidence_uris。准确率、正确数等结果放在 summary.results 内，同时按需登记 record_claim。复现命令及完整输出放入单独的证据文件，真实影响结果的参数仍要单独列明。复盘会将未知顶层字段当成配置差异，不能为了排名隐藏真实差异。
