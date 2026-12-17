@@ -32,3 +32,13 @@ lab call 工具名 --schema 只打印定义。用 --input 文件名 传一个 UT
 - review_roadmap、review_experiments、review_timeline、review_source 详见复盘技能。note_capture 和 note_pull 仅用于用户授权的笔记任务。面板入口仅在相应客户端使用。
 
 - 批次 summary 顶层只放影响可比性的实验参数和已定义的专用字段，如 run_name、evidence_uris。准确率、正确数等结果放在 summary.results 内，同时按需登记 record_claim。复现命令及完整输出放入单独的证据文件，真实影响结果的参数仍要单独列明。复盘会将未知顶层字段当成配置差异，不能为了排名隐藏真实差异。
+
+## 讨论成果
+
+先读 get_current_status.discussions。在已授权维护的项目中，用 save_discussion 或 lab save-discussion --input 文件名 暂存单行摘要。例如：
+
+```json
+{"topic_key":"dev-order","title":"开发优先级","summary":"建议先核对接口再迁移，减少返工。顺序待定，详见设计草稿。","source":"agent_proposal","confirmation":"pending"}
+```
+
+共同讨论用 joint_discussion，分歧用 discussing。提交完整字段，替换时带 expected_event_id（上次的 event_id），冲突先重读。同主题只展示最新版。读回核对。不得保存聊天全文、个人笔记、凭据、绝对路径或敏感信息。不要将讨论当成 draft_plan 或运行依据。仅 human_approver 通道可对原版本原文提交 confirmed 或 declined，已处理主题不可覆写。确认只记录用户态度，执行和正式审批另行处理。

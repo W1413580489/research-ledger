@@ -914,6 +914,27 @@ class LedgerMCPServer:
                                 "properties": {"plan_id": {"type": "string"}}},
             },
             {
+                "name": "save_discussion",
+                "title": "Save a non-executable discussion",
+                "description": (
+                    "Save a concise handoff, never authorization. Read get_current_status.discussions "
+                    "before editing. Reuse topic_key and pass expected_event_id for updates. "
+                    "Only human_approver can confirm or decline an unchanged saved version."
+                ),
+                "inputSchema": {
+                    "type": "object", "required": ["topic_key", "title", "summary"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "topic_key": {"type": "string", "maxLength": 100},
+                        "title": {"type": "string", "maxLength": 180},
+                        "summary": {"type": "string", "maxLength": 2000},
+                        "source": {"type": "string", "enum": ["agent_proposal", "joint_discussion"]},
+                        "confirmation": {"type": "string", "enum": ["pending", "discussing", "confirmed", "declined"]},
+                        "expected_event_id": {"type": "string"},
+                    },
+                },
+            },
+            {
                 "name": "draft_plan",
                 "title": "Create or replace a draft plan",
                 "description": (
@@ -1424,7 +1445,8 @@ class LedgerMCPServer:
             return {
                 "ledger_seq": snap["ledger_seq"],
                 "meta": snap,
-                "markdown_08": render_08_current_status(active_ledger),
+                "markdown_08": render_08_current_status(active_ledger, include_discussions=role != "blind_reviewer"),
+                "discussions": [] if role == "blind_reviewer" else active_ledger.list_discussions(),
             }
 
         if name == "list_evidence":
@@ -1479,6 +1501,16 @@ class LedgerMCPServer:
                 on_content_change=on_content_change,
                 actor=role,
             )
+
+        if name == "save_discussion":
+            if role == "blind_reviewer":
+                raise PermissionDeniedError("Blind reviewers cannot edit discussions")
+            required = {"topic_key", "title", "summary"}
+            if not required <= args.keys() or args.keys() - required - {"source", "confirmation", "expected_event_id"}:
+                raise ValidationError("Unexpected or missing discussion fields")
+            result = active_ledger.save_discussion(**args, actor=role)
+            sync_append_only_projections(active_ledger)
+            return result
 
         if name in ("get_plan", "draft_plan"):
             if role == "blind_reviewer":
@@ -1543,6 +1575,8 @@ class LedgerMCPServer:
             if role == "blind_reviewer":
                 raise PermissionDeniedError("盲核审阅角色无权提交事件（403 Forbidden）")
             etype = str(args["event_type"])
+            if etype == "discussion_saved":
+                raise PermissionDeniedError("Use save_discussion with version checks")
             if etype in active_ledger.vocab.allowed_values("gated_event_type"):
                 raise PermissionDeniedError("需人工批准事件不得绕过审批直接通过 outbox 提交（403 Forbidden）")
             res = active_ledger.commit_event(

@@ -27,6 +27,7 @@ _AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
 5. **无打扰提议**：仅当形成具体可执行变更提议时提交/更新候选决策卡（同事项复用同一 `topic_key`），不打断用户讨论思路；审批必须由人类通过独立审批通道完成。
 6. **路径红线**：严禁在文档或台账中写入本机绝对路径，一律使用 `ev://` 逻辑索引或相对路径。
 7. **任务收尾对账**：子任务结束前执行 `lab reconcile`（零额外模型调用）检查是否有未入账清单。
+8. **讨论接续**：接手先查 get_current_status 的 discussions 和设计文档草稿区。获授权维护项目时，收尾主动用 save_discussion 暂存可跨会话复用的完整方案、优先级或分歧，注明来源、理由和待决项。同主题复用 topic_key，更新传最新 expected_event_id。AI 建议默认待用户确认，分歧标讨论中。沉默、要求记录或方案完整都不代表同意。讨论不授权执行，不替代正式审批。普通闲聊、个人笔记和只读任务不自动保存。
 """
 
 
@@ -41,6 +42,7 @@ This workspace is governed by `research-ledger` (V2.1). All connected agents mus
 5. **Non-Intrusive Proposals**: Only submit/update a proposal card when a concrete executable change is formed (reuse `topic_key` for the same topic). Human approval happens through an independent approval channel (`lab review`).
 6. **Path Hygiene**: Never write host-specific absolute paths; always use `ev://` logical URIs or relative paths.
 7. **Zero-LLM Reconciliation**: Run `lab reconcile` at task boundaries to ingest new run manifests cleanly.
+8. **Discussion handoff**: Check get_current_status.discussions and the design draft on resume. When authorized to maintain the archive, use save_discussion for substantial plans, priorities or unresolved alternatives before handoff. Include source, reasons and open questions. Reuse topic_key with the latest expected_event_id. AI suggestions default to pending. Silence, a request to save or a complete proposal never implies agreement. Discussions grant no execution or approval. Skip casual chat, personal notes and read-only tasks.
 """
 
 

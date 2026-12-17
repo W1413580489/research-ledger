@@ -722,6 +722,8 @@ class ResearchLedger:
         _inject_failure: Callable[[sqlite3.Connection], None] | None = None,
     ) -> dict[str, Any]:
         """Atomically record an event and update all SQLite projections in one transaction."""
+        if event_type == "discussion_saved":
+            raise ValidationError("Use save_discussion for versioned handoffs")
         ev_id = event_id or make_id("ev")
         idem = idempotency_key or f"{event_type}:{canonical_sha256(payload)}"
         now = utc_now()
@@ -1326,6 +1328,63 @@ class ResearchLedger:
             },
             idempotency_key=f"backfill:{doc_id}:{canonical_sha256({'title': title, 'body': body, 'src': source_ref})}",
         )
+
+    @staticmethod
+    def _discussions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+        # Reuse the event log so older archives need no migration or backfill.
+        rows = conn.execute(
+            "SELECT event_id, payload_json FROM events WHERE event_type='discussion_saved' "
+            "ORDER BY ledger_seq"
+        )
+        latest = {}
+        for row in rows:
+            item = json.loads(row["payload_json"])
+            latest[item["topic_key"]] = {**item, "event_id": row["event_id"]}
+        return list(latest.values())
+
+    def list_discussions(self) -> list[dict[str, Any]]:
+        with self._tx() as conn:
+            return self._discussions(conn)
+
+    def save_discussion(
+        self, *, topic_key: str, title: str, summary: str, actor: str = "agent",
+        source: str = "agent_proposal", confirmation: str = "pending",
+        expected_event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Save a handoff only. Never create a plan, decision or execution grant."""
+        for value, limit in ((topic_key, 100), (title, 180), (summary, 2000)):
+            if (not isinstance(value, str) or not value.strip() or value != value.strip()
+                    or len(value) > limit or not value.isprintable()):
+                raise ValidationError("Expected concise, single-line discussion fields")
+        if source not in ("agent_proposal", "joint_discussion"):
+            raise ValidationError("Unknown discussion source")
+        if confirmation not in ("pending", "discussing", "confirmed", "declined"):
+            raise ValidationError("Unknown confirmation status")
+        resolving = confirmation in ("confirmed", "declined")
+        if resolving and actor != "human_approver":
+            raise PermissionDeniedError("Only the user can resolve a discussion")
+        payload = dict(topic_key=topic_key, title=title, summary=summary, source=source,
+                       confirmation=confirmation, execution="not_started")
+        with self._tx() as conn:
+            old = next((d for d in self._discussions(conn) if d["topic_key"] == topic_key), None)
+            previous = old.pop("event_id") if old else None
+            if old == payload:
+                seq = conn.execute("SELECT ledger_seq FROM events WHERE event_id=?", (previous,)).fetchone()[0]
+                return dict(ack=True, deduplicated=True, event_id=previous, ledger_seq=seq)
+            if previous != expected_event_id:
+                raise ValidationError("Read get_current_status and supply the latest expected_event_id")
+            if old and old["confirmation"] in ("confirmed", "declined"):
+                raise ValidationError("Resolved discussion is immutable. Use a new topic for a revision")
+            if resolving and (not old or {**old, "confirmation": confirmation} != payload):
+                raise ValidationError("Resolve the exact saved discussion without edits")
+            now = utc_now()
+            event = dict(event_id=make_id("ev"), event_type="discussion_saved", actor=actor,
+                         payload=payload, occurred_at=now, recorded_at=now,
+                         parent_event_ids=[previous] if previous else [], approval_receipt=None,
+                         idempotency_key="discussion:" + canonical_sha256([previous, payload]))
+            return self._apply_event_in_tx(
+                conn, event, persist_git_file=self.profile.authority_mode == "git_main_authority",
+            )
 
     def get_plan(self, plan_id: str) -> dict[str, Any] | None:
         """Fetch one design without loading unrelated evidence and history."""
@@ -2130,6 +2189,7 @@ class ResearchLedger:
             meta["ledger_seq"] = seq
             return {
                 "meta": meta,
+                "discussions": self._discussions(conn),
                 "events": [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY ledger_seq ASC").fetchall()],
                 "plans": [dict(r) for r in conn.execute("SELECT * FROM plans ORDER BY plan_id ASC").fetchall()],
                 "batches": [dict(r) for r in conn.execute("SELECT * FROM batches ORDER BY recorded_at ASC, batch_id ASC").fetchall()],

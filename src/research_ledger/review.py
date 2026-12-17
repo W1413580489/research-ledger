@@ -799,6 +799,7 @@ def build_roadmap_view(
         "role": role,
         **_profile_support_info(ledger, ui_lang),
         "mainline": mainline,
+        "discussions": [] if role == "blind_reviewer" else state["discussions"],
         "nodes": nodes,
         "edges": edges,
         "unlinked": {

@@ -685,6 +685,7 @@ __BINDING_CSS__
             <span id="roadmapOpen08Wrap"></span>
           </div>
         </div>
+        <div id="discussionHandoff" style="max-height:160px;overflow:auto;overflow-wrap:anywhere"></div>
         <div id="roadmapGraph" class="roadmap-canvas-wrap"></div>
         <div id="unlinkedSection" class="unlinked-drawer hidden">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -1748,6 +1749,26 @@ __PANEL_THEME__
     open08Wrap.replaceChildren();
     if (ml.source_ref) {
       open08Wrap.appendChild(makeSourceButton({ ...ml.source_ref, filename: T.open08 }));
+    }
+
+    const handoff = document.getElementById("discussionHandoff");
+    handoff.replaceChildren();
+    const labels = IS_EN
+      ? {pending:"Pending user confirmation", discussing:"Discussing", confirmed:"User confirmed", declined:"Declined"}
+      : {pending:"待用户确认", discussing:"讨论中", confirmed:"用户已确认", declined:"未采纳"};
+    for (const d of roadmapData.discussions || []) {
+      const row = document.createElement("details");
+      row.style.padding = "6px 12px";
+      const title = document.createElement("summary");
+      const source = d.source === "agent_proposal" ? (IS_EN ? "AI suggestion" : "AI 建议")
+                                                    : (IS_EN ? "Joint discussion" : "共同讨论");
+      title.textContent = [source, labels[d.confirmation], d.title,
+                           IS_EN ? "No execution authorization" : "不构成执行授权"].join(" · ");
+      row.appendChild(title);
+      const description = document.createElement("p");
+      description.textContent = d.summary;
+      row.appendChild(description);
+      handoff.appendChild(row);
     }
 
     const nodes = roadmapData.nodes || [];

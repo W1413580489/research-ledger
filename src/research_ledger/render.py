@@ -35,7 +35,21 @@ def verify_generated_signature(content: str) -> tuple[bool, str]:
     return True, "ok"
 
 
-def render_08_current_status(ledger: ResearchLedger) -> str:
+def discussion_label(item: dict[str, Any], en: bool) -> str:
+    source = (("AI suggestion" if en else "AI 建议") if item["source"] == "agent_proposal"
+              else ("Joint discussion" if en else "共同讨论"))
+    status = {"pending": ("待用户确认", "Pending user confirmation"), "discussing": ("讨论中", "Discussing"),
+              "confirmed": ("用户已确认", "User confirmed"), "declined": ("未采纳", "Declined")}
+    return source + " · " + status[item["confirmation"]][int(en)]
+
+
+def discussion_text(text: str) -> str:
+    from html import escape
+
+    return re.sub(r"([\\`*_\[\]~|])", lambda m: "\\" + m[0], escape(text))
+
+
+def render_08_current_status(ledger: ResearchLedger, *, include_discussions: bool = True) -> str:
     """Deterministically render 08 (Current Progress) from SQLite state. Never blocked by local conflicts."""
     state = ledger.fetch_all_state()
     meta = state["meta"]
@@ -46,6 +60,21 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
     doc08 = ledger.profile.doc_by_id("08")
     title = doc08.title if doc08 else ("Current Research Progress" if is_en else "当前研究进度")
 
+    discussions = []
+    if include_discussions:
+        for resolved in (False, True):
+            items = [d for d in state["discussions"]
+                     if (d["confirmation"] in ("confirmed", "declined")) == resolved]
+            if not items:
+                continue
+            heading = (("Resolved discussions" if resolved else "Pending discussions") if is_en
+                       else ("已处理的讨论成果" if resolved else "待确认的讨论成果"))
+            discussions.extend(["", "## " + heading, "",
+                                "Discussion only. No execution or formal approval." if is_en
+                                else "仅供接续讨论，不构成执行授权或正式审批。", ""])
+            for d in items:
+                discussions.append(f"- **{discussion_text(d['title'])}** · {discussion_label(d, is_en)}"
+                                   f"  \n  {discussion_text(d['summary'])}")
     open_conflicts = [c for c in state["conflicts"] if c["status"] == "open"]
     conflict_by_target = {c["target_id"]: c for c in open_conflicts}
     citable_claims = [c for c in state["claims"] if c["status"] in ("citable", "citable_restricted")]
@@ -145,7 +174,8 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
                     f"- `{p['plan_id']}` (v{p['version']} · {kind} · **{vocab.label('plan_status', p['status'], lang='en')}**): {p['title']}"
                 )
         else:
-            lines.append("- No active or planned specs.")
+            lines.append("- No active plans. Discussion records are listed separately." if discussions
+                         else "- No active or planned specs.")
         if pending_props:
             lines.append("")
             lines.append(f"**{len(pending_props)}** pending proposal(s) awaiting human review (`lab review`):")
@@ -155,7 +185,7 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
                     f"{pr['title']} (scope: `{pr['grant_scope']}`)"
                 )
         lines.append("")
-        return _sign_generated("\n".join(lines), seq)
+        return _sign_generated("\n".join(lines + discussions), seq)
 
     # Chinese rendering (default)
     lines = [
@@ -248,7 +278,8 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
                 f"- `{p['plan_id']}`（v{p['version']} · {kind} · **{vocab.label('plan_status', p['status'])}**）：{p['title']}"
             )
     else:
-        lines.append("- 当前无进行中或待开展方案。")
+        lines.append("- 当前无已登记的执行计划。讨论成果单独列于下方。" if discussions
+                     else "- 当前无进行中或待开展方案。")
 
     if pending_props:
         lines.append("")
@@ -260,7 +291,7 @@ def render_08_current_status(ledger: ResearchLedger) -> str:
             )
     lines.append("")
 
-    return _sign_generated("\n".join(lines), seq)
+    return _sign_generated("\n".join(lines + discussions), seq)
 
 
 def timeline_entry(ledger: ResearchLedger, etype: str, p: dict[str, Any], lang: str) -> tuple[str, str] | None:
@@ -270,6 +301,9 @@ def timeline_entry(ledger: ResearchLedger, etype: str, p: dict[str, Any], lang: 
     if etype in vocab.enums["gated_event_type"]:
         type_label = vocab.label("gated_event_type", etype, lang=lang)
         summary = p.get("title") or p.get("summary") or etype
+    elif etype == "discussion_saved":
+        type_label = "Discussion" if is_en else "讨论成果"
+        summary = discussion_label(p, is_en) + " · " + discussion_text(p["title"])
     elif etype == "batch_recorded":
         type_label = "Batch Recorded" if is_en else "实验批次记录"
         ex_l = vocab.label("execution_status", p["execution_status"], lang=lang)

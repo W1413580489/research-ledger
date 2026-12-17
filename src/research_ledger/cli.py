@@ -262,7 +262,10 @@ def _cmd_hook_pre_commit(ledger: ResearchLedger) -> int:
     return 0
 
 
-_AGENT_WRITES = {"draft-plan": "draft_plan", "record-batch": "record_batch", "record-claim": "record_claim"}
+_AGENT_WRITES = {
+    "save-discussion": "save_discussion", "draft-plan": "draft_plan",
+    "record-batch": "record_batch", "record-claim": "record_claim",
+}
 _LOCAL_TOOLS = (
     *_AGENT_WRITES.values(), "get_plan", "get_current_status", "list_evidence", "read_evidence_slice",
     "propose_gated_change", "list_pending_proposals", "review_experiments", "review_timeline",

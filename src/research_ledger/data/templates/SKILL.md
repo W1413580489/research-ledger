@@ -13,6 +13,8 @@ description: 使用 Research Ledger 研究账本接续档案、查进度、设�
 - 本地已指定档案可用配套 CLI。先执行 `lab --root "档案根目录" status`，核对名称和 UUID。后续在 lab 后、子命令前一律加 `--root "档案根目录" --expect-project "核实的UUID"`。不要把不相关的 MCP 会话和 CLI 档案混用。固定根 MCP 直接核对状态。首次建档见 [流程](references/workflow.md)。
 - 读当前进度（科研 08，工程 06）和 TIMELINE.md，记下 seq、主线、数据和协议版本、冲突与引用限制。MCP 取 get_current_status 和 review_source，无法访问的内容明确注明。只读任务到此按需查询，勿顺手写入。
 
+**讨论接续**：接手先查 get_current_status 的 discussions 和设计文档草稿区。获授权维护项目时，收尾主动用 save_discussion 暂存可跨会话复用的完整方案、优先级或分歧，注明来源、理由和待决项。同主题复用 topic_key，更新传最新 expected_event_id。AI 建议默认待用户确认，分歧标讨论中。沉默、要求记录或方案完整都不代表同意。讨论不授权执行，不替代正式审批。普通闲聊、个人笔记和只读任务不自动保存。
+
 ## 工作路由
 
 1. 设计或执行实验时读 [完整流程](references/workflow.md) 和 [接口与参数](references/tools.md)。先 get_plan，再 draft_plan。正式研究涉及定稿、切换目标或冻结版本时提交提案并等待人审。已授权的探索小试可在草稿下执行。
