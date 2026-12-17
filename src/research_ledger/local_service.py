@@ -30,9 +30,9 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.error
+import http.client
+import socketserver
 import urllib.parse
-import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -107,19 +107,30 @@ def _write_private_file(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+class _LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        # HTTPServer normally calls getfqdn(), which can block on name resolution.
+        # This service only accepts the numeric IPv4 loopback address.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def _probe_identity(port: int, timeout: float = 1.5) -> dict[str, Any] | None:
-    url = f"http://127.0.0.1:{port}/api/identity"
-    req = urllib.request.Request(url, method="GET")
+    # Never consult system proxies or follow redirects for local control requests.
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        conn.request("GET", "/api/identity")
+        with conn.getresponse() as resp:
             if resp.status != 200:
                 return None
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, dict) and data.get("service") == _SERVICE_ID:
                 return data
             return None
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException):
         return None
+    finally:
+        conn.close()
 
 
 def _detect_lang(root: Path, explicit_lang: str | None) -> str:
@@ -790,7 +801,7 @@ class LocalUIService:
                 # Silence access logs so neither URLs nor headers leak into terminal logs.
                 return
 
-        httpd = ThreadingHTTPServer((self.host, self.requested_port), _LocalHandler)
+        httpd = _LoopbackServer((self.host, self.requested_port), _LocalHandler)
         self.port = int(httpd.server_address[1])
         self._httpd = httpd
         return httpd
@@ -918,21 +929,18 @@ def stop_local_ui_service(
         token = ctrl_path.read_text(encoding="utf-8").strip()
     except OSError:
         return {"stopped": False, "reason": "missing_control_token", "app": app}
-    url = f"http://127.0.0.1:{running['port']}/api/stop"
-    req = urllib.request.Request(
-        url,
-        data=b"{}",
-        headers={
+    conn = http.client.HTTPConnection("127.0.0.1", running["port"], timeout=3.0)
+    try:
+        conn.request("POST", "/api/stop", body=b"{}", headers={
             "Content-Type": "application/json",
             "X-RL-Control-Token": token,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
+        })
+        with conn.getresponse() as resp:
             ok = resp.status == 200
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException):
         ok = False
+    finally:
+        conn.close()
 
     # Wait briefly for shutdown to complete
     deadline = time.monotonic() + 3.0
@@ -1039,7 +1047,19 @@ def ensure_local_ui_service(
             )
         time.sleep(0.12)
 
-    raise LedgerError(f"等待本机 UI 服务启动超时（{startup_timeout_sec}s，app={app}）")
+    reg, _ = _registry_paths(canonical_root, app, resolved_rdir)
+    stage = "registration missing"
+    try:
+        record = json.loads(reg.read_text(encoding="utf-8"))
+        if record.get("pid") != proc.pid:
+            stage = "stale registration"
+        elif _probe_identity(int(record["port"]), timeout=0.3) is None:
+            stage = "identity probe failed"
+        else:
+            stage = "identity mismatch or late startup"
+    except (OSError, AttributeError, ValueError, KeyError, TypeError, OverflowError):
+        stage = "registration missing or unreadable"
+    raise LedgerError(f"等待本机 UI 服务启动超时（{startup_timeout_sec}s，app={app}，{stage}）")
 
 
 def create_no_terminal_launcher(

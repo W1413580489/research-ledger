@@ -529,3 +529,27 @@ def test_status_during_windows_registry_cleanup(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_text", locked)
     assert find_running_service(tmp_path, app="notes", runtime_dir=runtime) is None
     assert registry.exists() and control.exists()
+
+
+def test_loopback_bind_without_reverse_dns(tmp_path, monkeypatch):
+    import socket
+
+    monkeypatch.setattr(socket, "getfqdn", lambda *_: pytest.fail("unexpected reverse lookup"))
+    svc = LocalUIService(tmp_path, app="notes", runtime_dir=tmp_path / "runtime")
+    with svc.build_server() as server:
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port == svc.port > 0
+
+
+def test_local_control_ignores_system_proxy(tmp_path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    svc = LocalUIService(tmp_path, app="notes", runtime_dir=runtime)
+    thread = svc.start_background_thread()
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: pytest.fail("used system opener"))
+    try:
+        running = find_running_service(tmp_path, app="notes", runtime_dir=runtime)
+        assert running and running["instance_id"] == svc.instance_id
+        assert stop_local_ui_service(tmp_path, app="notes", runtime_dir=runtime)["stopped"]
+    finally:
+        svc.request_stop()
+        thread.join(timeout=5)
