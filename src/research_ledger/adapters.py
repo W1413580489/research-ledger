@@ -12,6 +12,7 @@ SUPPORTED_CLIENTS = (
     "antigravity",
     "codex",
     "trae",
+    "traework",
     "workbuddy",
     "codebuddy",
     "deepseek-harness",
@@ -134,7 +135,7 @@ def generate_client_config(
             ),
         }
 
-    if client in ("trae", "workbuddy"):
+    if client in ("trae", "traework", "workbuddy"):
         entry = (
             {"command": "research-ledger-mcp", "args": stdio_args}
             if transport == "stdio"
@@ -143,7 +144,8 @@ def generate_client_config(
         if client == "workbuddy" and transport == "http":
             entry["type"] = "http"
         target = ("TRAE Settings > MCP (or <project>/.trae/mcp.json)" if client == "trae"
-                  else "WorkBuddy > Connectors > Custom connector")
+                  else "TraeWork Desktop > Settings > MCP > Local > Create > Manual configuration"
+                  if client == "traework" else "WorkBuddy > Connectors > Custom connector")
         return {
             "client": client,
             "target_path": target,

@@ -23,7 +23,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+      - name: Build desktop kits
+        run: |
+          python -m pip install "setuptools>=68" wheel
+          python plugins/desktop/build.py
       - name: Run automated acceptance suite
+        env:
+          LEDGER_TEST_KITS: "1"
         run: python -m pytest -v
       - name: Run 30-second demo
         run: python examples/run_demo.py

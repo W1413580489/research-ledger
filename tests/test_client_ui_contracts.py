@@ -99,3 +99,16 @@ def test_localized_panel_names(tmp_path, lang, titles):
         assert f"<title>{title}</title>" in html and f">{title}</h2>" in html
     for render, title in zip((render_field_notes_html, render_research_review_html), titles):
         assert f"<title>{title}</title>" in render(lang=lang, transport="local_http")
+
+
+@pytest.mark.parametrize("client, target", [("traework", "TraeWork Desktop"), ("workbuddy", "WorkBuddy")])
+def test_desktop_registration(client, target):
+    root = "/Users/test/研究 项目"
+    cfg = generate_client_config(client, project_root=root)
+    assert cfg["target_path"].startswith(target)
+    entry = json.loads(cfg["content"])["mcpServers"]["research-ledger"]
+    assert entry["args"][:2] == ["--root", root]
+    http = generate_client_config(client, transport="http")
+    remote = json.loads(http["content"])["mcpServers"]["research-ledger"]
+    assert remote["headers"]["Authorization"] == "Bearer <AGENT_TOKEN>"
+    assert "command" not in remote

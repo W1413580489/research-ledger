@@ -95,6 +95,10 @@ Paste the generated JSON into TRAE Settings > MCP or `<project>/.trae/mcp.json` 
 
 ---
 
+### TraeWork Desktop
+
+Run `lab --root /absolute/project setup-client traework`. Paste the JSON in Settings → MCP → Local → Create → Manual configuration. See [desktop validation](DESKTOP_ZH.md).
+
 ## 4. WorkBuddy Desktop and CodeBuddy Code Web UI
 
 For manual WorkBuddy use, open a local browser window as described in section 8. For optional agent tools, import the template through [Custom connector](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector). The desktop app's config file location is not assumed.

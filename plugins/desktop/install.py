@@ -1,0 +1,58 @@
+"""Offline local installer. No host settings are modified."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import venv
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["install", "check", "uninstall"])
+    parser.add_argument("project", nargs="?", type=Path)
+    args = parser.parse_args()
+    if sys.version_info < (3, 11):
+        parser.error("Use Python 3.11 or newer")
+    env = HERE / ".runtime"
+    python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    marker = env / ".ledger-desktop"
+    if (HERE / "local-mcp.json").is_symlink():
+        parser.error("Refusing linked configuration")
+    if env.is_symlink() or (env.exists() and not marker.is_file()):
+        parser.error("Unrecognized runtime directory")
+    if args.action == "install":
+        if not args.project or not (args.project / ".research-lab/profile.json").is_file():
+            parser.error("Pass an initialized Research Ledger directory")
+        if not env.exists():
+            venv.create(env, with_pip=True)
+            marker.touch()
+        wheel, = HERE.glob("research_ledger-*.whl")
+        subprocess.run([python, "-I", "-m", "pip", "--isolated", "install", "--no-index",
+                        "--no-deps", "--force-reinstall", str(wheel)], check=True)
+        client = (HERE / "client.txt").read_text().strip()
+        result = subprocess.check_output([
+            python, "-I", "-X", "utf8", "-c",
+            "import sys; from research_ledger.adapters import generate_client_config as gen; "
+            "print(gen(sys.argv[1], project_root=sys.argv[2], mode='full', with_review=True)['content'])",
+            client, str(args.project.resolve())], encoding="utf8")
+        entry = json.loads(result)["mcpServers"]["research-ledger"]
+        entry["command"] = str(python)
+        entry["args"][:0] = ["-I", "-m", "research_ledger.mcp_server"]
+        config = {"mcpServers": {"research-ledger": entry}}
+        (HERE / "local-mcp.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf8")
+    elif not marker.exists():
+        parser.error("Install first")
+    if args.action == "uninstall":
+        subprocess.run([python, "-I", "-m", "pip", "--isolated", "uninstall", "-y", "research-ledger"], check=True)
+        print("Runtime package removed. Remove the connector and skills in the client.")
+        return
+    # Use the installed module and a fresh process. Never execute commands read from JSON.
+    subprocess.run([python, "-I", "-m", "research_ledger.desktop_check",
+                    str(HERE / "local-mcp.json")], check=True)
+
+
+if __name__ == "__main__":
+    main()
