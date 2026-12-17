@@ -541,6 +541,25 @@ class LocalUIService:
                         self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
+                if close_connection and self.command == "POST":
+                    # Early rejections and CLI stop reply before reading the body.
+                    # An immediate close with unread data can reset the connection
+                    # on Windows. Discard bounded input without decoding or dispatch.
+                    try:
+                        remaining = min(int(self.headers.get("Content-Length", "0")), 65536)
+                        deadline = time.monotonic() + 0.25
+                        while remaining > 0:
+                            timeout = deadline - time.monotonic()
+                            if timeout <= 0:
+                                break
+                            self.connection.settimeout(timeout)
+                            chunk = self.rfile.read1(remaining)
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                    except (OSError, ValueError):
+                        pass
+
 
             def _send_json(
                 self,

@@ -553,3 +553,25 @@ def test_local_control_ignores_system_proxy(tmp_path, monkeypatch):
     finally:
         svc.request_stop()
         thread.join(timeout=5)
+
+
+def test_early_rejections_return_status_with_unread_body(tmp_path):
+    import http.client
+
+    svc = LocalUIService(tmp_path, app="notes", runtime_dir=tmp_path / "runtime")
+    thread = svc.start_background_thread()
+    try:
+        for size in (16, 32768):
+            for _ in range(10):
+                conn = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=3)
+                try:
+                    conn.request("POST", "/api/stop", body=b"x" * size,
+                                 headers={"X-RL-Control-Token": "invalid"})
+                    with conn.getresponse() as response:
+                        assert response.status == 403
+                        assert json.loads(response.read())["error"] == "Invalid control token"
+                finally:
+                    conn.close()
+    finally:
+        svc.request_stop()
+        thread.join(timeout=5)
