@@ -21,6 +21,7 @@ from .auth import (
     sign_approval_receipt,
     verify_approval_receipt_signature,
 )
+from .engineering import validate_summary
 from .errors import (
     AuthorityModeError,
     EvidenceSecurityError,
@@ -1082,6 +1083,19 @@ class ResearchLedger:
         )
 
     def _project_batch(self, conn: sqlite3.Connection, p: dict[str, Any], now: str) -> None:
+        summary = p.get("summary", {})
+        # A verifier may send only the new status. Never inherit scope across manifests.
+        if self.profile.profile_name == "personal-dev" and isinstance(summary, dict):
+            previous = conn.execute(
+                "SELECT summary_json FROM batches WHERE batch_id=? AND manifest_sha256=?",
+                (p["batch_id"], p["manifest_sha256"]),
+            ).fetchone()
+            if previous:
+                old = json.loads(previous["summary_json"])
+                if isinstance(old, dict):
+                    # Keep existing update semantics for unrelated summary fields.
+                    metadata = {k: old[k] for k in ("validation_scope", "validation_note") if k in old}
+                    summary = {**metadata, **summary}
         # Ensure plan exists (exploratory backfill draft if missing)
         plan = conn.execute("SELECT plan_id, status FROM plans WHERE plan_id = ?", (p["plan_id"],)).fetchone()
         if plan is None:
@@ -1107,7 +1121,7 @@ class ResearchLedger:
                 p.get("dataset_ref"),
                 p.get("protocol_ref"),
                 p["manifest_sha256"],
-                canonical_json(p.get("summary", {})),
+                canonical_json(summary),
                 now,
                 now,
             ),
@@ -2020,6 +2034,8 @@ class ResearchLedger:
         check_prerun: bool = False,
     ) -> dict[str, Any]:
         """Record batch execution & verification status (deterministic, 0 LLM calls)."""
+        if self.profile.profile_name == "personal-dev":
+            validate_summary(summary)
         self.vocab.validate("execution_status", execution_status)
         self.vocab.validate("verification_status", verification_status)
         clean_digest = manifest_sha256.strip() if isinstance(manifest_sha256, str) else ""

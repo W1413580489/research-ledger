@@ -4,7 +4,7 @@
 
 ## 离线预览包与注册说明
 
-每个客户端单独使用对应的 preview.zip。版本沿用 wheel 的 0.4.0，预览包包含未发布改动。核对 SHA256SUMS 后解压到固定的私人目录。外层 ZIP 供解压使用，技能上传使用内层 ZIP。无需管理员权限。需要带 venv 和 ensurepip 的 Python 3.11+。请先用测试账本操作。
+每个客户端单独使用对应的 preview.zip。版本沿用 wheel 的 0.4.1，预览包包含未发布改动。核对 SHA256SUMS 后解压到固定的私人目录。外层 ZIP 供解压使用，技能上传使用内层 ZIP。无需管理员权限。需要带 venv 和 ensurepip 的 Python 3.11+。请先用测试账本操作。
 
 在解压目录执行以下命令。Windows 将 python3 换成 py -3.12。
 

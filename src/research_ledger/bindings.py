@@ -468,6 +468,11 @@ class UserBindingStore:
             if ui_lang == "en"
             else "待补充（已完成研究档案注册，后续填入初始研究计划摘要）"
         )
+        if profile_name == "personal-dev":
+            if not str(objective_summary or "").strip():
+                obj = "Project objective pending" if ui_lang == "en" else "待补充项目目标与技术架构"
+            if not str(plan_summary or "").strip():
+                pln = "Development plan pending" if ui_lang == "en" else "待补充开发计划与范围"
         init_project(
             resolved,
             project_name=pname,

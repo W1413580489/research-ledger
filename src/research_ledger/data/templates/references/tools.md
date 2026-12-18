@@ -1,6 +1,6 @@
 # 调用方式与必要字段
 
-以下名称对应 MCP 工具。配套本地 CLI 0.4.0 提供同一组常用操作。以已安装版本的 schema 为准。
+以下名称对应 MCP 工具。配套本地 CLI 0.4.1 提供同一组常用操作。以已安装版本的 schema 为准。
 
 ## 本地 CLI
 
@@ -31,7 +31,7 @@ lab call 工具名 --schema 只打印定义。用 --input 文件名 传一个 UT
 - 提案 payload 随类型变化。change_active_objective 需要 objective_summary 或 plan_summary。activate_dataset_or_protocol 需要 dataset_ref 或 protocol_ref。approve_experiment_plan 提供完整方案、版本、数据、协议及正式门槛。adjudicate_claim_status 提供 claim_id 与 new_status，受限引用附 boundary_note。人工审批由用户在独立审阅通道执行。
 - review_roadmap、review_experiments、review_timeline、review_source 详见复盘技能。note_capture 和 note_pull 仅用于用户授权的笔记任务。面板入口仅在相应客户端使用。
 
-- 批次 summary 顶层只放影响可比性的实验参数和已定义的专用字段，如 run_name、evidence_uris。准确率、正确数等结果放在 summary.results 内，同时按需登记 record_claim。复现命令及完整输出放入单独的证据文件，真实影响结果的参数仍要单独列明。复盘会将未知顶层字段当成配置差异，不能为了排名隐藏真实差异。
+- 批次 summary 顶层只放影响可比性的实验参数和已定义的专用字段，如 run_name、evidence_uris。准确率、正确数等结果放在 summary.results 内，科研按需登记 record_claim，工程按实际结果登记 record_claim。复现命令及完整输出放入单独的证据文件，真实影响结果的参数仍要单独列明。复盘会将未知顶层字段当成配置差异，不能为了排名隐藏真实差异。
 
 ## 讨论成果
 
@@ -42,3 +42,9 @@ lab call 工具名 --schema 只打印定义。用 --input 文件名 传一个 UT
 ```
 
 共同讨论用 joint_discussion，分歧用 discussing。提交完整字段，替换时带 expected_event_id（上次的 event_id），冲突先重读。同主题只展示最新版。读回核对。不得保存聊天全文、个人笔记、凭据、绝对路径或敏感信息。不要将讨论当成 draft_plan 或运行依据。仅 human_approver 通道可对原版本原文提交 confirmed 或 declined，已处理主题不可覆写。确认只记录用户态度，执行和正式审批另行处理。
+
+## personal-dev 工程验证
+
+在 run_manifest.json 或 record_batch 的 summary 中可填 `{"validation_scope":["automated","simulated","real_client"],"validation_note":"真实客户端运行，模型服务为模拟，未测生产环境"}`。标签可多选，建议 automated、simulated、real_client、real_device、production、manual。仅选择实际覆盖项，缺失显示未标注。不能把标签当作核准。清单首次入账前填妥，重复同一批次、状态和摘要不会补写元数据。
+
+每次实际测试都须登记批次及可核实结果。reconcile 只代办批次与工件，仍需 record_claim。pool_id 对应验证对象，comparison_id 对应配置，metric_name 对应检查项，value_text 填实测结果，evidence_version 指向本次证据。validation_note 不代替核准 citable_restricted 所需的 boundary_note。save_discussion 仅接续方案讨论和共识。

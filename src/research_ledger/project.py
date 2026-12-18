@@ -14,7 +14,7 @@ from .evidence_store import EvidenceStore
 from .hashing import ensure_within_root, file_sha256
 from .profiles import Profile, load_profile
 from .remote import RemoteMCPClient
-from .render import INDEX_END, INDEX_START, render_all_readonly_views
+from .render import INDEX_END, INDEX_START, decision_label, render_all_readonly_views, validation_cells
 
 _AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
 
@@ -139,6 +139,19 @@ def init_project(
     doc07 = profile.doc_by_id("07").filename if profile.doc_by_id("07") else "07"
     doc08 = profile.doc_by_id("08").filename if profile.doc_by_id("08") else "08"
     tpl = _AGENTS_MD_TEMPLATE_EN if is_en else _AGENTS_MD_TEMPLATE
+    if profile.profile_name == "personal-dev":
+        rule = (
+            "4. **Test evidence**: Use save_discussion only for plans and consensus. Every test, regression "
+            "or real-device run needs record_batch (or reconcile) and record_claim for each observed result. "
+            "Include summary.validation_scope and summary.validation_note when known. Use pending_verify. "
+            "Neither a passing test nor an approved finding authorizes release."
+            if is_en else
+            "4. **工程验证入账**：save_discussion 仅接续方案与共识。凡运行测试、回归或实机验证，"
+            "必须 record_batch（或通过 reconcile 登记批次），并对每项实际结果 record_claim。"
+            "如实填写 summary.validation_scope 与 summary.validation_note，缺证据不得编造。"
+            "Agent 只报 pending_verify，受限结论须带边界。测试通过和结论核准均不授权发布。"
+        )
+        tpl = re.sub(r"^4\. .*", rule, tpl, flags=re.MULTILINE)
     (root / "AGENTS.md").write_text(
         tpl.format(
             doc00=doc00, doc01=doc01, doc05=doc05, doc06=doc06, doc07=doc07, doc08=doc08
@@ -170,7 +183,9 @@ def sync_append_only_projections(ledger: ResearchLedger) -> dict[str, int]:
         if marker in text:
             return
         sep = "" if text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
-        path.write_text(f"{text}{sep}{marker}\n{block.rstrip()}\n", encoding="utf-8")
+        # Preserve existing bytes (including mixed newlines) in append-only history.
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(f"{sep}{marker}\n{block.rstrip()}\n")
         if doc_id in counts:
             counts[doc_id] += 1
 
@@ -182,18 +197,42 @@ def sync_append_only_projections(ledger: ResearchLedger) -> dict[str, int]:
         )
 
     for d in state["decisions"]:
-        type_zh = vocab.label("gated_event_type", d["event_type"]) if d["event_type"] in vocab.enums["gated_event_type"] else d["event_type"]
+        lang = ledger.profile.lang if ledger.profile.profile_name == "personal-dev" else "zh"
+        event = d["event_type"]
+        type_label = decision_label(ledger, event, lang) if event in vocab.enums["gated_event_type"] else event
         _append_once(
             "07",
             d["decision_id"],
             f"### `{d['decision_id']}` {d['title']}（{d['recorded_at']}）\n\n"
-            f"- **事件类别**：{type_zh}\n"
+            f"- **事件类别**：{type_label}\n"
             f"- **授权范围**：`{d['grant_scope']}`\n"
             f"- **审批凭据**：`{d['receipt_id'] or '直通同步'}`\n"
             f"- **摘要**：{d['summary'] or '（详见台账事件）'}",
         )
 
     for b in state["batches"]:
+        if ledger.profile.profile_name == "personal-dev":
+            lang = ledger.profile.lang
+            scope, note = validation_cells(b, lang)
+            run = vocab.label("execution_status", b["execution_status"], lang=lang)
+            check = vocab.label("verification_status", b["verification_status"], lang=lang)
+            if lang == "en":
+                block = (
+                    f"### Test run `{b['batch_id']}` (iteration `{b['plan_id']}` · {b['updated_at']})\n\n"
+                    f"- **Execution**: {run} | **Artifact verification**: {check}\n"
+                    f"- **Validation scope**: {scope}\n- **Validation notes and limitations**: {note}\n"
+                    f"- **Config**: {b['config_version']} | **Manifest SHA-256**: `{b['manifest_sha256']}`"
+                )
+            else:
+                block = (
+                    f"### 测试批次 `{b['batch_id']}`（迭代方案 `{b['plan_id']}` · {b['updated_at']}）\n\n"
+                    f"- **运行状态**：{run} ｜ **工件校验**：{check}\n"
+                    f"- **验证范围**：{scope}\n- **验证说明与未验证事项**：{note}\n"
+                    f"- **配置版本**：{b['config_version']} ｜ **清单指纹**：`{b['manifest_sha256']}`"
+                )
+            # New verification snapshots append once, including a supplement for legacy entries.
+            _append_once("05", f"test:{b['batch_id']}:{b['updated_at']}", block)
+            continue
         _append_once(
             "05",
             f"batch:{b['batch_id']}",

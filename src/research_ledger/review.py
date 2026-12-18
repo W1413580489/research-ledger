@@ -40,6 +40,8 @@ _NON_PARAM_SUMMARY_KEYS = frozenset(
         "results",
         "actor",
         "operator",
+        "validation_scope",
+        "validation_note",
         "author",
     }
 )

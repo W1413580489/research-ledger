@@ -47,6 +47,12 @@ This repository ships **two drop-in integration modes** powered by the exact sam
 
 - **Cross-Client `MCP` Server (`research-ledger-mcp`, `stdio` & Streamable HTTP)**: for collaborating across different AI clients (**Antigravity**, **Codex Local Plugin / CLI**, **TRAE IDE / TraeWork**, **WorkBuddy**, **CodeBuddy Code Web UI**, **DeepSeek Harness**, **Claude Code**, **Cursor**) or across separate machines without a shared folder.
 
+### 0.4.1 Engineering validation records
+
+For personal-dev, reserve save_discussion for plans and consensus. Record each actual test, regression or device run through record_batch or a manifest with lab reconcile, then record_claim for observed outcomes, including failures. Preserve interruption evidence without inventing metrics.
+
+Batch summary accepts optional validation_scope tags (automated, simulated, real_client, real_device, production, manual) and validation_note for coverage and limitations. They are excluded from parameter comparisons and grant no approval. Missing fields display as Unspecified. After upgrading, run lab render against the verified project to refresh 06 and append history to 03. Update installed client Skills separately.
+
 ### Multi-Project Isolation & Workspace Resume in 0.4.0
 
 When opening a plugin panel for the first time, the **Research Archive Identity Card** lets you select an existing archive or create a new one with an empty folder, project name, and profile (all reads/writes are blocked with `LEDGER_UNBOUND` until bound to prevent cross-project mix-writes).

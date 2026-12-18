@@ -855,11 +855,20 @@ class LedgerMCPServer:
         if self.mode == "review-only":
             return [*self._research_review_tool_definitions(), *binding_tools]
         vocab = self.ledger.vocab if self.ledger is not None else DEFAULT_VOCAB
+        # A multi-project server can list tools before the workspace is bound.
+        engineering = self.ledger is None or self.ledger.profile.profile_name == "personal-dev"
+        discussion_hint = (
+            "In personal-dev use this only for plans and consensus. "
+            "Test evidence requires record_batch and record_claim. " if engineering else ""
+        )
         return [
             {
                 "name": "get_current_status",
-                "title": "Current Progress (08)",
-                "description": "Read the single active progress view (08), ledger sequence, open conflicts, and citable claims.",
+                "title": "Current Progress (06 / 08)" if engineering else "Current Progress (08)",
+                "description": (
+                    "Read current progress (personal-dev 06 or research 08), ledger sequence, conflicts and approved findings."
+                    if engineering else "Read the single active progress view (08), ledger sequence, open conflicts, and citable claims."
+                ),
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
@@ -919,7 +928,7 @@ class LedgerMCPServer:
                 "description": (
                     "Save a concise handoff, never authorization. Read get_current_status.discussions "
                     "before editing. Reuse topic_key and pass expected_event_id for updates. "
-                    "Only human_approver can confirm or decline an unchanged saved version."
+                    f"{discussion_hint}Only human_approver can confirm or decline an unchanged saved version."
                 ),
                 "inputSchema": {
                     "type": "object", "required": ["topic_key", "title", "summary"],
@@ -956,7 +965,12 @@ class LedgerMCPServer:
             {
                 "name": "record_batch",
                 "title": "Record Batch",
-                "description": "Record batch execution & verification status (engineering status only; does not grant citability).",
+                "description": (
+                    "Record batch execution and verification. In personal-dev every test, regression or device run must "
+                    "be recorded, including failures. Agents use pending_verify. Follow with record_claim for observed "
+                    "results. This does not grant citability or release approval."
+                    if engineering else "Record batch execution & verification status (engineering status only; does not grant citability)."
+                ),
                 "inputSchema": {
                     "type": "object",
                     "required": ["batch_id", "plan_id", "execution_status", "verification_status", "manifest_sha256"],
@@ -977,14 +991,30 @@ class LedgerMCPServer:
                         "config_version": {"type": "string"},
                         "dataset_ref": {"type": "string"},
                         "protocol_ref": {"type": "string"},
-                        "summary": {"type": "object"},
+                        "summary": {
+                            "type": "object",
+                            "description": "Optional personal-dev evidence metadata. Preserve other summary fields.",
+                            "properties": {
+                                "validation_scope": {
+                                    "type": "array", "items": {"type": "string"},
+                                    "description": "Multiple applicable tags: automated, simulated, real_client, real_device, production, manual. Omit if unknown.",
+                                },
+                                "validation_note": {"type": "string", "description": "Observed coverage and untested conditions. Not an approval."},
+                            },
+                        } if engineering else {"type": "object"},
                     },
                 },
             },
             {
                 "name": "record_claim",
                 "title": "Record Claim",
-                "description": "Record a concrete claim by 5-tuple key (starts unapproved; conflicting value opens scoped conflict).",
+                "description": (
+                    "Record a concrete claim by 5-tuple key (starts unapproved; conflicting value opens scoped conflict). "
+                    "In personal-dev register actual test outcomes after record_batch or reconcile. Map target, "
+                    "configuration and check to pool_id, comparison_id and metric_name. No invented metrics or release "
+                    "approval."
+                    if engineering else "Record a concrete claim by 5-tuple key (starts unapproved; conflicting value opens scoped conflict)."
+                ),
                 "inputSchema": {
                     "type": "object",
                     "required": ["pool_id", "comparison_id", "metric_name", "evidence_version", "batch_id", "value_text"],

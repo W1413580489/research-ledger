@@ -263,3 +263,49 @@
 | `baseline_revised` | 后续变更基线 | Later Baseline Change | 当前节点之后的数据集或协议变更。 |
 | `evidence_superseded` | 后续替代证据 | Later Evidence Replacement | 证据出现替代记录，不自动裁决结论。 |
 | `later_failure_recorded` | 后续登记失败记录 | Later Failure Record | 具体类别及归因沿用核心字典。 |
+
+### `validation_scope`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `automated` | 自动化 | Automated | personal-dev · 验证范围可选标签，可多选。 |
+| `simulated` | 模拟环境 | Simulated | personal-dev · 验证范围可选标签，可多选。 |
+| `real_client` | 真实客户端 | Real client | personal-dev · 验证范围可选标签，可多选。 |
+| `real_device` | 实机 | Real device | personal-dev · 验证范围可选标签，可多选。 |
+| `production` | 生产环境 | Production | personal-dev · 验证范围可选标签，可多选。 |
+| `manual` | 人工验证 | Manual | personal-dev · 验证范围可选标签，可多选。 |
+
+### `engineering_claim`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `citable` | 已核准 | Approved | personal-dev · 工程展示用语。 |
+| `citable_restricted` | 限定范围内有效 | Approved within scope | personal-dev · 工程展示用语。 |
+| `citation_hold` | 暂缓采用 | On hold | personal-dev · 工程展示用语。 |
+
+### `engineering_decision`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `change_active_objective` | 调整项目目标 | Change project objective | personal-dev · 工程展示用语。 |
+| `activate_dataset_or_protocol` | 启用测试基线或验收规范 | Activate test baseline or acceptance criteria | personal-dev · 工程展示用语。 |
+| `approve_experiment_plan` | 核准迭代方案 | Approve iteration plan | personal-dev · 工程展示用语。 |
+| `adjudicate_claim_status` | 核定验证结论 | Review validation finding | personal-dev · 工程展示用语。 |
+
+### `engineering_fields`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `validation_scope` | 验证范围 | Validation scope | personal-dev · summary.validation_scope 可多选，不代表核准或发布许可。 |
+| `validation_note` | 验证说明与未验证事项 | Validation notes and limitations | 说明已测与未测范围，不代替 boundary_note。 |
+| `unspecified` | 未标注 | Unspecified | 历史缺失时展示，不推断验证范围。 |
+| `pool_id` | 验证对象 | Validation target | personal-dev · 工程展示用语。 |
+| `comparison_id` | 测试配置 | Test configuration | personal-dev · 工程展示用语。 |
+| `metric_name` | 检查项 | Check | personal-dev · 工程展示用语。 |
+| `batch_id` | 测试批次 | Test run | personal-dev · 工程展示用语。 |
+| `plan_id` | 迭代方案 | Iteration plan | personal-dev · 工程展示用语。 |
+| `verification_status` | 工件校验 | Artifact verification | personal-dev · 工程展示用语。 |
+| `boundary_note` | 适用范围与未验证事项 | Scope and limitations | personal-dev · 工程展示用语。 |
+| `record_batch` | 登记测试批次 | Record test run | personal-dev · 工程展示用语。 |
+| `record_claim` | 登记验证结论 | Record validation finding | personal-dev · 工程展示用语。 |
+| `save_discussion` | 接续方案与共识 | Continue discussion | 不代替测试批次和证据。 |

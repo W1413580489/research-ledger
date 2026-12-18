@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PLUGIN_VERSION = "0.4.0"
+PLUGIN_VERSION = "0.4.1"
 
 SUPPORTED_CLIENTS = (
     "antigravity",
@@ -288,6 +288,7 @@ def build_antigravity_plugin_bundle(
     (out / "rules" / "AGENTS.md").write_text(
         "# Research Ledger Workspace Guardrails\n\n"
         "- **Resume or Verify Research Archive Identity First**: At the start of a new conversation in a project workspace, call `binding_resume(workspace_path=\"<current workspace>\")` to automatically resume the user-approved archive anchored by `.research-ledger.json`, same-directory `.research-lab`, or local workspace binding. If unbound, let the user choose the folder and archive name via the Research Archive Identity Card before generating `00~08`. Never guess or self-bind across projects.\n"
+        "- In personal-dev, save_discussion is for plans and consensus only. Log every test, regression and real-device run via record_batch or reconcile, then record_claim for observed results. Include validation_scope and validation_note in summary when known.\n"
         "- Always read `08` (or `06` in `personal-dev` profile) and `TIMELINE.md` before starting work.\n"
         "- Never hand-edit generated read-only views (`08`, `README.md`, `TIMELINE.md`, `07` top index).\n"
         "- Never delete or mutate historical entries in append-only documents (`00`, `01`, `03`, `05`, `06`, `07`).\n"

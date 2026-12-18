@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import ResearchLedger
+from .engineering import CLAIM_LABELS, DECISION_LABELS, scope_fields
 from .hashing import bytes_sha256
 from .vocab import DEFAULT_VOCAB
 
@@ -49,6 +50,72 @@ def discussion_text(text: str) -> str:
     return re.sub(r"([\\`*_\[\]~|])", lambda m: "\\" + m[0], escape(text))
 
 
+def decision_label(ledger: ResearchLedger, event: str, lang: str) -> str:
+    if ledger.profile.profile_name == "personal-dev" and event in DECISION_LABELS:
+        return DECISION_LABELS[event][int(lang == "en")]
+    return ledger.vocab.label("gated_event_type", event, lang=lang)
+
+
+def validation_cells(batch: dict[str, Any], lang: str) -> tuple[str, str]:
+    scope, note = scope_fields(batch, lang)
+    return discussion_text(" ".join(scope.splitlines())), discussion_text(" ".join(note.splitlines()))
+
+
+def _engineering_results(ledger, state, approved, held, conflicts, pending):
+    """Sections 3–5 of the engineering progress view, with no changes to claim eligibility."""
+    lang = ledger.profile.lang
+    en = lang == "en"
+
+    def label(zh: str, english: str) -> str:
+        return english if en else zh
+
+    lines = [label("## 三、已核准的验证结论", "## 3. Approved Validation Findings"), "",
+             label("核准仅适用于所列结论和范围，不代表发布授权。",
+                   "Approval covers only the stated findings and scope. Release requires separate authorization."), ""]
+    if not approved:
+        lines.append(label("暂无已核准的验证结论。", "No approved validation findings yet."))
+    else:
+        lines.extend([label("| 验证对象 | 测试配置 | 检查项 | 结果 | 证据版本 | 核准状态 | 适用范围与未验证事项 |",
+                            "| Target | Test configuration | Check | Result | Evidence version | Approval | Scope and limitations |"),
+                      "| --- | --- | --- | --- | --- | --- | --- |"])
+        for c in approved:
+            status = CLAIM_LABELS[c["status"]][int(en)]
+            boundary = discussion_text(" ".join(c["boundary_note"].splitlines())) or label("未标注", "Unspecified")
+            lines.append(f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
+                         f"| `{c['evidence_version']}` | {status} | {boundary} |")
+    lines.append("")
+    if held:
+        lines.extend([label("## 四、暂缓采用的验证结论", "## 4. Findings on Hold"), "",
+                      label("| 验证对象 | 测试配置 | 检查项 | 原结果 | 状态 | 原因 |",
+                            "| Target | Test configuration | Check | Original result | Status | Reason |"),
+                      "| --- | --- | --- | --- | --- | --- |"])
+        for c in held:
+            conflict = conflicts.get(c["claim_id"])
+            reason = (conflict["conflict_id"] if conflict else label("上游更正或争议", "Upstream revision or conflict"))
+            lines.append(f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
+                         f"| {CLAIM_LABELS[c['status']][int(en)]} | {reason} |")
+        lines.append("")
+    lines.extend([label("## 五、测试执行与校验记录", "## 5. Test Runs and Artifact Verification"), ""])
+    if state["batches"]:
+        lines.extend([label("| 测试批次 | 迭代方案 | 运行状态 | 工件校验 | 验证范围 | 验证说明与未验证事项 | 配置版本 | 工件指纹 |",
+                            "| Test run | Iteration | Execution | Artifact verification | Validation scope | Validation notes and limitations | Config | Manifest SHA-256 |"),
+                      "| --- | --- | --- | --- | --- | --- | --- | --- |"])
+        for b in state["batches"]:
+            scope, note = validation_cells(b, lang)
+            run = ledger.vocab.label("execution_status", b["execution_status"], lang=lang)
+            check = ledger.vocab.label("verification_status", b["verification_status"], lang=lang)
+            lines.append(f"| `{b['batch_id']}` | `{b['plan_id']}` | {run} | {check} | {scope} | {note} "
+                         f"| {b['config_version']} | `{b['manifest_sha256'][:12]}` |")
+    else:
+        lines.append(label("尚无已入账的测试批次。", "No test runs recorded yet."))
+    if pending:
+        lines.extend(["", label(f"另有 **{len(pending)}** 条验证结论待核准。",
+                                f"**{len(pending)}** findings await approval.")])
+    return lines + [""]
+
+
+
+
 def render_08_current_status(ledger: ResearchLedger, *, include_discussions: bool = True) -> str:
     """Deterministically render 08 (Current Progress) from SQLite state. Never blocked by local conflicts."""
     state = ledger.fetch_all_state()
@@ -57,6 +124,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
     lang = ledger.profile.lang
     is_en = lang == "en"
     seq = meta["ledger_seq"]
+    dev = ledger.profile.profile_name == "personal-dev"
     doc08 = ledger.profile.doc_by_id("08")
     title = doc08.title if doc08 else ("Current Research Progress" if is_en else "当前研究进度")
 
@@ -85,6 +153,17 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
 
     auth_lbl = vocab.label("authority_mode", meta.get("authority_mode", ledger.profile.authority_mode), lang=lang)
 
+    plan = meta.get("active_plan", "(TBD)" if is_en else "（待补充）")
+    objective = meta.get("active_objective", "(TBD)" if is_en else "（待补充）")
+    if dev:
+        # Translate only the old registration placeholders, never user-entered prose.
+        if plan in ("待补充（已完成研究档案注册，后续填入初始研究计划摘要）",
+                    "Pending (archive registered; fill in initial research plan summary next)"):
+            plan = "Development plan pending" if is_en else "待补充开发计划与范围"
+        if objective in ("待补充（已完成研究档案注册，后续填入核心研究目标）",
+                         "Pending (archive registered; fill in core research objective next)"):
+            objective = "Project objective pending" if is_en else "待补充项目目标与技术架构"
+
     if is_en:
         lines: list[str] = [
             f"# {title}",
@@ -94,10 +173,10 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
             "",
             "## 1. Active Mainline & Frozen Versions",
             "",
-            f"- **Active Plan / Scope**: {meta.get('active_plan', '(TBD)')}",
-            f"- **Active Objective / Architecture**: {meta.get('active_objective', '(TBD)')}",
-            f"- **Active Frozen Dataset / Baseline**: {meta.get('active_dataset') or '(Not frozen yet)'}",
-            f"- **Active Frozen Protocol**: {meta.get('active_protocol') or '(Not frozen yet)'}",
+            f"- **{'Development Plan / Scope' if dev else 'Active Plan / Scope'}**: {plan}",
+            f"- **{'Project Objective / Architecture' if dev else 'Active Objective / Architecture'}**: {objective}",
+            f"- **{'Test Baseline' if dev else 'Active Frozen Dataset / Baseline'}**: {meta.get('active_dataset') or '(Not frozen yet)'}",
+            f"- **{'Acceptance Criteria' if dev else 'Active Frozen Protocol'}**: {meta.get('active_protocol') or '(Not frozen yet)'}",
             "",
         ]
         if open_conflicts:
@@ -116,55 +195,58 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                 )
             lines.append("")
 
-        lines.extend(["## 3. Citable Claims (Sole Whitelist for Paper / Formal Writing)", ""])
-        if citable_claims:
-            lines.extend([
-                "| Pool / Suite | Comparison | Metric | Value | Evidence | Citability | Boundary |",
-                "| --- | --- | --- | --- | --- | --- | --- |",
-            ])
-            for c in citable_claims:
-                boundary = c["boundary_note"] or "Primary citable scope"
-                lines.append(
-                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
-                    f"| `{c['evidence_version']}` | {vocab.label('claim_status', c['status'], lang='en')} | {boundary} |"
-                )
+        if dev:
+            lines.extend(_engineering_results(ledger, state, citable_claims, hold_claims, conflict_by_target, unapproved_claims))
         else:
-            lines.append("No approved citable claims yet (new claims default to Unapproved until adjudicated).")
-        lines.append("")
-
-        if hold_claims:
-            lines.extend([
-                "## 4. Citation Hold (Visible for Traceability — Do Not Cite)",
-                "",
-                "| Pool / Suite | Comparison | Metric | Original Value | Status | Reason |",
-                "| --- | --- | --- | --- | --- | --- |",
-            ])
-            for c in hold_claims:
-                conf = conflict_by_target.get(c["claim_id"])
-                reason = f"Open conflict `{conf['conflict_id']}`" if conf else "Cascaded from upstream revision/conflict"
-                lines.append(
-                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
-                    f"| **{vocab.label('claim_status', c['status'], lang='en')}** | {reason} |"
-                )
+            lines.extend(["## 3. Citable Claims (Sole Whitelist for Paper / Formal Writing)", ""])
+            if citable_claims:
+                lines.extend([
+                    "| Pool / Suite | Comparison | Metric | Value | Evidence | Citability | Boundary |",
+                    "| --- | --- | --- | --- | --- | --- | --- |",
+                ])
+                for c in citable_claims:
+                    boundary = c["boundary_note"] or "Primary citable scope"
+                    lines.append(
+                        f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
+                        f"| `{c['evidence_version']}` | {vocab.label('claim_status', c['status'], lang='en')} | {boundary} |"
+                    )
+            else:
+                lines.append("No approved citable claims yet (new claims default to Unapproved until adjudicated).")
             lines.append("")
 
-        lines.extend(["## 5. Batch Execution & Verification Overview", ""])
-        if state["batches"]:
-            lines.extend([
-                "| Batch ID | Plan ID | Execution | Verification | Config | Manifest SHA-256 |",
-                "| --- | --- | --- | --- | --- | --- |",
-            ])
-            for b in state["batches"]:
-                lines.append(
-                    f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'], lang='en')} "
-                    f"| {vocab.label('verification_status', b['verification_status'], lang='en')} | {b['config_version']} "
-                    f"| `{b['manifest_sha256'][:12]}` |"
-                )
-        else:
-            lines.append("No recorded batches yet.")
-        if unapproved_claims:
-            lines.append(f"\n> Note: **{len(unapproved_claims)}** recorded claim(s) remain Unapproved and are excluded from Section 3.")
-        lines.append("")
+            if hold_claims:
+                lines.extend([
+                    "## 4. Citation Hold (Visible for Traceability — Do Not Cite)",
+                    "",
+                    "| Pool / Suite | Comparison | Metric | Original Value | Status | Reason |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                ])
+                for c in hold_claims:
+                    conf = conflict_by_target.get(c["claim_id"])
+                    reason = f"Open conflict `{conf['conflict_id']}`" if conf else "Cascaded from upstream revision/conflict"
+                    lines.append(
+                        f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
+                        f"| **{vocab.label('claim_status', c['status'], lang='en')}** | {reason} |"
+                    )
+                lines.append("")
+
+            lines.extend(["## 5. Batch Execution & Verification Overview", ""])
+            if state["batches"]:
+                lines.extend([
+                    "| Batch ID | Plan ID | Execution | Verification | Config | Manifest SHA-256 |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                ])
+                for b in state["batches"]:
+                    lines.append(
+                        f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'], lang='en')} "
+                        f"| {vocab.label('verification_status', b['verification_status'], lang='en')} | {b['config_version']} "
+                        f"| `{b['manifest_sha256'][:12]}` |"
+                    )
+            else:
+                lines.append("No recorded batches yet.")
+            if unapproved_claims:
+                lines.append(f"\n> Note: **{len(unapproved_claims)}** recorded claim(s) remain Unapproved and are excluded from Section 3.")
+            lines.append("")
 
         lines.extend(["## 6. Planned Work & Pending Proposals", ""])
         if active_plans:
@@ -196,10 +278,10 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
         "",
         "## 一、现行主线与有效版本",
         "",
-        f"- **现行研究计划/范围**：{meta.get('active_plan', '（待补充）')}",
-        f"- **现行核心目的/架构**：{meta.get('active_objective', '（待补充）')}",
-        f"- **现行冻结数据集/基线**：{meta.get('active_dataset') or '（尚未冻结）'}",
-        f"- **现行冻结协议**：{meta.get('active_protocol') or '（尚未冻结）'}",
+        f"- **{'当前开发计划与范围' if dev else '现行研究计划/范围'}**：{plan}",
+        f"- **{'项目目标与技术架构' if dev else '现行核心目的/架构'}**：{objective}",
+        f"- **{'当前测试基线' if dev else '现行冻结数据集/基线'}**：{meta.get('active_dataset') or '（尚未冻结）'}",
+        f"- **{'当前验收规范' if dev else '现行冻结协议'}**：{meta.get('active_protocol') or '（尚未冻结）'}",
         "",
     ]
 
@@ -219,61 +301,67 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
             )
         lines.append("")
 
-    lines.extend(["## 三、正式可引用结论（写作唯一准入区）", ""])
-    if citable_claims:
-        lines.extend([
-            "| 题池 | 对照/臂 | 指标 | 数值 | 证据版本 | 引用状态 | 解释边界 |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
-        ])
-        for c in citable_claims:
-            status_zh = vocab.label("claim_status", c["status"])
-            boundary = c["boundary_note"] or "正式主口径"
-            lines.append(
-                f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
-                f"| `{c['evidence_version']}` | {status_zh} | {boundary} |"
-            )
+    if dev:
+        lines.extend(_engineering_results(ledger, state, citable_claims, hold_claims, conflict_by_target, unapproved_claims))
     else:
-        lines.append("暂无已核准的正式可引用结论（所有新跑批次结论默认为「未核准」，须经核准后方可引用）。")
-    lines.append("")
-
-    if hold_claims:
-        lines.extend([
-            "## 四、暂缓引用结论（原口径保留追溯，严禁写作引用）",
-            "",
-            "| 题池 | 对照/臂 | 指标 | 原数值（追溯） | 状态 | 关联冲突/原因 |",
-            "| --- | --- | --- | --- | --- | --- |",
-        ])
-        for c in hold_claims:
-            conf = conflict_by_target.get(c["claim_id"])
-            reason = f"存在待裁决冲突 `{conf['conflict_id']}`" if conf else "受上游更正或争议级联影响，待终裁"
-            lines.append(
-                f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
-                f"| **{vocab.label('claim_status', c['status'])}** | {reason} |"
-            )
+        lines.extend(["## 三、正式可引用结论（写作唯一准入区）", ""])
+        if citable_claims:
+            lines.extend([
+                "| 题池 | 对照/臂 | 指标 | 数值 | 证据版本 | 引用状态 | 解释边界 |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
+            ])
+            for c in citable_claims:
+                status_zh = vocab.label("claim_status", c["status"])
+                boundary = c["boundary_note"] or "正式主口径"
+                lines.append(
+                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
+                    f"| `{c['evidence_version']}` | {status_zh} | {boundary} |"
+                )
+        else:
+            lines.append("暂无已核准的正式可引用结论（所有新跑批次结论默认为「未核准」，须经核准后方可引用）。")
         lines.append("")
 
-    lines.extend(["## 五、实验批次运行与校验概况", ""])
-    if state["batches"]:
-        lines.extend([
-            "| 批次编号 | 关联方案 | 运行状态 | 工件校验状态 | 配置版本 | 工件指纹 |",
-            "| --- | --- | --- | --- | --- | --- |",
-        ])
-        for b in state["batches"]:
-            lines.append(
-                f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'])} "
-                f"| {vocab.label('verification_status', b['verification_status'])} | {b['config_version']} "
-                f"| `{b['manifest_sha256'][:12]}` |"
-            )
-    else:
-        lines.append("尚无已入账实验批次。")
-    if unapproved_claims:
-        lines.append(f"\n> 提示：当前另有 **{len(unapproved_claims)}** 条已登记但处于「未核准」的指标，未进入上方正式可引用表。")
-    lines.append("")
+        if hold_claims:
+            lines.extend([
+                "## 四、暂缓引用结论（原口径保留追溯，严禁写作引用）",
+                "",
+                "| 题池 | 对照/臂 | 指标 | 原数值（追溯） | 状态 | 关联冲突/原因 |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ])
+            for c in hold_claims:
+                conf = conflict_by_target.get(c["claim_id"])
+                reason = f"存在待裁决冲突 `{conf['conflict_id']}`" if conf else "受上游更正或争议级联影响，待终裁"
+                lines.append(
+                    f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
+                    f"| **{vocab.label('claim_status', c['status'])}** | {reason} |"
+                )
+            lines.append("")
+
+        lines.extend(["## 五、实验批次运行与校验概况", ""])
+        if state["batches"]:
+            lines.extend([
+                "| 批次编号 | 关联方案 | 运行状态 | 工件校验状态 | 配置版本 | 工件指纹 |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ])
+            for b in state["batches"]:
+                lines.append(
+                    f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'])} "
+                    f"| {vocab.label('verification_status', b['verification_status'])} | {b['config_version']} "
+                    f"| `{b['manifest_sha256'][:12]}` |"
+                )
+        else:
+            lines.append("尚无已入账实验批次。")
+        if unapproved_claims:
+            lines.append(f"\n> 提示：当前另有 **{len(unapproved_claims)}** 条已登记但处于「未核准」的指标，未进入上方正式可引用表。")
+        lines.append("")
 
     lines.extend(["## 六、待开展计划与待审事项", ""])
     if active_plans:
         for p in active_plans:
-            kind = "探索小试" if p["is_exploratory"] else "正式计划"
+            if dev:
+                kind = "探索性迭代" if p["is_exploratory"] else "正式迭代"
+            else:
+                kind = "探索小试" if p["is_exploratory"] else "正式计划"
             lines.append(
                 f"- `{p['plan_id']}`（v{p['version']} · {kind} · **{vocab.label('plan_status', p['status'])}**）：{p['title']}"
             )
@@ -299,13 +387,16 @@ def timeline_entry(ledger: ResearchLedger, etype: str, p: dict[str, Any], lang: 
     vocab = ledger.vocab
     is_en = lang == "en"
     if etype in vocab.enums["gated_event_type"]:
-        type_label = vocab.label("gated_event_type", etype, lang=lang)
+        type_label = decision_label(ledger, etype, lang)
         summary = p.get("title") or p.get("summary") or etype
     elif etype == "discussion_saved":
         type_label = "Discussion" if is_en else "讨论成果"
         summary = discussion_label(p, is_en) + " · " + discussion_text(p["title"])
     elif etype == "batch_recorded":
-        type_label = "Batch Recorded" if is_en else "实验批次记录"
+        if ledger.profile.profile_name == "personal-dev":
+            type_label = "Test Run Recorded" if is_en else "测试批次记录"
+        else:
+            type_label = "Batch Recorded" if is_en else "实验批次记录"
         ex_l = vocab.label("execution_status", p["execution_status"], lang=lang)
         vf_l = vocab.label("verification_status", p["verification_status"], lang=lang)
         summary = (
@@ -511,7 +602,7 @@ def render_07_decision_index_block(ledger: ResearchLedger) -> str:
     if state["decisions"]:
         for d in state["decisions"]:
             type_lbl = (
-                vocab.label("gated_event_type", d["event_type"], lang=lang)
+                decision_label(ledger, d["event_type"], lang)
                 if d["event_type"] in vocab.enums["gated_event_type"]
                 else d["event_type"]
             )

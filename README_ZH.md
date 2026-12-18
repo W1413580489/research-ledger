@@ -47,6 +47,12 @@
 
 - **跨客户端 `MCP` 服务模式（`research-ledger-mcp`，支持 `stdio` 与 Streamable HTTP）**：适合在 **Antigravity、Codex（本地插件 / CLI）、TRAE IDE / TraeWork、WorkBuddy、CodeBuddy Code Web UI、DeepSeek Harness、Claude Code、Cursor** 等不同客户端之间、甚至跨多台电脑协作且没有共享目录的场景。
 
+### 0.4.1 工程验证记录
+
+仅 personal-dev 使用工程术语。方案讨论用 save_discussion 接续。实际测试、回归和实机验证必须登记批次及可核实的结果。通过 record_batch 或本地清单配合 lab reconcile 登记批次，再用 record_claim 记录结果，包括失败。没有实测结果时记录中断和证据，不编造数值。
+
+批次 summary 可增加 validation_scope（多选，例如 automated、simulated、real_client、real_device、production、manual）和 validation_note（覆盖范围与未测条件）。两者不参与实验参数比较，不代替工件校验、结论边界或发布许可。缺失显示“未标注”。旧工程档案升级后在已核对身份的目标账本运行 lab render，06 刷新，03 仅追加。已安装的客户端 Skill 需同步更新。
+
 ### 0.4.0 多项目隔离与跨对话接续
 
 首次打开插件面板时，系统会自动弹出「研究档案身份证」，供你选择已有档案，或用空目录、项目名与模板新建档案（未绑定前硬拦截全部读写，返回 `LEDGER_UNBOUND`，防止跨项目混写）。

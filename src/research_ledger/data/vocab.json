@@ -597,6 +597,144 @@
         "en": "Later Failure Record",
         "note": "具体类别及归因沿用核心字典。"
       }
+    },
+    "validation_scope": {
+      "automated": {
+        "zh": "自动化",
+        "en": "Automated",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      },
+      "simulated": {
+        "zh": "模拟环境",
+        "en": "Simulated",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      },
+      "real_client": {
+        "zh": "真实客户端",
+        "en": "Real client",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      },
+      "real_device": {
+        "zh": "实机",
+        "en": "Real device",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      },
+      "production": {
+        "zh": "生产环境",
+        "en": "Production",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      },
+      "manual": {
+        "zh": "人工验证",
+        "en": "Manual",
+        "note": "personal-dev · 验证范围可选标签，可多选。"
+      }
+    },
+    "engineering_claim": {
+      "citable": {
+        "zh": "已核准",
+        "en": "Approved",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "citable_restricted": {
+        "zh": "限定范围内有效",
+        "en": "Approved within scope",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "citation_hold": {
+        "zh": "暂缓采用",
+        "en": "On hold",
+        "note": "personal-dev · 工程展示用语。"
+      }
+    },
+    "engineering_decision": {
+      "change_active_objective": {
+        "zh": "调整项目目标",
+        "en": "Change project objective",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "activate_dataset_or_protocol": {
+        "zh": "启用测试基线或验收规范",
+        "en": "Activate test baseline or acceptance criteria",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "approve_experiment_plan": {
+        "zh": "核准迭代方案",
+        "en": "Approve iteration plan",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "adjudicate_claim_status": {
+        "zh": "核定验证结论",
+        "en": "Review validation finding",
+        "note": "personal-dev · 工程展示用语。"
+      }
+    },
+    "engineering_fields": {
+      "validation_scope": {
+        "zh": "验证范围",
+        "en": "Validation scope",
+        "note": "personal-dev · summary.validation_scope 可多选，不代表核准或发布许可。"
+      },
+      "validation_note": {
+        "zh": "验证说明与未验证事项",
+        "en": "Validation notes and limitations",
+        "note": "说明已测与未测范围，不代替 boundary_note。"
+      },
+      "unspecified": {
+        "zh": "未标注",
+        "en": "Unspecified",
+        "note": "历史缺失时展示，不推断验证范围。"
+      },
+      "pool_id": {
+        "zh": "验证对象",
+        "en": "Validation target",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "comparison_id": {
+        "zh": "测试配置",
+        "en": "Test configuration",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "metric_name": {
+        "zh": "检查项",
+        "en": "Check",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "batch_id": {
+        "zh": "测试批次",
+        "en": "Test run",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "plan_id": {
+        "zh": "迭代方案",
+        "en": "Iteration plan",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "verification_status": {
+        "zh": "工件校验",
+        "en": "Artifact verification",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "boundary_note": {
+        "zh": "适用范围与未验证事项",
+        "en": "Scope and limitations",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "record_batch": {
+        "zh": "登记测试批次",
+        "en": "Record test run",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "record_claim": {
+        "zh": "登记验证结论",
+        "en": "Record validation finding",
+        "note": "personal-dev · 工程展示用语。"
+      },
+      "save_discussion": {
+        "zh": "接续方案与共识",
+        "en": "Continue discussion",
+        "note": "不代替测试批次和证据。"
+      }
     }
   }
 }

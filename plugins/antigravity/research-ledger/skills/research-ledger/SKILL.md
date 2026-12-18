@@ -15,6 +15,12 @@ description: 使用 Research Ledger 研究账本接续档案、查进度、设�
 
 **讨论接续**：接手先查 get_current_status 的 discussions 和设计文档草稿区。获授权维护项目时，收尾主动用 save_discussion 暂存可跨会话复用的完整方案、优先级或分歧，注明来源、理由和待决项。同主题复用 topic_key，更新传最新 expected_event_id。AI 建议默认待用户确认，分歧标讨论中。沉默、要求记录或方案完整都不代表同意。讨论不授权执行，不替代正式审批。普通闲聊、个人笔记和只读任务不自动保存。
 
+## 工程项目入账（仅 personal-dev）
+
+- 仅讨论方案、优先级、共识或分歧时使用 save_discussion。只有代码改动且没有运行验证时，无需额外打卡。
+- 凡已运行测试、回归或实机验证，成功、失败、中断都必须入账。按一次运行登记一个批次，有清单用 lab reconcile，否则用 record_batch。对每项可追溯结果用 record_claim 登记，含失败结果。中断无可核实结果时保留批次、日志和缺失原因，禁止编造指标。讨论摘要和手写进度不能代替证据。
+- 批次 summary 可填 validation_scope（多选）和 validation_note（已测范围及未测事项）。自动化、模拟和实机可同时存在，不能从通过状态推断真实环境或发布许可。登记后读回核对批次、结论与证据，未成功入账时明确指出缺项。
+
 ## 工作路由
 
 1. 设计或执行实验时读 [完整流程](references/workflow.md) 和 [接口与参数](references/tools.md)。先 get_plan，再 draft_plan。正式研究涉及定稿、切换目标或冻结版本时提交提案并等待人审。已授权的探索小试可在草稿下执行。
