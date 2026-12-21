@@ -1,39 +1,8 @@
-# WorkBuddy 与 TraeWork 桌面预览包
+# WorkBuddy 与 TraeWork 客户端适配
 
-## 安装与首次建档
+桌面客户端仍待实机验证。源码接入方式见[多客户端接入指南](CLIENT_SETUP.md#desktop-client-compatibility)。
 
-使用本次构建的对应 preview.zip，旧版安装器可能要求先提供账本。核对 SHA256SUMS 后解压到固定的私人目录，使用带 venv 和 ensurepip 的 Python 3.11+。Windows 可将 python3 换成 py -3.12。请在解压目录执行。
-
-~~~sh
-python3 install.py install
-python3 install.py check
-~~~
-
-默认多项目模式无需已有账本。安装器创建 .runtime 和 local-mcp.json，不会创建项目或更改宿主设置。检查会启动本地 stdio 服务并验证工具列表，多项目模式还会在隔离的登记目录验证未绑定状态。通过只说明本机服务可用。
-
-**固定已有账本**时，改用以下安装命令。旧命令 install 后直接接档案路径也可用。切换模式后重新导入配置，重启连接器。
-
-~~~sh
-python3 install.py install --fixed-root "/absolute/path/to/ledger"
-~~~
-
-1. 把 local-mcp.json 内容导入 WorkBuddy 的自定义连接器或 TraeWork 的本地 MCP 手动配置。文件包含本机绝对路径，请勿公开。
-2. 上传内层 research-ledger.zip，笔记和复盘技能可按需添加。不要上传整个桌面包。
-3. 在测试工作区说「帮我给这个项目建立工程版账本」。有原生问答时按提示填写，否则直接回复项目名、模板、空目录及是否绑定工作区。支持 MCP Apps 的客户端还可打开插件面板。WorkBuddy 和 TraeWork 的实际弹窗与导入均待实机验证。
-4. 工作区绑定后重新打开原项目，要求 AI 核对名称和 UUID。若目标已有账本，只接续已有档案。仅当前会话需要宿主提供可靠会话标识。
-
-**没有弹窗或找不到 lab 时**，安装输出会列出配套 CLI 路径。下例在已存在的工作区创建一个新工程档案并写入工作区锚点，执行前请替换路径、确认目录未被占用。Windows PowerShell 将 .runtime/bin/lab 换成 .\.runtime\Scripts\lab.exe。
-
-~~~sh
-.runtime/bin/lab bind create --workspace "/path/to/code" --ledger "/path/to/code/项目审阅包" --name "示例" --profile personal-dev
-~~~
-
-若服务仍报告 no_session_or_window_context，且宿主无法提供匹配的工作区，可改用上面的固定模式指向已建档的子目录。不要重复建档。仅希望临时查看时不要改为持久绑定。
-
-- [WorkBuddy 技能](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills-Market) 进入技能 → 添加技能 → 上传技能。
-- [TraeWork 技能](https://docs.trae.cn/work_skills) 使用技能上传入口。每个 ZIP 根目录提供含名称和描述的 SKILL.md。
-
-更新时把新版解压到另一固定目录，安装检查通过后替换客户端配置及技能。保留旧目录和旧技能包以便回退。同目录重装将重写本地配置。卸载时先在客户端禁用并删除连接器和技能，关闭服务，执行 `python3 install.py uninstall`，再按需清理专用解压目录。安装器保留虚拟环境、配置和项目数据。
+## 开发者参考
 
 ### 注册材料草案
 

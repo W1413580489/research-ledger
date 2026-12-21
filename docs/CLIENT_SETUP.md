@@ -95,16 +95,16 @@ Paste the generated JSON into TRAE Settings > MCP or `<project>/.trae/mcp.json` 
 
 ---
 
-### Desktop preview compatibility
+### Desktop client compatibility
 
-Use a preview built from this revision. Follow the [English installer guide](DESKTOP.md) or [中文安装指南](DESKTOP_ZH.md). The installer creates a local stdio configuration. Import the connector and skill separately.
+Use the source installation and client-specific MCP configuration below. Client import and native question controls still require testing on each host.
 
-| Client | Documented host capability | What to expect from this preview |
+| Client | Documented host capability | Interaction guidance |
 | --- | --- | --- |
 | WorkBuddy | [Custom connectors](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector). [CodeBuddy release notes](https://www.codebuddy.cn/docs/cli/release-notes/v2.168.0) describe AskUserQuestion for certain WorkBuddy subagents. | Try the skill in a new test workspace. If no question controls appear, reply in text. The exact three-question card and MCP Apps panel are unverified. |
 | TraeWork | [Local MCP configuration](https://docs.trae.cn/work_remote-mcp-server) and [skills](https://docs.trae.cn/work_skills). | Start with text. Native question availability and the MCP Apps panel remain unverified. |
 
-**Test boundary.** The package tests exercise installation, local stdio and a simulated session identifier. The README screenshots use the actual plugin UI in Edge with a simulated host. Neither check establishes client import, automatic question rendering or real session continuity.
+**Test boundary.** Automated tests cover local stdio with simulated session identifiers. The README screenshots use the actual plugin UI in Edge with a simulated host. Neither check establishes client import, automatic question rendering or real session continuity.
 
 **Host acceptance checklist.** Record client version, mode and OS. Import the matching connector and skill, request a new archive, cancel once and verify no project was created. Then confirm a test workspace, restart the chat and compare UUIDs. Check session isolation with a second archive if a session ID is available. Record native questions, plain text and embedded panel support separately. If the host provides no usable binding context, choose a fixed archive explicitly.
 

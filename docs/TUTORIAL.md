@@ -4,31 +4,22 @@
 
 ---
 
-## 0. Choose one installation path
+## 0. Installation and setup
 
-### WorkBuddy or TraeWork preview
-
-Extract the kit built from this revision and run these commands in its folder. On Windows you can replace `python3` with `py -3.12`.
-
-```sh
-python3 install.py install
-python3 install.py check
-```
-
-Follow the [desktop guide](DESKTOP.md) to import `local-mcp.json` and upload the inner `research-ledger.zip` skill. The check verifies the local service only. To use one existing archive exclusively, install with `python3 install.py install --fixed-root "/path/to/archive"` instead. Verify its identity and skip creation.
+If the multi-project server and skill are enabled, follow the steps below. For a first installation from source, start with the source setup section below.
 
 ### Create or resume in multi-project mode
 
 1. Open the project root and ask “Create a research archive for this project.” Answer any missing questions in the host UI or reply in text, for example “Name it Strawberry lesion study, create a research-archive subfolder and bind this workspace.” You can choose engineering instead. Cancelling ends the flow.
 2. In an MCP Apps host you can also open the Research Archive Identity Card. The matching paths in the English example place the archive in `D:\Projects\Strawberry\research-archive`. Engineering uses `project-archive`. If the paths differ, the archive folder must be empty or new.
 3. **Workspace binding** writes `.research-ledger.json` at the workspace root. Start a new chat there and ask “Resume this workspace’s archive and show the project name and UUID.” Match both before writing. For a temporary lookup, use **Current session only**. It is disabled without a reliable session ID.
-4. **Already have an archive?** Choose “Bind existing archive folder”, select the folder containing `.research-lab` and specify the workspace. Stop if the UUID differs or the archive cannot be found. If the host lacks a panel or binding context, see the [CLI fallback](DESKTOP.md).
+4. **Already have an archive?** Choose “Bind existing archive folder”, select the folder containing `.research-lab` and specify the workspace. Stop if the UUID differs or the archive cannot be found. You can also verify identity with `lab --root "/path/to/archive" status`.
 
 <img src="images/archive-setup-en.png" width="500" alt="Plugin setup with matching folder paths and workspace binding selected">
 
 *Plugin running in Edge with a simulated host and sample data. Native question cards and panel display in WorkBuddy and TraeWork await device testing.*
 
-If you already created an archive, skip to Step 2 and replace `./my-study` with the **actual archive directory**. The desktop installer prints the bundled `lab` path.
+If you already created an archive, skip to Step 2 and replace `./my-study` with the **actual archive directory**.
 
 ### Source install with a standalone archive
 
