@@ -1214,20 +1214,16 @@ class LedgerMCPServer:
         if name == "binding_create_ledger":
             if self.mode == "review-only":
                 raise PermissionDeniedError("只读 review-only 复盘扩展禁止新建或写入研究账本（403 Forbidden）")
-            created = self.binding_store.create_ledger(
+            self.binding_store.create_and_bind(
+                ctx,
                 str(args["ledger_root"]),
                 project_name=str(args.get("project_name") or ""),
                 objective_summary=str(args.get("objective_summary") or ""),
                 plan_summary=str(args.get("plan_summary") or ""),
                 lang=str(args.get("lang") or self.lang),
                 profile_name=str(args.get("profile_name") or "academic-research"),
-            )
-            self.binding_store.bind(
-                ctx,
-                created["root_path"],
                 scope=str(args.get("scope") or "window"),
                 inherit_new_sessions=bool(args.get("inherit_new_sessions", False)),
-                allow_notes_only=allow_notes_only,
                 workspace_root=args.get("workspace_root"),
                 write_anchor=bool(args.get("write_anchor", False)),
             )

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PLUGIN_VERSION = "0.4.1"
+PLUGIN_VERSION = "0.4.2"
 
 SUPPORTED_CLIENTS = (
     "antigravity",
@@ -287,7 +287,7 @@ def build_antigravity_plugin_bundle(
 
     (out / "rules" / "AGENTS.md").write_text(
         "# Research Ledger Workspace Guardrails\n\n"
-        "- **Resume or Verify Research Archive Identity First**: At the start of a new conversation in a project workspace, call `binding_resume(workspace_path=\"<current workspace>\")` to automatically resume the user-approved archive anchored by `.research-ledger.json`, same-directory `.research-lab`, or local workspace binding. If unbound, let the user choose the folder and archive name via the Research Archive Identity Card before generating `00~08`. Never guess or self-bind across projects.\n"
+        "- **Resume or Verify Research Archive Identity First**: At the start of a new conversation in a project workspace, call `binding_resume(workspace_path=\"<current workspace>\")` to automatically resume the user-approved archive anchored by `.research-ledger.json`, same-directory `.research-lab`, or local workspace binding. Only for explicit new-archive requests with no_approved_anchor, collect missing name, profile and empty folder via host questions or concise text, or offer the Research Archive Identity Card. After explicit workspace consent use lab bind create and resume from the original workspace. Never guess, initialize over existing files, switch projects silently or persist a session-only choice.\n"
         "- In personal-dev, save_discussion is for plans and consensus only. Log every test, regression and real-device run via record_batch or reconcile, then record_claim for observed results. Include validation_scope and validation_note in summary when known.\n"
         "- Always read `08` (or `06` in `personal-dev` profile) and `TIMELINE.md` before starting work.\n"
         "- Never hand-edit generated read-only views (`08`, `README.md`, `TIMELINE.md`, `07` top index).\n"

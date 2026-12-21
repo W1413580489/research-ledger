@@ -4,7 +4,33 @@
 
 ---
 
-## 0. Install & Interactive Setup (1 min)
+## 0. Choose one installation path
+
+### WorkBuddy or TraeWork preview
+
+Extract the kit built from this revision and run these commands in its folder. On Windows you can replace `python3` with `py -3.12`.
+
+```sh
+python3 install.py install
+python3 install.py check
+```
+
+Follow the [desktop guide](DESKTOP.md) to import `local-mcp.json` and upload the inner `research-ledger.zip` skill. The check verifies the local service only. To use one existing archive exclusively, install with `python3 install.py install --fixed-root "/path/to/archive"` instead. Verify its identity and skip creation.
+
+### Create or resume in multi-project mode
+
+1. Open the project root and ask “Create a research archive for this project.” Answer any missing questions in the host UI or reply in text, for example “Name it Strawberry lesion study, create a research-archive subfolder and bind this workspace.” You can choose engineering instead. Cancelling ends the flow.
+2. In an MCP Apps host you can also open the Research Archive Identity Card. The matching paths in the English example place the archive in `D:\Projects\Strawberry\research-archive`. Engineering uses `project-archive`. If the paths differ, the archive folder must be empty or new.
+3. **Workspace binding** writes `.research-ledger.json` at the workspace root. Start a new chat there and ask “Resume this workspace’s archive and show the project name and UUID.” Match both before writing. For a temporary lookup, use **Current session only**. It is disabled without a reliable session ID.
+4. **Already have an archive?** Choose “Bind existing archive folder”, select the folder containing `.research-lab` and specify the workspace. Stop if the UUID differs or the archive cannot be found. If the host lacks a panel or binding context, see the [CLI fallback](DESKTOP.md).
+
+<img src="images/archive-setup-en.png" width="500" alt="Plugin setup with matching folder paths and workspace binding selected">
+
+*Plugin running in Edge with a simulated host and sample data. Native question cards and panel display in WorkBuddy and TraeWork await device testing.*
+
+If you already created an archive, skip to Step 2 and replace `./my-study` with the **actual archive directory**. The desktop installer prints the bundled `lab` path.
+
+### Source install with a standalone archive
 
 ```bash
 git clone https://github.com/W1413580489/research-ledger.git
@@ -44,25 +70,25 @@ lab --root ./my-study init \
 
 > Building a personal software project? Pass `--profile personal-dev`. Prefer Chinese documents? Pass `--lang zh`.
 
-This generates the `00~08` document skeleton and `TIMELINE.md`. **For daily handoffs, every agent only needs to read one entry page: `08-current-progress.md`.**
+For handoffs, read `08-current-progress.md` for research or `06-current-progress.md` for engineering, together with `TIMELINE.md`.
 
-### Step 2: Record Draft Plans & Experiment Batches (Zero Extra LLM Calls)
+### Step 2: Register a plan and a run
 
-```bash
-# Draft an experiment plan in 04 (freely editable, no approval needed)
-lab --root ./my-study draft-plan --plan-id plan-k8 --title "Candidate pool k=8 ablation"
+Save this example as UTF-8 `plan.json`. Check the plan ID and replace the sample details with your own.
 
-# Record an objective batch and a metric claim (defaults to `unapproved`)
-lab --root ./my-study record-batch --batch-id batch-01 --plan-id plan-k8 --status finished --verify verified
-lab --root ./my-study record-claim \
-  --pool suite-a --comparison "k=8 vs k=4" --metric recall \
-  --value "84.0%" --batch-id batch-01 --evidence-id ev-run01
+```json
+{"plan_id":"plan-k8","title":"Candidate pool k=8 ablation","is_exploratory":true,"dataset_ref":"suite-a","protocol_ref":"proto-v1"}
 ```
 
-If your runs write `evidence/runs/**/run_manifest.json`, finish each session with a single deterministic reconcile command:
+```bash
+lab --root ./my-study draft-plan --input plan.json
+```
+
+After an actual run, place its evidence and `run_manifest.json` in `evidence/runs/<batch>/` inside the archive. Follow the [manifest example](../src/research_ledger/data/templates/references/examples.md). Use `pending_verify` for agent submissions. Check the batch and evidence before recording observed results. The final command only shows the claim schema.
 
 ```bash
 lab --root ./my-study reconcile
+lab --root ./my-study record-claim --schema
 ```
 
 ### Step 3: Non-Intrusive Proposals & One-Click Human Approval
@@ -78,7 +104,7 @@ lab --root ./my-study propose \
   --payload-json '{"dataset_ref":"suite-a@v1","protocol_ref":"proto-v1"}'
 ```
 
-Review and approve/edit/defer/dismiss whenever convenient using the terminal panel (or the Antigravity **Proposal Review** side pane):
+The proposal pane in an agent session is read-only. A human can review, edit, approve, defer or dismiss proposals in the local terminal:
 
 ```bash
 lab --root ./my-study review

@@ -9,7 +9,12 @@ description: 使用 Research Ledger 研究账本接续档案、查进度、设�
 
 ## 身份与入口
 
-- 多项目 MCP 先查 `binding_status({})`。未绑定时，只在用户指定的项目工作区调用 `binding_resume({"workspace_path":"工作区完整路径"})`。核对 `binding.project_name`、`ledger_id` 与 `get_current_status({}).meta.project_uuid`。窗口选择可能不等于会话绑定。无锚点、身份不符或只有候选列表时停止写入，由用户在面板「研究档案身份证」中选择或建档。不得自行调用选择、绑定或解绑工具。
+- 多项目 MCP 先查 `binding_status({})`。未绑定时，只在用户指定的项目工作区调用 `binding_resume({"workspace_path":"工作区完整路径"})`。核对 `binding.project_name`、`ledger_id` 与 `get_current_status({}).meta.project_uuid`。身份不符、锚点失效或只有候选列表时停止写入，不从 known_ledgers 猜选，不自行解绑、切换或调用面板专用工具。
+- **未绑定启动引导**：仅在用户明确希望启用新账本或建档、指定工作区返回 no_approved_anchor 时引导。只要求查找或接续旧档案时请用户选择已有档案。用户可随时改用「研究档案身份证」。
+  1. 只补问缺失项，优先调用当前宿主可用的结构化问答工具，一次收集最多三题，允许自定义。工具不可用或不能表达所需输入时用同样的精简文本「项目名称 / 模板版本 / 建档文件夹」，可一句回复。用户取消即停止，未提交、默认选中或沉默都不算确认。
+  2. 项目名称可选当前文件夹名、文件夹名加当地日期（<dir>-YYYYMMDD）或自定义。模板可选科研版（academic-research，00～08）或工程版（personal-dev，00～06）。
+  3. 建档文件夹显示完整路径。当前目录为空才提供当前目录选项，非空优先推荐新建空子目录，科研版用「研究审阅包」，工程版用「项目审阅包」，也可指定其他空目录。模板未知时注明按所选模板确定子目录。已存在的非空目录不可用。
+  4. 目录题同时说明原工作区路径、默认绑定工作区并写入 .research-ledger.json 的效果，允许选择仅当前会话。用户已明确三项及持久化意愿时直接按[流程](references/workflow.md)建档，未同意持久化时不写工作区关联。仅当前会话由用户在面板完成，缺少可靠会话 ID 时提示不可用，不能自动升级为持久绑定。
 - 本地已指定档案可用配套 CLI。先执行 `lab --root "档案根目录" status`，核对名称和 UUID。后续在 lab 后、子命令前一律加 `--root "档案根目录" --expect-project "核实的UUID"`。不要把不相关的 MCP 会话和 CLI 档案混用。固定根 MCP 直接核对状态。首次建档见 [流程](references/workflow.md)。
 - 读当前进度（科研 08，工程 06）和 TIMELINE.md，记下 seq、主线、数据和协议版本、冲突与引用限制。MCP 取 get_current_status 和 review_source，无法访问的内容明确注明。只读任务到此按需查询，勿顺手写入。
 

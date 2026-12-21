@@ -426,7 +426,7 @@ BINDING_WIDGET_JS = r"""
       unbound: "Archive ID Card",
       title: "Select Research Archive",
       firstUseTitle: "Research Archive Identity Card · First-Time Setup",
-      firstUseSub: "Choose an archive folder and project name to activate this plugin. Files (00-08) are generated only after you confirm.",
+      firstUseSub: "Choose a folder, project name and template. Review the binding scope before creating files.",
       sub: "Bind a research archive before reading or writing so projects never mix.",
       switchWarn: "Switching archives only updates the selected scope; other windows or sessions stay isolated.",
       openOther: "+ Bind existing archive folder",
@@ -447,16 +447,14 @@ BINDING_WIDGET_JS = r"""
       taskLabel: "Optional task / plan link",
       taskNone: "(No specific task linked)",
       scopeTitle: "Binding scope",
-      scopeWindow: "This window only (default)",
-      scopeWindowDesc: "Kept in memory for this panel window; isolated from all other windows and sessions.",
       scopeSession: "Current conversation / session",
       scopeSessionDesc: "Saved locally for this host session ID.",
-      scopeSessionOff: "Unavailable: no conversation session ID on this view (e.g. global sidebar); using This window only.",
+      scopeSessionOff: "Unavailable without a reliable conversation ID. Select a workspace explicitly.",
       scopeWs: "Workspace anchor (auto-resume across new chats)",
-      scopeWsDesc: "Anchor a project workspace so new conversations in the same folder resume this archive automatically.",
-      scopeWsInherit: "Write .research-ledger.json anchor & auto-resume new conversations in this workspace",
-      scopeWsPathPh: "Optional: separate workspace folder (leave empty to reuse archive folder above)",
-      scopeWsAutoHint: "Leave empty to anchor the folder above as workspace and store the review pack inside its `research-archive` subfolder (keeping code & review pack cleanly separated).",
+      scopeWsDesc: "Write .research-ledger.json into the workspace to resume in new chats.",
+      scopeWsPathPh: "Workspace folder (defaults to folder above)",
+      scopeWsAutoHint: "If empty or identical to the folder above, create research-archive or project-archive inside it. Otherwise the folder above must be empty.",
+      devSubdir: "project-archive",
       archiveSubdir: "research-archive",
       scopeWsEmptyErr: "Please choose or enter the project workspace folder to anchor.",
       confirm: "Confirm binding",
@@ -464,12 +462,12 @@ BINDING_WIDGET_JS = r"""
       close: "Close",
       wsMatch: "Workspace match",
       idPrefix: "ID: ",
-      noLedgers: "No research archive configured yet. Fill in the Research Archive Identity Card below to generate and activate, or bind an existing folder."
+      noLedgers: "Already have an archive? Select its existing folder."
     } : {
       unbound: "研究档案身份证",
       title: "选择当前使用的研究档案",
       firstUseTitle: "研究档案身份证 · 首次使用设置",
-      firstUseSub: "首次使用请先选定档案存放目录并填写研究档案名称；确认后才会批量生成 00～08 档案文件并生效。",
+      firstUseSub: "请选择目录、填写项目名称并选择模板。核对应用范围后再创建档案。",
       sub: "读写前请先明确绑定目标研究档案文件夹，仅在同一项目内记录，避免跨项目混写。",
       switchWarn: "切换研究档案仅影响当前所选范围，不会改变其他窗口或会话已绑定的项目。",
       openOther: "＋ 绑定已有研究档案文件夹",
@@ -490,16 +488,14 @@ BINDING_WIDGET_JS = r"""
       taskLabel: "可选关联研究任务（计划）",
       taskNone: "（暂不关联具体任务）",
       scopeTitle: "应用范围",
-      scopeWindow: "仅本次窗口（默认）",
-      scopeWindowDesc: "仅保存在当前面板内存中，与其他窗口和会话完全隔离。",
       scopeSession: "仅当前会话",
       scopeSessionDesc: "按宿主提供的可靠会话标识保存在本机配置中。",
-      scopeSessionOff: "不可用：当前视图无所属会话（例如全局侧栏入口），默认使用「仅本次窗口」。",
+      scopeSessionOff: "当前视图没有可靠会话标识，无法仅绑定当前会话。可手动指定工作区。",
       scopeWs: "绑定工作区（换新对话自动顺延）",
-      scopeWsDesc: "将研究档案锚定到项目工作区目录，上下文满了新开对话后自动接续同一档案。",
-      scopeWsInherit: "在工作区根目录写入 .research-ledger.json 锚点，新对话自动接续",
-      scopeWsPathPh: "可选：填写独立代码工作区（留空则复用上方目录，并在其下建「研究审阅包」子目录）",
-      scopeWsAutoHint: "留空时将自动以上方目录作为工作区，并在其下生成「研究审阅包」子目录存放 00～08（与代码隔离，AI 交接只需读审阅包）。",
+      scopeWsDesc: "在工作区写入 .research-ledger.json，新对话可自动接续该档案。",
+      scopeWsPathPh: "工作区目录（留空使用上方目录）",
+      scopeWsAutoHint: "留空或与上方目录相同时，在其下新建科研版「研究审阅包」或工程版「项目审阅包」。指定不同工作区时，上方目录须为空或尚不存在。",
+      devSubdir: "项目审阅包",
       archiveSubdir: "研究审阅包",
       scopeWsEmptyErr: "请先选择或填写要锚定的项目工作区目录。",
       confirm: "确认绑定",
@@ -507,15 +503,14 @@ BINDING_WIDGET_JS = r"""
       close: "取消",
       wsMatch: "工作区匹配",
       idPrefix: "档案号：",
-      noLedgers: "尚未配置任何研究档案。请填写下方「研究档案身份证」后生成并生效，或点击绑定已有文件夹。"
+      noLedgers: "已有档案？请直接选择原档案文件夹。"
     };
 
     let state = null;
     let selectedPath = "";
-    let selectedScope = "window";
+    let selectedScope = "workspace";
     let selectedTask = "";
-    let inheritWs = true;
-    let draftWorkspaceRoot = "";
+    let draftWorkspaceRoot = null;
     let showOpenBox = false;
     let showCreateBox = false;
     let draftCreateRoot = "";
@@ -877,16 +872,16 @@ BINDING_WIDGET_JS = r"""
               renderModal(L.emptyNameErr);
               return;
             }
-            const explicitWs = selectedScope === "workspace" ? cleanPathInput(draftWorkspaceRoot || caps.workspace_root || "") : "";
+            const explicitWs = selectedScope === "workspace" ? cleanPathInput(draftWorkspaceRoot) : "";
             let finalLedgerRoot = cleanRoot;
             let finalWsRoot = null;
             if (selectedScope === "workspace") {
-              if (explicitWs) {
+              if (explicitWs && explicitWs !== cleanRoot) {
                 finalWsRoot = explicitWs;
               } else {
                 // Leave workspace empty -> reuse the chosen folder as workspace root and create a clean review-pack subfolder inside it!
                 finalWsRoot = cleanRoot;
-                finalLedgerRoot = joinSubdir(cleanRoot, L.archiveSubdir);
+                finalLedgerRoot = joinSubdir(cleanRoot, draftCreateProfile === "personal-dev" ? L.devSubdir : L.archiveSubdir);
               }
             }
             state = await callBindingTool("binding_create_ledger", {
@@ -895,9 +890,9 @@ BINDING_WIDGET_JS = r"""
               profile_name: draftCreateProfile,
               lang: en ? "en" : "zh",
               scope: selectedScope,
-              inherit_new_sessions: selectedScope === "workspace" ? inheritWs : false,
+              inherit_new_sessions: selectedScope === "workspace",
               workspace_root: finalWsRoot,
-              write_anchor: selectedScope === "workspace" ? inheritWs : false
+              write_anchor: selectedScope === "workspace"
             });
             draftCreateRoot = "";
             draftCreateName = "";
@@ -941,7 +936,7 @@ BINDING_WIDGET_JS = r"""
         modal.appendChild(tSec);
       }
 
-      // Scope selector (default = window; session/workspace ONLY if host supports them)
+      // Workspace requires an explicit confirmation. Session requires a reliable host ID.
       const sSec = document.createElement("div");
       sSec.className = "rl-bind-sec";
       const sTitle = document.createElement("div");
@@ -950,11 +945,10 @@ BINDING_WIDGET_JS = r"""
       sSec.appendChild(sTitle);
 
       const scopeDefs = [
-        { id: "window", enabled: true, title: L.scopeWindow, desc: L.scopeWindowDesc },
-        { id: "session", enabled: Boolean(caps.can_bind_session), title: L.scopeSession, desc: caps.can_bind_session ? L.scopeSessionDesc : L.scopeSessionOff },
-        { id: "workspace", enabled: true, title: L.scopeWs, desc: caps.workspace_root ? (L.scopeWsDesc + " (" + caps.workspace_root + ")") : L.scopeWsDesc }
+        { id: "workspace", enabled: true, title: L.scopeWs, desc: L.scopeWsDesc },
+        { id: "session", enabled: Boolean(caps.can_bind_session), title: L.scopeSession, desc: caps.can_bind_session ? L.scopeSessionDesc : L.scopeSessionOff }
       ];
-      if (!scopeDefs.some((s) => s.id === selectedScope && s.enabled)) selectedScope = "window";
+      if (!scopeDefs.some((s) => s.id === selectedScope && s.enabled)) selectedScope = "workspace";
 
       for (const sd of scopeDefs) {
         const row = document.createElement("div");
@@ -985,15 +979,15 @@ BINDING_WIDGET_JS = r"""
           wsBox.style.flexDirection = "column";
           wsBox.style.gap = "6px";
           wsBox.style.marginTop = "6px";
-          if (!draftWorkspaceRoot && caps.workspace_root) {
-            draftWorkspaceRoot = String(caps.workspace_root);
+          if (draftWorkspaceRoot === null) {
+            draftWorkspaceRoot = String(caps.workspace_root || "");
           }
           const wsRow = document.createElement("div");
           wsRow.className = "rl-bind-path-row";
           const wsInp = document.createElement("input");
           wsInp.id = "rlWorkspaceRootInput";
           wsInp.type = "text";
-          wsInp.placeholder = L.scopeWsPathPh;
+          wsInp.placeholder = showCreateBox ? L.scopeWsPathPh : L.scopeWsEmptyErr;
           wsInp.value = draftWorkspaceRoot;
           wsInp.oninput = () => { draftWorkspaceRoot = wsInp.value; };
           wsRow.appendChild(wsInp);
@@ -1026,21 +1020,13 @@ BINDING_WIDGET_JS = r"""
             wsRow.appendChild(wsBrowse);
           }
           wsBox.appendChild(wsRow);
-          if (showCreateBox && !cleanPathInput(draftWorkspaceRoot || caps.workspace_root || "")) {
+          if (showCreateBox) {
             const autoHint = document.createElement("div");
             autoHint.id = "rlWorkspaceAutoHint";
             autoHint.className = "rl-bind-sub";
             autoHint.textContent = L.scopeWsAutoHint;
             wsBox.appendChild(autoHint);
           }
-          const chkRow = document.createElement("label");
-          chkRow.style.display = "flex"; chkRow.style.alignItems = "center"; chkRow.style.gap = "6px";
-          const cb = document.createElement("input");
-          cb.type = "checkbox"; cb.checked = inheritWs;
-          cb.onchange = () => { inheritWs = cb.checked; };
-          chkRow.appendChild(cb);
-          chkRow.appendChild(document.createTextNode(L.scopeWsInherit));
-          wsBox.appendChild(chkRow);
           txt.appendChild(wsBox);
         }
         row.appendChild(r); row.appendChild(txt);
@@ -1083,7 +1069,7 @@ BINDING_WIDGET_JS = r"""
           cBtn.disabled = !selectedPath;
           cBtn.onclick = async () => {
             try {
-              const wsForSelect = selectedScope === "workspace" ? cleanPathInput(draftWorkspaceRoot || caps.workspace_root || selectedPath || "") : "";
+              const wsForSelect = selectedScope === "workspace" ? cleanPathInput(draftWorkspaceRoot) : "";
               if (selectedScope === "workspace" && !wsForSelect) {
                 renderModal(L.scopeWsEmptyErr);
                 return;
@@ -1092,9 +1078,9 @@ BINDING_WIDGET_JS = r"""
                 ledger_root: selectedPath,
                 scope: selectedScope,
                 task_plan_id: selectedTask || null,
-                inherit_new_sessions: selectedScope === "workspace" ? inheritWs : false,
+                inherit_new_sessions: selectedScope === "workspace",
                 workspace_root: selectedScope === "workspace" ? wsForSelect : null,
-                write_anchor: selectedScope === "workspace" ? inheritWs : false
+                write_anchor: selectedScope === "workspace"
               });
               updatePill();
               backdrop.classList.add("hidden");
@@ -1110,10 +1096,13 @@ BINDING_WIDGET_JS = r"""
     pillBtn.onclick = async () => {
       try {
         state = await callBindingTool("binding_status", {});
+        draftWorkspaceRoot = null;
+        selectedScope = "workspace";
         if (state && state.binding) {
           selectedPath = state.binding.ledger_root || selectedPath;
           selectedTask = state.binding.task_plan_id || "";
-          if (state.binding.scope) selectedScope = state.binding.scope;
+          if (state.binding.scope === "session" && !state.binding.workspace_root) selectedScope = "session";
+          if (state.binding.workspace_root) draftWorkspaceRoot = state.binding.workspace_root;
         }
         renderModal("");
         backdrop.classList.remove("hidden");

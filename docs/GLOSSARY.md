@@ -148,7 +148,7 @@
 | --- | --- | --- | --- |
 | `project_uuid` | 研究档案身份证号 | Archive UUID | 项目名可重复。写入前核对该档案的唯一标识。 |
 | `ledger_id` | 绑定档案标识 | Bound ledger ID | 新档案应与 project_uuid 一致。读取失败时暂停访问。 |
-| `window` | 仅本次窗口 | This window | 只影响当前面板窗口。 |
+| `window` | 面板内部隔离 | Internal panel isolation | 保留旧客户端兼容，界面不再提供该选项。 |
 | `session` | 仅当前会话 | This session | 依赖宿主传递可识别的会话标识。 |
 | `workspace` | 绑定工作区 | Workspace binding | 用户确认后，可由新会话接续同一档案。 |
 | `binding_resume` | 接续已确认档案 | Resume approved binding | 查找工作区锚点或已确认的绑定。不会自动新建项目。 |

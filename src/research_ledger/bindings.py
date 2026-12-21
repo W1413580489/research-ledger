@@ -1,14 +1,10 @@
 """User-local multi-project ledger binding & session/window isolation layer.
 
 Design invariants (anti-cross-project-mix-write):
-1. Binding metadata lives ONLY in the user's private local config directory
-   (outside any research ledger folder), NEVER inside 00~08 or Git repos.
-2. There is NO global "current project" variable: switching a ledger in Window A
-   or Session A NEVER changes Window B or Session B.
-3. Default scope is ephemeral per-window (`window`, in RAM only). Persistent
-   `session` or `workspace` scopes are offered ONLY when the client/transport
-   supplies a reliable official identifier (never guessed, never scraped from
-   client internals, never injected).
+1. Binding records stay private. An approved workspace may contain a UUID anchor.
+2. There is no global current project. Session and panel overrides are isolated.
+3. The panel defaults to a confirmed workspace. Session scope requires a reliable
+   host identifier. Per-window memory is retained for compatibility and isolation.
 4. When unbound or ambiguous in multi-project mode, callers MUST stop before
    any ledger/notes read or write.
 5. Autonomous agents are NEVER allowed to self-bind or infer project ownership.
@@ -424,6 +420,42 @@ class UserBindingStore:
                 self._save_unlocked(data)
             return existed
 
+    def create_and_bind(
+        self, ctx: BindingContext, root: str | Path, *, scope: str,
+        workspace_root: str | Path | None = None, inherit_new_sessions: bool = True,
+        write_anchor: bool = True, **archive: Any,
+    ) -> dict[str, Any]:
+        """Check scope and ownership before creating any archive files."""
+        if scope not in VALID_BINDING_SCOPES:
+            raise ValidationError("不支持的绑定范围")
+        if scope == "session" and not ctx.host_session_id:
+            raise ValidationError("当前客户端未提供可靠的会话标识，无法仅绑定当前会话")
+        if scope == "window" and not ctx.window_id:
+            raise ValidationError("缺少面板标识")
+        if scope == "workspace":
+            path = workspace_root or ctx.host_workspace_root
+            if not path:
+                raise ValidationError("请明确指定工作区目录")
+            ws = normalize_user_path(path)
+            if not ws.is_dir():
+                raise ValidationError(f"工作区目录不存在：{ws}")
+            for directory in _walk_dirs_within_git(ws):
+                anchor = directory / WORKSPACE_ANCHOR_FILENAME
+                if (anchor.exists() or anchor.is_symlink()
+                        or (directory / ".research-lab" / "ledger.sqlite").exists()
+                        or self.get_workspace_binding(directory)):
+                    raise ValidationError(f"工作区已有档案或关联，请先核对已有绑定：{directory}")
+            workspace_root = ws
+        created = self.create_ledger(root, **archive)
+        try:
+            return self.bind(
+                ctx, created["root_path"], scope=scope, workspace_root=workspace_root,
+                inherit_new_sessions=scope == "workspace" and inherit_new_sessions,
+                write_anchor=scope == "workspace" and write_anchor,
+            )
+        except (OSError, ValidationError) as exc:
+            raise ValidationError(f"档案已创建于 {root}，绑定失败，请从已有档案接续：{exc}") from exc
+
     def create_ledger(
         self,
         root_path: str | Path,
@@ -580,9 +612,9 @@ class UserBindingStore:
             effective_ws = str(ws_path)
 
         if scope == "window" and not ctx.window_id:
-            raise ValidationError("使用「仅本次窗口」范围时缺少窗口标识（window_id）")
+            raise ValidationError("缺少面板标识（window_id）")
         if scope == "session" and not ctx.host_session_id:
-            raise ValidationError("当前客户端未提供可靠的会话标识，无法保存会话级绑定；请使用「仅本次窗口」")
+            raise ValidationError("当前客户端未提供可靠的会话标识，无法保存会话级绑定；请明确选择工作区或在有会话标识的对话中重试")
         if scope == "workspace" and not effective_ws:
             raise ValidationError("使用「工作区持久化」范围时请先选择或填写工作区目录")
 
@@ -633,8 +665,10 @@ class UserBindingStore:
                     record["anchor_file"] = str(anchor_file)
                 data = self._load_unlocked()
                 data["workspace_bindings"][effective_ws] = record
-                # Also bind the active host session (if any) when user picks an explicit workspace in a client without MCP roots
-                if ctx.host_session_id and inherit_new_sessions and not ctx.host_workspace_root:
+                # An earlier session override must not shadow an explicit workspace choice.
+                if ctx.host_session_id and inherit_new_sessions and ctx.host_workspace_root == effective_ws:
+                    data["session_bindings"].pop(ctx.host_session_id, None)
+                elif ctx.host_session_id and inherit_new_sessions and not ctx.host_workspace_root:
                     data["session_bindings"][ctx.host_session_id] = {
                         **record,
                         "scope": "session",
@@ -670,7 +704,7 @@ class UserBindingStore:
             info = inspect_ledger_dir(rp, allow_notes_only=allow_notes_only)
             if not info["usable"]:
                 continue
-            if target in (info.get("project_uuid"), info.get("ledger_id"), item.get("ledger_id")):
+            if target in (info.get("project_uuid"), info.get("ledger_id")):
                 return info
         return None
 
@@ -746,7 +780,7 @@ class UserBindingStore:
                 wb = self.get_workspace_binding(d)
                 if wb is not None:
                     info = inspect_ledger_dir(wb["ledger_root"], allow_notes_only=allow_notes_only)
-                    if info["usable"]:
+                    if info["usable"] and info["ledger_id"] == wb.get("ledger_id"):
                         matched_info = info
                         anchor_type = "workspace_binding"
                         matched_ws = str(d)
@@ -760,7 +794,7 @@ class UserBindingStore:
                 "workspace_root": str(ws),
                 "message": (
                     f"工作区 {ws} 尚未建立已确认的研究档案锚点（无 .research-ledger.json、无同目录账本、无工作区绑定）。"
-                    "请由用户在插件面板中选择或新建研究档案。"
+                    "请用户选择已有档案，或在明确要求建档后按引导创建。"
                 ),
             }
 
@@ -807,6 +841,8 @@ class UserBindingStore:
                     "window_id": ctx.window_id,
                 }
 
+        if bound_scope == "none" and existing and existing.get("scope") == "workspace":
+            bound_scope = "workspace"
         if bound_scope == "none":
             return {
                 "resumed": False,
@@ -899,6 +935,8 @@ class UserBindingStore:
         if not info["usable"]:
             return None, f"此前绑定的账本目录不可用或尚未初始化：{candidate['ledger_root']}"
 
+        if candidate.get("ledger_id") and candidate["ledger_id"] != info["ledger_id"]:
+            return None, "已绑定目录的档案标识发生变化，请重新核对"
         # Refresh live project_name / lang / plans read-only
         candidate["project_name"] = info["project_name"]
         candidate["lang"] = info["lang"]

@@ -4,7 +4,33 @@
 
 ---
 
-## 0. 安装与交互选配（1 分钟）
+## 0. 选择一种安装方式
+
+### WorkBuddy / TraeWork 桌面预览包
+
+解压本次构建的客户端预览包，在解压目录运行下列命令（Windows 可把 `python3` 换成 `py -3.12`）。
+
+```sh
+python3 install.py install
+python3 install.py check
+```
+
+按[桌面指南](DESKTOP_ZH.md)导入 `local-mcp.json`，上传内层 `research-ledger.zip`。安装检查只验证本机服务。已有账本且希望长期只用它时，改用 `python3 install.py install --fixed-root "/path/to/archive"`。固定模式直接核对档案身份，跳过建档。
+
+### 在多项目模式下建档或接续
+
+1. 在项目根目录里说「帮我建立科研版账本」。按问答卡片填写缺失项，或直接回复「项目名叫草莓病斑识别研究，在当前目录新建研究审阅包，绑定当前工作区」。想做工程开发可改选工程版。取消后不会继续建档。
+2. 若客户端支持 MCP Apps，也可在插件中打开「研究档案身份证」。图中两个目录相同，确认后新档案会放在 `D:\Projects\Strawberry\研究审阅包`。工程版默认子目录是 `项目审阅包`。若分别指定目录，档案目录须为空或尚不存在。
+3. **绑定工作区** 会在父工作区写入 `.research-ledger.json`。新开对话后说「接续这个工作区的账本，告诉我项目名称和 UUID」。和建档时的结果比对，一致后再写入。若只想临时查看另一个项目，选 **仅当前会话**。没有可靠会话标识时此项禁用。
+4. **已有档案** 用「绑定已有研究档案文件夹」选择含 `.research-lab` 的档案目录，再指定工作区。若找不到原档案或 UUID 不符，停止写入并检查路径。没有可用面板或宿主上下文时，见[命令行接续方式](DESKTOP_ZH.md)。
+
+<img src="images/archive-setup-zh.png" width="500" alt="插件首次建档，工作区和存放目录相同，工作区绑定已选中">
+
+*Edge 中运行的插件面板，使用模拟宿主和示例数据。WorkBuddy 和 TraeWork 的原生问题卡片及面板仍待实机验证。*
+
+已完成建档可跳到第 2 步，将下文的 `./my-study` 换成**实际档案目录**。桌面包的 `lab` 路径见安装输出。
+
+### 从源码安装并使用独立账本
 
 ```bash
 git clone https://github.com/W1413580489/research-ledger.git
@@ -44,27 +70,25 @@ lab --root ./my-study init \
 
 > 如果是个人软件开发项目，只需把 `--profile` 改成 `personal-dev`；想要纯英文文档把 `--lang` 改成 `en`。
 
-初始化完成后，目录里会自动生成 `00~08` 骨架和 `TIMELINE.md`。**平时人机协作只盯一个入口文件：`08-当前研究进度.md`。**
+科研版从 `08-当前研究进度.md` 接续，工程版从 `06-当前项目进度.md` 接续，两者都要核对 `TIMELINE.md`。
 
-### 第 2 步：记录实验草稿与实验批次（零额外模型调用）
+### 第 2 步：登记实验计划和批次
 
-让 Agent A 在 `04` 草稿区拟定实验计划，并在实验跑完后自动入账：
+将以下示例保存为 UTF-8 文件 `plan.json`，使用前核对计划 ID 并替换为实际研究内容。
 
-```bash
-# 在 04 草稿区新建/迭代实验方案（无需审批）
-lab --root ./my-study draft-plan --plan-id plan-k8 --title "候选池 k=8 消融"
-
-# 跑完实验后登记批次与指标结论（指标默认状态为「未核准」）
-lab --root ./my-study record-batch --batch-id batch-01 --plan-id plan-k8 --status finished --verify verified
-lab --root ./my-study record-claim \
-  --pool suite-a --comparison "k=8 vs k=4" --metric recall \
-  --value "84.0%" --batch-id batch-01 --evidence-id ev-run01
+```json
+{"plan_id":"plan-k8","title":"候选池 k=8 消融","is_exploratory":true,"dataset_ref":"suite-a","protocol_ref":"proto-v1"}
 ```
 
-如果你在 `evidence/runs/` 下按规范输出了 `run_manifest.json`，任务结束直接跑一行自动对账即可：
+```bash
+lab --root ./my-study draft-plan --input plan.json
+```
+
+实验实际运行后，按[清单示例](../src/research_ledger/data/templates/references/examples.md)把证据和 `run_manifest.json` 放到档案的 `evidence/runs/<批次>/` 下。Agent 提交使用 `pending_verify`，对账后核对批次和证据，再按实际结果填入结论。以下最后一行只查看参数。
 
 ```bash
 lab --root ./my-study reconcile
+lab --root ./my-study record-claim --schema
 ```
 
 ### 第 3 步：无打扰提交关键决策，人工一键审批
@@ -81,7 +105,7 @@ lab --root ./my-study propose \
   --payload-json '{"dataset_ref":"suite-a@v1","protocol_ref":"proto-v1"}'
 ```
 
-你随时在本地终端打开零端口审批面板（或在 Antigravity 侧边栏打开 **Proposal Review** 面板），一键批准、微调、暂缓或丢弃：
+Agent 会话里的候选决策面板仅供查看。由人工在本地终端审阅、编辑、批准、暂缓或丢弃：
 
 ```bash
 lab --root ./my-study review

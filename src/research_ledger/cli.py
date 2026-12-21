@@ -570,12 +570,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_bind = sub.add_parser(
         "bind",
-        help="Manage user-local multi-project ledger registry & workspace bindings (never written inside project directories)",
+        help="Manage user-local multi-project ledger registry & workspace bindings (workspace anchors may be written inside projects)",
     )
     s_bind.add_argument("--bindings-dir", default=None, help="Override user-private bindings directory")
     bind_sub = s_bind.add_subparsers(dest="bind_cmd", required=True)
     bind_sub.add_parser("status", help="Show user-local bindings.json path, known ledgers, and active session/workspace bindings")
     bind_sub.add_parser("list", help="List known ledger folders with live read-only status")
+    create = bind_sub.add_parser("create", help="Create an empty-target archive and persist its approved workspace anchor")
+    create.add_argument("--workspace", required=True)
+    create.add_argument("--ledger", required=True)
+    create.add_argument("--name", required=True)
+    create.add_argument("--profile", required=True, choices=["academic-research", "personal-dev"])
+    create.add_argument("--lang", default="zh", choices=["zh", "en"])
+    create.add_argument("--objective", default="")
+    create.add_argument("--plan", default="")
     b_add = bind_sub.add_parser("add", help="Register an existing initialized ledger folder in the local picker")
     b_add.add_argument("path", help="Path to an initialized research ledger folder")
     b_rm = bind_sub.add_parser("remove", help="Remove a folder from the local picker (never deletes ledger files)")
@@ -622,6 +630,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.bind_cmd == "list":
             _json_out({"bindings_path": str(store.bindings_path), "known_ledgers": store.list_known_ledgers()})
+            return 0
+        if args.bind_cmd == "create":
+            _json_out(store.create_and_bind(
+                BindingContext(), args.ledger, scope="workspace", workspace_root=args.workspace,
+                project_name=args.name, profile_name=args.profile, lang=args.lang,
+                objective_summary=args.objective, plan_summary=args.plan,
+            ))
             return 0
         if args.bind_cmd == "add":
             _json_out(store.register_ledger(args.path))

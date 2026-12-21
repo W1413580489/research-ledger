@@ -2,7 +2,13 @@
 
 ## 初始化或接续
 
-多项目插件在面板建档。仅当用户明确要求在指定全新空目录创建独立本地档案时，使用 `lab --root "新目录" init --name "名称" --objective "目标" --plan "初始计划" --lang zh`。先检查目录，遇到已有文件不要初始化。init 不代替面板绑定。后续按主说明核对 UUID。非空的代码工作区应使用独立的空审阅包目录。
+确认项目名、模板和空目标目录（或尚不存在的新目录），核实原工作区和绑定意愿。用户同意持久化后，用与本机 MCP 共用登记目录的配套 CLI 执行：
+
+`lab bind create --workspace "原工作区绝对路径" --ledger "目标目录绝对路径" --name "项目名" --profile academic-research --lang zh`
+
+工程版改用 personal-dev。自定义登记目录时把 --bindings-dir 放在 bind 后、create 前。目标和计划可用 --objective、--plan 提供，缺省为待补充占位，不代表用户已确定。随后从**原工作区**调用 binding_resume，核对返回的名称、ledger_id 与建档结果和 get_current_status 的 meta.project_uuid，再读科研 08 或工程 06 及 TIMELINE.md。已建档但绑定失败时保留目录，提示在面板关联已有档案，禁止重复初始化。远程服务、旧 CLI 或登记目录不一致时改由用户在面板完成。无会话和窗口且无匹配宿主工作区时不能声称 MCP 已接续。
+
+用户明确要求独立本地建档时，先核查空目录，再用 `lab --root "新目录" init --name "名称" --objective "目标" --plan "初始计划" --profile academic-research --lang zh`，不绑定父工作区。仅当前会话不会写工作区关联，但档案本身仍保存在磁盘，同目录账本可被再次发现。
 
 ## 计划与授权
 

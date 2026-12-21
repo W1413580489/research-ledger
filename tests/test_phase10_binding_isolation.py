@@ -24,6 +24,7 @@ from research_ledger import (
     UserBindingStore,
     ValidationError,
 )
+from research_ledger.bindings import BindingContext
 from research_ledger.cli import main as cli_main
 from research_ledger.mcp_server import (
     MCP_APP_URI,
@@ -570,7 +571,9 @@ function findAll(node, pred, out = []) {
         } else if (nm === "binding_select") {
           assert.ok(a._window_id && a._window_id.startsWith("win-"));
           assert.ok(a._panel_token && a._panel_token.startsWith("rlp-"));
-          assert.equal(a.scope, "window");
+          assert.equal(a.scope, "workspace");
+          assert.equal(a.workspace_root, ledgerRoot);
+          assert.ok(a.inherit_new_sessions && a.write_anchor);
           bound = true;
           result = {
             structuredContent: {
@@ -639,7 +642,13 @@ function findAll(node, pred, out = []) {
   opt.onclick();
   const confirmBtn = findAll(body, el => el.tagName === "BUTTON" && el.textContent === "确认绑定")[0];
   assert.ok(confirmBtn && confirmBtn.disabled === false);
+  assert.ok(findAll(body, el => el.tagName === "INPUT" && el.value === "session")[0].disabled);
   await confirmBtn.onclick();
+  assert.ok(!calls.some(m => m.params && m.params.name === "binding_select"));
+  const workspace = findAll(body, el => el.id === "rlWorkspaceRootInput")[0];
+  workspace.value = ledgerRoot;
+  workspace.oninput();
+  await findAll(body, el => el.tagName === "BUTTON" && el.textContent === "确认绑定")[0].onclick();
   await tick(); await tick();
 
   const toolCalls2 = calls.filter(m => m.method === "tools/call").map(m => m.params.name);
@@ -773,9 +782,12 @@ function findOne(node, pred) {
         } else if (nm === "binding_create_ledger") {
           assert.ok(a._window_id && a._window_id.startsWith("win-"));
           assert.ok(a._panel_token && a._panel_token.startsWith("rlp-"));
-          assert.equal(a.ledger_root, targetDir);
+          assert.equal(a.workspace_root, targetDir);
+          assert.ok(a.ledger_root.endsWith("研究审阅包"));
+          assert.equal(a.inherit_new_sessions, true);
+          assert.equal(a.write_anchor, true);
           assert.equal(a.project_name, "草莓病斑识别研究");
-          assert.equal(a.scope, "window");
+          assert.equal(a.scope, "workspace");
           assert.equal(a.objective_summary, undefined);
           assert.equal(a.plan_summary, undefined);
           createdPayload = a;
@@ -1489,8 +1501,11 @@ function findOne(node, pred) {
   await tick(); await tick(); await tick();
   // Select workspace scope radio, leave workspace input empty, fill project folder & name
   const wsRadio = findOne(body, el => el.tagName === "INPUT" && el.value === "workspace");
-  assert.ok(wsRadio);
-  wsRadio.onchange();
+  assert.ok(wsRadio.checked);
+  assert.equal(findOne(body, el => el.tagName === "INPUT" && el.value === "window"), null);
+  const profile = findOne(body, el => el.id === "rlIdProfileSelect");
+  profile.value = "personal-dev";
+  profile.onchange();
   assert.ok(findOne(body, el => el.id === "rlWorkspaceAutoHint"), "Auto subfolder hint must be visible");
   findOne(body, el => el.id === "rlIdRootInput").value = projDir;
   findOne(body, el => el.id === "rlIdNameInput").value = "单目录项目";
@@ -1498,7 +1513,7 @@ function findOne(node, pred) {
   await tick();
   assert.ok(createdArgs !== null);
   assert.equal(createdArgs.workspace_root, projDir);
-  assert.ok(createdArgs.ledger_root.endsWith("研究审阅包"), "Expected ledger_root inside 研究审阅包 subfolder: " + createdArgs.ledger_root);
+  assert.ok(createdArgs.ledger_root.endsWith("项目审阅包"), "Expected ledger_root inside 项目审阅包 subfolder: " + createdArgs.ledger_root);
   assert.equal(createdArgs.write_anchor, true);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
@@ -1542,3 +1557,67 @@ function findOne(node, pred) {
     )["result"]["structuredContent"]
     assert resumed["resumed"] is True
     assert Path(resumed["binding"]["ledger_root"]).resolve() == (code_proj / "研究审阅包").resolve()
+
+
+@pytest.mark.parametrize("profile, folder", [("academic-research", "研究审阅包"), ("personal-dev", "项目审阅包")])
+def test_cli_create_and_resume_from_parent(tmp_path, capsys, profile, folder):
+    ws, registry = tmp_path / "code", tmp_path / "private"
+    ws.mkdir()
+    (ws / "source.txt").write_bytes(b"existing")
+    args = ["bind", "--bindings-dir", str(registry), "create", "--workspace", str(ws),
+            "--ledger", str(ws / folder), "--name", "示例", "--profile", profile]
+    assert cli_main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    anchor = (ws / ".research-ledger.json").read_bytes()
+    assert json.loads(anchor)["project_uuid"] == result["ledger_id"]
+    assert (ws / "source.txt").read_bytes() == b"existing"
+    assert (ws / folder / "TIMELINE.md").is_file()
+    for session in ("first", "second"):
+        srv = LedgerMCPServer(None, mode="full", binding_mode="explicit", bindings_dir=registry)
+        meta = {"openai/session": session}
+        resume = _rpc_tool(srv, "binding_resume", {"workspace_path": str(ws)}, meta=meta)
+        assert resume["result"]["structuredContent"]["binding"]["ledger_id"] == result["ledger_id"]
+        status = _rpc_tool(srv, "get_current_status", meta=meta)["result"]["structuredContent"]
+        assert status["meta"]["project_uuid"] == result["ledger_id"]
+    store = UserBindingStore(config_dir=registry)
+    host = BindingContext(host_workspace_root=str(ws.resolve()))
+    assert store.resume_from_workspace(host, ws)["scope"] == "workspace"
+    with pytest.raises(ValidationError):
+        store.create_and_bind(host, ws / "other", scope="workspace", project_name="other")
+    assert not (ws / "other").exists()
+    assert (ws / ".research-ledger.json").read_bytes() == anchor
+
+
+def test_create_scope_checks_precede_disk_writes(tmp_path):
+    store = UserBindingStore(config_dir=tmp_path / "registry")
+    target = tmp_path / "archive"
+    ctx = BindingContext(window_id="panel")
+    for scope in ("session", "workspace", "invalid"):
+        with pytest.raises(ValidationError):
+            store.create_and_bind(ctx, target, scope=scope, project_name="demo")
+        assert not target.exists()
+    target.mkdir()
+    (target / ".hidden").write_bytes(b"keep")
+    with pytest.raises(ValidationError):
+        store.create_and_bind(ctx, target, scope="workspace", workspace_root=tmp_path, project_name="demo")
+    assert list(target.iterdir()) == [target / ".hidden"]
+    assert not (tmp_path / ".research-ledger.json").exists()
+    session = BindingContext(host_session_id="one")
+    store.create_and_bind(session, tmp_path / "temporary", scope="session", project_name="demo")
+    assert store.resolve(session)[0]["project_name"] == "demo"
+    assert store.resolve(BindingContext(host_session_id="two"))[0] is None
+    assert not store.list_all_bindings()["workspace_bindings"]
+    assert not (tmp_path / "temporary" / ".research-ledger.json").exists()
+
+
+def test_workspace_choice_replaces_only_current_session_override(tmp_path):
+    store = UserBindingStore(config_dir=tmp_path / "registry")
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+    one = BindingContext(host_session_id="one", host_workspace_root=str(ws.resolve()))
+    two = BindingContext(host_session_id="two", host_workspace_root=str(ws.resolve()))
+    store.create_and_bind(one, tmp_path / "old", scope="session", project_name="old")
+    store.bind(two, tmp_path / "old", scope="session")
+    store.create_and_bind(one, ws / "new", scope="workspace", project_name="new")
+    assert store.resolve(one)[0]["project_name"] == "new"
+    assert store.resolve(two)[0]["project_name"] == "old"

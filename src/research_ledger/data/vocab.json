@@ -252,9 +252,9 @@
         "note": "新档案应与 project_uuid 一致。读取失败时暂停访问。"
       },
       "window": {
-        "zh": "仅本次窗口",
-        "en": "This window",
-        "note": "只影响当前面板窗口。"
+        "zh": "面板内部隔离",
+        "en": "Internal panel isolation",
+        "note": "保留旧客户端兼容，界面不再提供该选项。"
       },
       "session": {
         "zh": "仅当前会话",

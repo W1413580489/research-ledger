@@ -53,11 +53,27 @@
 
 批次 summary 可增加 validation_scope（多选，例如 automated、simulated、real_client、real_device、production、manual）和 validation_note（覆盖范围与未测条件）。两者不参与实验参数比较，不代替工件校验、结论边界或发布许可。缺失显示“未标注”。旧工程档案升级后在已核对身份的目标账本运行 lab render，06 刷新，03 仅追加。已安装的客户端 Skill 需同步更新。
 
-### 0.4.0 多项目隔离与跨对话接续
+### 0.4.2 第一次建档，先告诉 AI 你要做什么
 
-首次打开插件面板时，系统会自动弹出「研究档案身份证」，供你选择已有档案，或用空目录、项目名与模板新建档案（未绑定前硬拦截全部读写，返回 `LEDGER_UNBOUND`，防止跨项目混写）。
+[下载 0.4.2 桌面预览包](https://github.com/W1413580489/research-ledger/releases/tag/v0.4.2)
 
-应用范围支持**仅本次窗口（默认）**、**仅当前会话**（需客户端通过官方协议提供会话标识）或**绑定工作区**。工作区经用户确认后，换新对话时 Agent 可调用 `binding_resume` 核对锚点并自动接续同一档案；本机也支持通过 `lab bind add / list / status / workspace` 管理多项目登记列表。
+启用多项目服务和研究账本 Skill 后，在项目目录里说：
+
+> 帮我给当前项目建立科研版账本，项目名叫「草莓病斑识别研究」。
+
+AI 只补问缺少的信息。宿主提供问答卡片时可以点选，也可以用文字回复「在当前目录下新建研究审阅包，绑定当前工作区」。已有档案时，请直接说「接续这个工作区的已有账本」。
+
+支持 MCP Apps 的客户端还可以打开插件面板，在「研究档案身份证」中选择目录、名称和模板。下图中两个路径相同，科研档案将存入工作区下的 `研究审阅包`，工程版则存入 `项目审阅包`。
+
+<p align="center"><img src="docs/images/archive-setup-zh.png" width="520" alt="研究档案身份证首次设置，科研版模板，默认绑定工作区"></p>
+
+*Edge 运行插件面板的实际截图，使用模拟宿主和示例数据。宿主原生问答卡片的外观与可用性因客户端而异。*
+
+- **绑定工作区（默认）** 会在确认后写入 `.research-ledger.json`。换新对话后从原工作区接续，核对项目名和 UUID。
+- **仅当前会话** 适合临时查看，需要可靠的会话标识。它不写工作区关联，已创建的档案仍保存在磁盘。
+
+[首次建档和接续教程](docs/TUTORIAL_ZH.md) · [WorkBuddy / TraeWork 桌面预览包](docs/DESKTOP_ZH.md) · [客户端兼容性](docs/CLIENT_SETUP.md#desktop-preview-compatibility)
+
 
 ---
 
@@ -193,7 +209,7 @@
 | **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --multi-project --mode full --with-review --out-dir ...`（模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 会话只读；独立 `human_approver` HTTP 通道可审批）+ 本地桌面 `lab review --gui` / 终端 `lab review` |
 | **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | [本地插件](plugins/codex/README.md)（`plugins/codex/build_local.py`）或 `lab setup-client codex`（`config.toml` + `AGENTS.md`） | 插件支持 MCP Apps 只读查看待审卡；审批走服务端 `403` 防护 + 本地桌面 `lab review --gui` / 终端 `lab review` / Git PR |
 | **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps 面板（Agent 会话只读查看）+ 本地桌面 `lab review --gui` / 终端 `lab review` |
-| **WorkBuddy / TraeWork 桌面** | `stdio` / Streamable HTTP / 本机回环 | [`lab setup-client traework`](docs/DESKTOP_ZH.md) / `lab setup-client workbuddy`（自定义连接器）或 `lab note ui --open` / `lab review-ui --open` | 笔记与复盘可在本机浏览器侧栏打开（不含审批）；人工审批走 `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / TraeWork 桌面预览** | 本机 stdio | [解压并运行 `python3 install.py install`](docs/DESKTOP_ZH.md)，可无账本安装 | 默认多项目，可固定已有档案。原生问答、面板和客户端导入待实机验证 |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae`（`.trae/mcp.json`） | 本地桌面 `lab review --gui` / 终端 `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness`（`cordis.patch.yml`） | 本地桌面 `lab review --gui` / 终端 `lab review` / Git PR |
 | **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | 本地桌面 `lab review --gui` / 终端 `lab review` / Git PR |
@@ -216,7 +232,9 @@ pip install -e .
 python examples/run_demo.py
 ```
 
-### 2. 0.4.0 插件接入与新工作流命令
+### 2. 插件接入与建档
+
+使用本次构建的 WorkBuddy 或 TraeWork 预览包时，可跳过源码安装，直接按[桌面指南](docs/DESKTOP_ZH.md)导入配置和技能。旧安装器可能要求已有账本。
 
 安装上面的 Python 包后，按需接入插件：
 

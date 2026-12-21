@@ -95,9 +95,22 @@ Paste the generated JSON into TRAE Settings > MCP or `<project>/.trae/mcp.json` 
 
 ---
 
+### Desktop preview compatibility
+
+Use a preview built from this revision. Follow the [English installer guide](DESKTOP.md) or [中文安装指南](DESKTOP_ZH.md). The installer creates a local stdio configuration. Import the connector and skill separately.
+
+| Client | Documented host capability | What to expect from this preview |
+| --- | --- | --- |
+| WorkBuddy | [Custom connectors](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector). [CodeBuddy release notes](https://www.codebuddy.cn/docs/cli/release-notes/v2.168.0) describe AskUserQuestion for certain WorkBuddy subagents. | Try the skill in a new test workspace. If no question controls appear, reply in text. The exact three-question card and MCP Apps panel are unverified. |
+| TraeWork | [Local MCP configuration](https://docs.trae.cn/work_remote-mcp-server) and [skills](https://docs.trae.cn/work_skills). | Start with text. Native question availability and the MCP Apps panel remain unverified. |
+
+**Test boundary.** The package tests exercise installation, local stdio and a simulated session identifier. The README screenshots use the actual plugin UI in Edge with a simulated host. Neither check establishes client import, automatic question rendering or real session continuity.
+
+**Host acceptance checklist.** Record client version, mode and OS. Import the matching connector and skill, request a new archive, cancel once and verify no project was created. Then confirm a test workspace, restart the chat and compare UUIDs. Check session isolation with a second archive if a session ID is available. Record native questions, plain text and embedded panel support separately. If the host provides no usable binding context, choose a fixed archive explicitly.
+
 ### TraeWork Desktop
 
-Run `lab --root /absolute/project setup-client traework`. Paste the JSON in Settings → MCP → Local → Create → Manual configuration. See [desktop validation](DESKTOP_ZH.md).
+For source installs run `lab setup-client traework --multi-project --mode full --with-review`. To pin an existing archive use `lab --root /absolute/project setup-client traework`. Paste the JSON in Settings → MCP → Local → Create → Manual configuration. See [desktop validation](DESKTOP_ZH.md).
 
 ## 4. WorkBuddy Desktop and CodeBuddy Code Web UI
 
@@ -106,7 +119,7 @@ For manual WorkBuddy use, open a local browser window as described in section 8.
 For [CodeBuddy Code](https://www.codebuddy.cn/docs/cli/mcp), install the generated server entry in `~/.codebuddy/.mcp.json` or project `.mcp.json`. Enable the server in the Web UI and invoke `note_open` or `review_open`. Keep interactive tool permissions enabled. An authorization refusal must leave the draft intact.
 
 ```bash
-lab --root /path/to/project setup-client workbuddy --transport stdio
+lab setup-client workbuddy --multi-project --mode full --with-review --transport stdio
 lab --root /path/to/project setup-client codebuddy --mode full --with-review
 ```
 
@@ -210,18 +223,20 @@ To prevent cross-project mix-writes when a single installed plugin serves multip
 ### Core Isolation Guarantees
 1. **Unbound = Hard Stop**: In `--multi-project` mode, no ledger is bound by default. Any read/write tool call without an explicit binding returns `LEDGER_UNBOUND` (`-32010`) before touching any SQLite DB or note file.
 2. **No Global Current Project**: Switching ledgers in Window A or Session A never alters Window B or Session B.
-3. **Default Scope = This Window Only (`window`)**: Stored strictly in RAM per panel instance (`_window_id`). Persistent `session` or `workspace` scopes are offered **only** when the host supplies a reliable official identifier (never scraped from internal client DBs, never injected).
+3. **Workspace by default**. Confirm the host workspace or enter one manually. Session-only binding requires a reliable host session ID. In-memory window isolation remains available to legacy clients.
 4. **No Agent Self-Binding (Safe `binding_resume` Only)**: Autonomous agents are blocked (`403 Forbidden`) from calling `binding_select` / `binding_unbind` / `binding_create_ledger`. In a new conversation inside an already-anchored project workspace, an agent may call `binding_resume(workspace_path)` to automatically resume the user-approved archive (via `.research-ledger.json` `project_uuid` anchor, same-directory `.research-lab`, or local `workspace_bindings`) — it can never create archives, bind unanchored folders, or hijack an already-bound conversation.
-5. **Zero Pollution of `00~08` & Git**: All known-ledger lists and session/workspace bindings live in the user-local private runtime directory (`bindings.json`), never inside any project folder.
+5. **Private registry**. The registry stays in local `bindings.json`. Workspace confirmation writes a portable `.research-ledger.json` anchor in the chosen workspace.
+
+For a new workspace association with explicit user consent, use the local CLI sharing the MCP registry. Running `lab bind create --workspace "." --ledger "./research-archive" --name "Study" --profile academic-research --lang en` initializes the archive and anchors the original workspace. If the server uses a custom registry, add `--bindings-dir PATH` between `bind` and `create`. Resume from the workspace and check the returned UUID against `get_current_status`. If activation fails, open the existing archive through the panel before attempting further writes.
 
 ### Official Client Context & Binding Matrix
 
 | Client / Transport | Reliable Project-Level Config | Official Session / Workspace Context | Recommended Mode |
 | --- | --- | --- | --- |
-| **Codex Desktop / CLI (Local Plugin)** | Optional (`.codex/config.toml` per repo) | `_meta["openai/session"]` is optional and not guaranteed on every call; never assumed present | Default plugin uses `--multi-project` with `window` scope default (upgrades to `session` only when host sends `_meta["openai/session"]`) |
+| **Codex Desktop / CLI (Local Plugin)** | Optional (`.codex/config.toml` per repo) | `_meta["openai/session"]` is optional and not guaranteed on every call; never assumed present | Default plugin uses `--multi-project` with workspace selected by default and session available when supported |
 | **Streamable HTTP (`2025-03-26`)** | Server startup (`--root` or `--multi-project`) | Standard `Mcp-Session-Id` header per initialized client session | Supports strict per-`Mcp-Session-Id` session binding in `--multi-project` mode |
 | **Claude Code / Cursor / TRAE IDE / CodeBuddy Code** | Native project-level `.mcp.json` / `.cursor/mcp.json` / `.trae/mcp.json` | Standard MCP `roots` (deprecated in mid-2026 spec; optional suggestion only, never auto-writes) | Project-level `--root /path/to/ledger` OR user-level `--multi-project` with explicit picker / `lab bind` |
-| **Antigravity** | Native plugin under `~/.gemini/config/plugins/<name>/` (auto-discovered, zero `config.json` hand-edits, zero hooks) | Official `_meta["antigravity.google/conversation_id"]` enables strict per-conversation (`仅当前会话`) binding in conversation `aux_pane` / inline views; global sidebar views safely fall back to `仅本次窗口` | Recommended: `--multi-project` (default in `plugins/antigravity/*`); `--root` only for single-repo dedicated install |
+| **Antigravity** | Native plugin under `~/.gemini/config/plugins/<name>/` (auto-discovered, zero `config.json` hand-edits, zero hooks) | Official `_meta["antigravity.google/conversation_id"]` enables strict per-conversation (`仅当前会话`) binding in conversation `aux_pane` / inline views; views without a conversation ID disable session-only binding | Recommended: `--multi-project` (default in `plugins/antigravity/*`); `--root` only for single-repo dedicated install |
 | **WorkBuddy / TraeWork (Local Browser)** | Bound per loopback instance (`project_id` verified on every request) | Dedicated `127.0.0.1` service per project root via `lab --root <dir> note ui` / `review-ui` | Already project-isolated by `project_id` |
 | **DeepSeek Harness (`dsh`)** | Profile-scoped `cordis.patch.yml` | No assumed session ID; relies on explicit URL / `Mcp-Session-Id` | Dedicated HTTP server per project or `--multi-project` with `Mcp-Session-Id` |
 

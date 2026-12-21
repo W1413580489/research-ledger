@@ -37,7 +37,7 @@ def build(out):
             package = out / f"research-ledger-{client}-{VERSION}-preview.zip"
             with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as kit:
                 kit.writestr("client.txt", client)
-                for item in [wheel, HERE / "install.py", ROOT / "LICENSE", ROOT / "docs/DESKTOP_ZH.md", *skills]:
+                for item in [wheel, HERE / "install.py", ROOT / "LICENSE", ROOT / "docs/DESKTOP_ZH.md", ROOT / "docs/DESKTOP.md", *skills]:
                     kit.write(item, item.name)
             hashes.append(f"{sha256(package.read_bytes()).hexdigest()}  {package.name}")
         (out / "SHA256SUMS").write_text("\n".join(hashes) + "\n", encoding="ascii")

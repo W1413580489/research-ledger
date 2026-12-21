@@ -53,11 +53,27 @@ For personal-dev, reserve save_discussion for plans and consensus. Record each a
 
 Batch summary accepts optional validation_scope tags (automated, simulated, real_client, real_device, production, manual) and validation_note for coverage and limitations. They are excluded from parameter comparisons and grant no approval. Missing fields display as Unspecified. After upgrading, run lab render against the verified project to refresh 06 and append history to 03. Update installed client Skills separately.
 
-### Multi-Project Isolation & Workspace Resume in 0.4.0
+### 0.4.2 Create your first archive in chat
 
-When opening a plugin panel for the first time, the **Research Archive Identity Card** lets you select an existing archive or create a new one with an empty folder, project name, and profile (all reads/writes are blocked with `LEDGER_UNBOUND` until bound to prevent cross-project mix-writes).
+[Download the 0.4.2 desktop previews](https://github.com/W1413580489/research-ledger/releases/tag/v0.4.2)
 
-You can scope the binding to **This Window Only (default)**, **This Session Only** (when the host provides an official session ID), or **Bind Workspace**. Once a workspace anchor is user-approved, agents in new conversations call `binding_resume` to verify and resume the same archive automatically. Locally, you can also manage known archives via `lab bind add / list / status / workspace`.
+With the multi-project server and Research Ledger skill enabled, open the project folder and ask:
+
+> Create a research archive for this project called “Strawberry lesion study.”
+
+The assistant asks only for missing details. Use the host’s question cards if available, or reply in text: “Create a research-archive subfolder and bind this workspace.” If you already have an archive, ask to resume it instead.
+
+In an MCP Apps host, you can also open a plugin panel and use the Research Archive Identity Card. With both paths set to the same folder as shown, the English panel creates a `research-archive` subfolder for research or `project-archive` for engineering.
+
+<p align="center"><img src="docs/images/archive-setup-en.png" width="520" alt="First-time archive setup with the research template and workspace binding selected"></p>
+
+*Screenshot of the plugin running in Edge with a simulated host and sample data. Native question cards vary by client and mode.*
+
+- **Workspace binding (default)** writes `.research-ledger.json` after confirmation. Reopen the original workspace in a new chat and verify the project name and UUID.
+- **Current session only** requires a reliable session ID. It leaves workspace associations unchanged. Files you create remain on disk.
+
+[First-time setup and resume](docs/TUTORIAL.md) · [WorkBuddy / TraeWork desktop previews](docs/DESKTOP.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-preview-compatibility)
+
 
 ---
 
@@ -193,7 +209,7 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 | **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --multi-project --mode full --with-review --out-dir ...` (Modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on dedicated `human_approver` HTTP channel) + Desktop `lab review --gui` / Terminal `lab review` |
 | **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | [Local plugin](plugins/codex/README.md) (`plugins/codex/build_local.py`) or `lab setup-client codex` (`config.toml` + `AGENTS.md`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + Desktop `lab review --gui` / Terminal `lab review` / Git PR |
 | **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps panel (read-only in agent sessions) + Desktop `lab review --gui` / Terminal `lab review` |
-| **WorkBuddy / TraeWork Desktop** | `stdio` / Streamable HTTP / Loopback UI | [`lab setup-client traework`](docs/DESKTOP_ZH.md) / `lab setup-client workbuddy` (Custom connector) or `lab note ui --open` / `lab review-ui --open` | Local browser pane for Field Notes & Research Review (no approval controls); human approval via `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / TraeWork desktop previews** | Local stdio | [Extract and run `python3 install.py install`](docs/DESKTOP.md) without an existing archive | Multi-project by default, optional fixed archive. Client import, native prompts and embedded panels await device testing. |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
 | **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | Desktop `lab review --gui` / Terminal `lab review` / Git PR |
@@ -216,7 +232,9 @@ pip install -e .
 python examples/run_demo.py
 ```
 
-### 2. Plugin Setup & New 0.4.0 Commands
+### 2. Plugin setup and first archive
+
+With a WorkBuddy or TraeWork preview built from this revision, skip the source install and follow the [desktop guide](docs/DESKTOP.md). Older kits may require an existing archive.
 
 After installing the Python package above, set up your client plugin:
 

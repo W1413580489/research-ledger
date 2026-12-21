@@ -1,19 +1,34 @@
-# 桌面适配与插件注册计划
+# WorkBuddy 与 TraeWork 桌面预览包
 
-2026-12-16 · 首批覆盖 macOS 桌面、WorkBuddy 和 TraeWork。iOS、iPadOS 和云端任务单独评估。
+## 安装与首次建档
 
-## 离线预览包与注册说明
+使用本次构建的对应 preview.zip，旧版安装器可能要求先提供账本。核对 SHA256SUMS 后解压到固定的私人目录，使用带 venv 和 ensurepip 的 Python 3.11+。Windows 可将 python3 换成 py -3.12。请在解压目录执行。
 
-每个客户端单独使用对应的 preview.zip。版本沿用 wheel 的 0.4.1，预览包包含未发布改动。核对 SHA256SUMS 后解压到固定的私人目录。外层 ZIP 供解压使用，技能上传使用内层 ZIP。无需管理员权限。需要带 venv 和 ensurepip 的 Python 3.11+。请先用测试账本操作。
-
-在解压目录执行以下命令。Windows 将 python3 换成 py -3.12。
-
-```sh
-python3 install.py install "/absolute/path/to/ledger"
+~~~sh
+python3 install.py install
 python3 install.py check
-```
+~~~
 
-安装器在本目录创建 .runtime 和 local-mcp.json。安装和检查均以独立进程启动本地服务，验证初始化和工具列表，不代表宿主已经加载。配置包含项目绝对路径，勿分享已安装目录。使用下方官方入口粘贴 local-mcp.json 的内容。按需分别上传 research-ledger.zip、field-notes.zip、research-review.zip，避免重复启用同名技能。
+默认多项目模式无需已有账本。安装器创建 .runtime 和 local-mcp.json，不会创建项目或更改宿主设置。检查会启动本地 stdio 服务并验证工具列表，多项目模式还会在隔离的登记目录验证未绑定状态。通过只说明本机服务可用。
+
+**固定已有账本**时，改用以下安装命令。旧命令 install 后直接接档案路径也可用。切换模式后重新导入配置，重启连接器。
+
+~~~sh
+python3 install.py install --fixed-root "/absolute/path/to/ledger"
+~~~
+
+1. 把 local-mcp.json 内容导入 WorkBuddy 的自定义连接器或 TraeWork 的本地 MCP 手动配置。文件包含本机绝对路径，请勿公开。
+2. 上传内层 research-ledger.zip，笔记和复盘技能可按需添加。不要上传整个桌面包。
+3. 在测试工作区说「帮我给这个项目建立工程版账本」。有原生问答时按提示填写，否则直接回复项目名、模板、空目录及是否绑定工作区。支持 MCP Apps 的客户端还可打开插件面板。WorkBuddy 和 TraeWork 的实际弹窗与导入均待实机验证。
+4. 工作区绑定后重新打开原项目，要求 AI 核对名称和 UUID。若目标已有账本，只接续已有档案。仅当前会话需要宿主提供可靠会话标识。
+
+**没有弹窗或找不到 lab 时**，安装输出会列出配套 CLI 路径。下例在已存在的工作区创建一个新工程档案并写入工作区锚点，执行前请替换路径、确认目录未被占用。Windows PowerShell 将 .runtime/bin/lab 换成 .\.runtime\Scripts\lab.exe。
+
+~~~sh
+.runtime/bin/lab bind create --workspace "/path/to/code" --ledger "/path/to/code/项目审阅包" --name "示例" --profile personal-dev
+~~~
+
+若服务仍报告 no_session_or_window_context，且宿主无法提供匹配的工作区，可改用上面的固定模式指向已建档的子目录。不要重复建档。仅希望临时查看时不要改为持久绑定。
 
 - [WorkBuddy 技能](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills-Market) 进入技能 → 添加技能 → 上传技能。
 - [TraeWork 技能](https://docs.trae.cn/work_skills) 使用技能上传入口。每个 ZIP 根目录提供含名称和描述的 SKILL.md。
@@ -26,7 +41,7 @@ python3 install.py check
 |---|---|
 | 展示名称 | Research Ledger 研究账本 |
 | 用途 | 接续研究项目、登记实验与证据、保存现场笔记、只读复盘、提交人工待审事项 |
-| 接口 | 本地 stdio，单项目 full 并启用 review。技能仅提供操作指引，三个技能共享同一服务权限 |
+| 接口 | 本地 stdio，默认多项目，可固定单项目，full 并启用 review。技能仅提供操作指引，三个技能共享同一服务权限 |
 | 数据与授权 | 服务以当前系统用户运行，按请求读取或写入账本和相关文件。宿主可能将工具输入和结果传给模型服务，先核对宿主数据政策。正式审批由人完成 |
 | 凭据 | 本地包无需远端令牌。不要在技能包里保存密钥、真实研究数据或用户配置 |
 | 分发 | PolyForm Noncommercial 1.0.0，附 LICENSE。上架前确认平台条款与分发授权 |
