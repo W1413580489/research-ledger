@@ -34,7 +34,10 @@ def test_release(client, tmp_path, monkeypatch):
     config = dest / "local-mcp.json"
     cmd = [sys.executable, str(dest / "install.py")]
     monkeypatch.setenv("RESEARCH_LEDGER_BINDINGS_DIR", str(tmp_path / "registry"))
-    subprocess.run([*cmd, "install"], check=True)
+    install_output = subprocess.check_output(
+        [*cmd, "install"], env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+    ).decode("utf-8")
+    assert str(dest) in install_output
     subprocess.run([*cmd, "check"], check=True)
     entry = json.loads(config.read_text(encoding="utf8"))["mcpServers"]["research-ledger"]
     assert "--multi-project" in entry["args"] and "--root" not in entry["args"]

@@ -22,6 +22,8 @@ def main():
         parser.error("Only install accepts an archive path")
     if sys.version_info < (3, 11):
         parser.error("Use Python 3.11 or newer")
+    # Redirected Windows output can default to a code page without CJK characters.
+    sys.stdout.reconfigure(encoding="utf-8")
     env = HERE / ".runtime"
     python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     marker = env / ".ledger-desktop"
@@ -36,7 +38,7 @@ def main():
             venv.create(env, with_pip=True)
             marker.touch()
         wheel, = HERE.glob("research_ledger-*.whl")
-        subprocess.run([python, "-I", "-m", "pip", "--isolated", "install", "--no-index",
+        subprocess.run([python, "-I", "-X", "utf8", "-m", "pip", "--isolated", "install", "--no-index",
                         "--no-deps", "--force-reinstall", str(wheel)], check=True)
         client = (HERE / "client.txt").read_text().strip()
         result = subprocess.check_output([
@@ -54,7 +56,7 @@ def main():
     elif not marker.exists():
         parser.error("Install first")
     if args.action == "uninstall":
-        subprocess.run([python, "-I", "-m", "pip", "--isolated", "uninstall", "-y", "research-ledger"], check=True)
+        subprocess.run([python, "-I", "-X", "utf8", "-m", "pip", "--isolated", "uninstall", "-y", "research-ledger"], check=True)
         print("Runtime package removed. Remove the connector and skills in the client.")
         return
     # Use the installed module and a fresh process. Never execute commands read from JSON.
