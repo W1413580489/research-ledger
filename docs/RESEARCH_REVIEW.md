@@ -62,7 +62,7 @@ The panel requests `navigation: true` for task names and memberships at the sele
 Local Edge screenshots with synthetic data: [tasks](images/timeline-p2-tasks.png) · [expanded](images/timeline-p2-open.png) · [groups](images/timeline-p2-groups.png) · [all events](images/timeline-p2-all.png) · [search](images/timeline-p2-search.png) · [replay](images/timeline-p2-replay.png) · [narrow viewport](images/timeline-p2-mobile.png) · [dark](images/timeline-p2-dark.png)
 
 
-Development build only. Inspect the tool schema first. Existing calls remain unchanged. Pass `{"grouped":true}` to review_timeline, optionally with at_seq. For CLI save this request as UTF-8 query.json and use `lab --root ./my-study call review_timeline --input query.json`. Each item is a standalone event or a task containing groups, runs and original sequences. Query a sequence with grouped omitted for the original replay.
+Available since 0.5.0. Inspect the tool schema first. Existing calls remain unchanged. Pass `{"grouped":true}` to review_timeline, optionally with at_seq. For CLI save this request as UTF-8 query.json and use `lab --root ./my-study call review_timeline --input query.json`. Each item is a standalone event or a task containing groups, runs and original sequences. Query a sequence with grouped omitted for the original replay.
 
 For new runs only, an optional example inside the batch summary is:
 
@@ -88,7 +88,7 @@ Merge the tag into the existing summary before hashing the manifest or running r
 
 ## History preview
 
-Development build. [Desktop example](images/timeline-p4-zh.png) and [mobile example](images/timeline-p4-en.png) use synthetic data. Open **Timeline → History preview** for the current archive. Click a run to inspect its original event. For a historical cutoff use `review_timeline({"history_preview":true,"at_seq":42})` separately from grouped or navigation. Omit at_seq for current results. Older services without this option retain ordinary replay. Blind reviewers cannot request the preview.
+[Desktop example](images/timeline-p4-zh.png) and [mobile example](images/timeline-p4-en.png) use synthetic data. Open **Timeline → History preview** for the current archive. Click a run to inspect its original event. For a historical cutoff use `review_timeline({"history_preview":true,"at_seq":42})` separately from grouped or navigation. Omit at_seq for current results. Older services without this option retain ordinary replay. Blind reviewers cannot request the preview.
 
 A candidate contains at least two untagged runs with matching plan, dataset, protocol and configuration fields. Two missing values can match. Verify the actual purpose, versions and evidence yourself. IDs, filenames and dates are never used to infer a shared task. Exceptions count distinct runs ever interrupted or failed, including verification failures. Pending counts use the latest status. A conflicting or incomplete history stays separate. Choose all or a subset of one candidate. Keep labels public and stable.
 
@@ -119,7 +119,7 @@ Check the UUID, batch IDs, source event IDs, counts and labels before typing `LI
 
 ## Task handoff
 
-Development build. Use **Timeline → Handoff** for the current archive. [Desktop](images/timeline-p5-zh.png) and [narrow screen](images/timeline-p5-en.png) examples use synthetic data. Click a sequence for replay or an evidence URI for the authorized source. Opening the panel can load full replay separately. To limit context in a new conversation, request the summary directly.
+Use **Timeline → Handoff** for the current archive. [Desktop](images/timeline-p5-zh.png) and [narrow screen](images/timeline-p5-en.png) examples use synthetic data. Click a sequence for replay or an evidence URI for the authorized source. Opening the panel can load full replay separately. To limit context in a new conversation, request the summary directly.
 
 Check `lab --root ./my-study call review_timeline --schema` for `handoff`. Save one of the following JSON objects as UTF-8 query.json and use `lab --root ./my-study --expect-project UUID call review_timeline --input query.json`. Substitute the confirmed UUID, task, plan and cutoff.
 

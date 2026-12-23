@@ -17,7 +17,7 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 </div>
 
-> **Release Note**: For everyday use, download the [latest stable release](https://github.com/W1413580489/research-ledger/releases/latest) (currently `0.4.2`). The `0.5.0.dev0` preview on `main` adds grouped timelines, compact task handoffs, and offline version diagnostics.
+**[Stable release 0.5.0](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.0)** adds grouped timelines, reversible history links, compact handoffs and offline diagnostics. Upgrade in place and keep your archive.
 
 ---
 
@@ -81,12 +81,12 @@ In an MCP Apps host, you can also open a plugin panel and use the **Research Arc
 
 [First-time setup and resume](docs/TUTORIAL.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
 
-### 3. Try the 0.5.0 Preview (Optional)
+### 3. Install or upgrade to 0.5.0
 
-Test in a separate Python 3.11+ virtual environment with a copy of your archive (installs the server and CLI; point your MCP client to the new environment and restart, and update local skill copies separately):
+Back up your archive and client settings. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies and restart your client. For editable installs, check out v0.5.0 and reinstall from source.
 
 ```sh
-python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e978473810af62c8222de0b9a0ddf9c21f8022d.zip"
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
 lab version
 ```
 
@@ -158,7 +158,7 @@ Approved plans and their explicit descendants appear on the roadmap; independent
 
 #### 0.5.0 Grouped Timeline & Task Handoff (`#timeline`)
 
-The `0.5.0` timeline lets you switch across **Tasks**, **Groups**, **All events**, and **Handoff**. Only runs explicitly tagged with `summary.timeline_group` are grouped; untagged historical records stay visible individually, and original events and evidence remain intact.
+Switch between **Tasks**, **Groups** and **All events**. Open **Handoff** for progress and exceptions. Untagged runs appear individually until you confirm a reversible history link. Original events and evidence stay intact.
 
 | Tasks (Overview & Exception Counts) | Groups (Verification Group Runs) |
 | --- | --- |

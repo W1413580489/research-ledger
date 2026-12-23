@@ -1,7 +1,7 @@
 {
   "name": "research-ledger-field-notes",
   "displayName": "Field Notes (Optional Extension)",
-  "version": "0.5.0-dev.0",
+  "version": "0.5.0",
   "description": "Optional zero-pollution Field Notes extension for Research Ledger with multi-project archive identity isolation: capture verbatim multi-AI excerpts into customizable physical buckets with automatic context snapshots.",
   "suggestedPrompts": [
     "Open the Field Notes panel to capture or browse verbatim excerpts",

@@ -17,7 +17,7 @@
 
 </div>
 
-> **版本提示**：日常使用请下载 [最新正式版](https://github.com/W1413580489/research-ledger/releases/latest)（当前稳定版为 `0.4.2`）。`main` 分支的 `0.5.0.dev0` 包含时间线分组、任务交接摘要与离线诊断等预览能力，详见 [0.5.0 更新方案](docs/ROADMAP_050_ZH.md)。
+**[正式版 0.5.0](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.0)** 支持时间线分组、历史整理、交接摘要和离线版本诊断。已有用户可直接升级，保留原账本。
 
 ---
 
@@ -81,12 +81,12 @@ AI 只补问缺少的信息；宿主提供问答卡片时可直接点选，也�
 
 [首次建档和接续教程](docs/TUTORIAL_ZH.md) · [客户端兼容性](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [参数说明](src/research_ledger/data/templates/references/tools.md) · [示例](src/research_ledger/data/templates/references/examples.md)
 
-### 3. 试用 0.5.0 开发版（可选）
+### 3. 安装或升级至 0.5.0
 
-在独立的 Python 3.11+ 虚拟环境中安装并先用账本副本验证（仅安装服务端和 CLI，已运行的 MCP 客户端需切换环境并重启；已安装的本地 Skill 副本需单独更新）：
+先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端。可编辑安装请先切换到 v0.5.0，再从源码安装。
 
 ```sh
-python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e978473810af62c8222de0b9a0ddf9c21f8022d.zip"
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
 lab version
 ```
 
@@ -158,7 +158,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 #### 0.5.0 分组时间线与任务交接（`#timeline`）
 
-`0.5.0` 复盘时间线支持在 **项目历程 / 实验与验收 / 全部记录 / 交接摘要** 四种视角间切换：只有明确标注 `summary.timeline_group` 的批次才会归组，未分组的历史记录仍逐条展示，原始时间线与证据完全不变。
+时间线提供 **项目历程、实验与验收、全部记录** 三种视图。点击 **交接摘要** 查看进展和异常。未标注的历史记录默认逐条展示，用户可以确认或撤销分组关联，原事件和证据保持不变。
 
 | 项目历程（按任务展开与异常计数） | 实验与验收（按验证组核查运行） |
 | --- | --- |

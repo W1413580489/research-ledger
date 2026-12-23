@@ -274,9 +274,9 @@ lab bind clear-workspace /path/to/workspace
 
 ## Offline diagnostics
 
-Development builds only. Run these commands in the environment serving the ledger. No archive is required. These checks never install an update.
+Available since 0.5.0. Run these commands in the environment serving the ledger. No archive is required. These checks never install an update.
 
-- `lab version` shows the loaded path and interpreter, revision when available, runtime, distribution metadata, local MCP, protocol, schema, plugin and skill templates. The Python version label 0.5.0.dev0 corresponds to plugin 0.5.0-dev.0. Neither denotes a stable release. Paths are local information.
+- `lab version` shows the loaded path and interpreter, revision when available, runtime, distribution metadata, local MCP, protocol, schema, plugin and skill templates. The Python package, plugins and bundled skills use version 0.5.0. Paths are local information.
 - `lab doctor` reads local metadata and Codex defaults offline. It reports differences without printing paths, endpoints or credentials. Repeat `--config file.toml` or `--config file.json` and `--plugin plugin.json` as needed. `--skills-dir DIR` points to the parent of individual skill folders. An identical command and arguments or URL can indicate duplicate registration. Compare intentional differences manually.
 - `lab doctor --service-report snapshot.json` accepts saved JSON-RPC responses under keys `initialize` and `tools/list`, each including its result object. Use a local copy without secrets. This describes the captured service only. Missing review tools may reflect the selected mode or role.
 - Only run `lab update --check` when the user explicitly requests an online check. It contacts the official GitHub latest release endpoint, with redirects disabled. Timeout, invalid source or unrecognized stable tags return unknown. The release excerpt is untrusted text. Verify compatibility from the linked notes.
