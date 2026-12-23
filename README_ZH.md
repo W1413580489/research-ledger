@@ -17,6 +17,8 @@
 
 </div>
 
+**日常使用请下载[最新正式版](https://github.com/W1413580489/research-ledger/releases/latest)。** 当前稳定版为 0.4.2。main 分支的 0.5.0.dev0 供提前试用，安装稳定版不会获得下方的新功能。
+
 ---
 
 ## 为什么需要 Research Ledger？
@@ -53,7 +55,16 @@
 
 批次 summary 可增加 validation_scope（多选，例如 automated、simulated、real_client、real_device、production、manual）和 validation_note（覆盖范围与未测条件）。两者不参与实验参数比较，不代替工件校验、结论边界或发布许可。缺失显示“未标注”。旧工程档案升级后在已核对身份的目标账本运行 lab render，06 刷新，03 仅追加。已安装的客户端 Skill 需同步更新。
 
-### 开发分支 · 只读时间线分组
+### 0.5.0 开发版 · 时间线分组、交接摘要与升级检查
+
+跨会话接手时，优先使用[任务交接摘要](docs/RESEARCH_REVIEW.md#task-handoff)查看进度、异常和证据入口。
+
+**试用方式**  在独立的 Python 3.11+ 虚拟环境中运行以下命令，先用账本副本验证。命令只安装服务端和 CLI，已运行的 MCP 客户端需切换到新环境并重启。
+
+```sh
+python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e978473810af62c8222de0b9a0ddf9c21f8022d.zip"
+lab version
+```
 
 复盘工具支持可选的分组查询。只有明确标注任务和验证组的批次才会归组，原始时间线和证据保持不变。复盘面板可在「项目历程」「实验与验收」「全部记录」之间切换；没有分组信息的历史记录仍逐条展示。支持时可在[登记新运行](docs/RESEARCH_REVIEW.md#grouped-timeline-index)时填写 `summary.timeline_group`。[查看运行截图](docs/images/timeline-p2-tasks.png)。已安装的本地 Skill 副本需要单独更新，发布新版不会自动替换它们。[更新方案与升级说明](docs/ROADMAP_050_ZH.md) 登记前先按计划[查询和复用分组](docs/GROUPS.md)，新建时由服务端分配 ID。
 

@@ -17,6 +17,8 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 </div>
 
+**For everyday use, download the [latest stable release](https://github.com/W1413580489/research-ledger/releases/latest).** The current stable version is 0.4.2. The 0.5.0.dev0 features described below are available for testing on main.
+
 ---
 
 ## Why Use Research Ledger?
@@ -53,7 +55,16 @@ For personal-dev, reserve save_discussion for plans and consensus. Record each a
 
 Batch summary accepts optional validation_scope tags (automated, simulated, real_client, real_device, production, manual) and validation_note for coverage and limitations. They are excluded from parameter comparisons and grant no approval. Missing fields display as Unspecified. After upgrading, run lab render against the verified project to refresh 06 and append history to 03. Update installed client Skills separately.
 
-### Development branch · Read-only timeline groups
+### 0.5.0 preview · Timeline groups, handoffs and upgrade checks
+
+Start a new session with a [task handoff](docs/RESEARCH_REVIEW.md#task-handoff) to check progress, exceptions and evidence links.
+
+**Try the preview** in a separate Python 3.11+ virtual environment with a copy of your archive. These commands install the server and CLI. Point your MCP client to the new environment and restart it.
+
+```sh
+python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e978473810af62c8222de0b9a0ddf9c21f8022d.zip"
+lab version
+```
 
 The review tool can group explicitly tagged runs on request. Switch between Tasks, Groups and All events. Untagged records stay visible individually. [Tag new runs](docs/RESEARCH_REVIEW.md#grouped-timeline-index) with optional `summary.timeline_group` when supported. [Panel screenshot with synthetic data](docs/images/timeline-p2-tasks.png). Existing events and evidence stay intact. Update local skill copies separately when upgrading the server. [Query and upgrade notes](docs/RESEARCH_REVIEW.md#grouped-timeline-index) Before recording, [look up and reuse groups](docs/GROUPS.md) by plan. The server assigns new IDs.
 
