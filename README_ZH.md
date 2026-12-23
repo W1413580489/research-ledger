@@ -42,15 +42,21 @@
 
 > 第一次使用？推荐先看 [5 分钟上手教程](docs/TUTORIAL_ZH.md)，按真实一天流程串完主账本与可选扩展。
 
-### 1. 安装与 30 秒体验 Demo
+### 1. 安装 / 升级至 0.5.0 与 30 秒 Demo
+
+> **升级提示**：已有用户请先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端；可编辑安装请先切换到 `v0.5.0` 再从源码安装。
 
 ```bash
-# 安装（Python 3.11+，零外部运行时依赖）
-pip install -e .
+# 方式 A：安装或升级正式版 0.5.0（Python 3.11+，零外部运行时依赖）
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
+lab version
 
-# 30 秒跑完内置双模板 Demo（科研包 + 个人开发包）
+# 方式 B：从当前仓库源码可编辑安装，并 30 秒跑完内置双模板 Demo（科研包 + 个人开发包）
+pip install -e .
 python examples/run_demo.py
 ```
+
+- 用 `lab version` 查看实际加载版本，用 `lab doctor` 离线诊断版本错配与重复注册；仅需联网核对稳定版时执行 `lab update --check`（[升级与回退说明](docs/CLIENT_SETUP.md#offline-diagnostics)）。
 
 ### 2. 接入客户端插件与首次建档
 
@@ -77,23 +83,12 @@ AI 只补问缺少的信息；宿主提供问答卡片时可直接点选，也�
 *Edge 运行插件面板的实际截图，使用模拟宿主和示例数据。宿主原生问答卡片的外观与可用性因客户端而异。*
 
 - **绑定工作区（默认）**：确认后写入 `.research-ledger.json`，换新对话后从原工作区自动接续并核对项目名和 UUID；
-- **仅当前会话**：适合临时查看其他项目，不改写工作区关联，已创建的档案仍保存在磁盘。
+- **仅当前会话**：适合临时查看其他项目，不改写工作区关联，已创建的档案仍保存在磁盘；
+- **跨会话接手与分组登记**：新会话优先查看 [任务交接摘要](docs/RESEARCH_REVIEW.md#task-handoff)（文本客户端可调用 `review_timeline({"handoff":true})`）；登记新运行前先按计划 [查询和复用分组](docs/GROUPS.md)（新建由服务端分配稳定 ID）；旧批次可在 [历史整理预览](docs/RESEARCH_REVIEW.md#history-preview) 中核对候选并由用户本地确认关联或撤销。
 
 [首次建档和接续教程](docs/TUTORIAL_ZH.md) · [客户端兼容性](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [参数说明](src/research_ledger/data/templates/references/tools.md) · [示例](src/research_ledger/data/templates/references/examples.md)
 
-### 3. 安装或升级至 0.5.0
-
-先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端。可编辑安装请先切换到 v0.5.0，再从源码安装。
-
-```sh
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
-lab version
-```
-
-- 用 `lab version` 查看实际加载版本，用 `lab doctor` 离线诊断版本错配与重复注册；仅需联网核对稳定版时执行 `lab update --check`（[升级与回退说明](docs/CLIENT_SETUP.md#offline-diagnostics)）。
-- 跨会话接手优先查看 [任务交接摘要](docs/RESEARCH_REVIEW.md#task-handoff)（文本客户端可调用 `review_timeline({"handoff":true})`）；登记新运行前先按计划 [查询和复用分组](docs/GROUPS.md)，新建时由服务端分配稳定 ID；旧批次可在 [历史整理预览](docs/RESEARCH_REVIEW.md#history-preview) 中核对候选并由用户本地确认关联或撤销。
-
-### 4. CLI 初始化与日常命令
+### 3. CLI 初始化与日常命令
 
 > 以下示例使用**新空目录**，避免覆盖已有项目的 `README.md` 和 `AGENTS.md`。已有档案请先用 `lab --root ./my-study status` 核对身份；存量项目请参考 [存量项目迁移指南](docs/MIGRATION.md)。
 

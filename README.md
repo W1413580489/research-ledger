@@ -42,15 +42,21 @@ During empirical research or complex software engineering, you rarely finish eve
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and optional extensions.
 
-### 1. Install & Run the 30-Second Demo
+### 1. Install / Upgrade to 0.5.0 & 30-Second Demo
+
+> **Upgrading**: Back up your archive and client settings first. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies, and restart your client. For editable installs, check out `v0.5.0` and reinstall from source.
 
 ```bash
-# Install (Python 3.11+, zero runtime dependencies)
-pip install -e .
+# Option A: Install or upgrade stable release 0.5.0 (Python 3.11+, zero runtime dependencies)
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
+lab version
 
-# Run the 30-second self-contained demo (both academic-research & personal-dev)
+# Option B: Editable install from source & run the 30-second self-contained demo
+pip install -e .
 python examples/run_demo.py
 ```
+
+- Run `lab version` to inspect actual loaded versions and offline `lab doctor` to catch mismatches; only `lab update --check` queries GitHub ([upgrade & rollback notes](docs/CLIENT_SETUP.md#offline-diagnostics)).
 
 ### 2. Set Up a Client Plugin & Create Your First Archive
 
@@ -78,22 +84,11 @@ In an MCP Apps host, you can also open a plugin panel and use the **Research Arc
 
 - **Workspace binding (default)**: Writes `.research-ledger.json` after confirmation. Reopen the original workspace in a new chat to auto-resume and verify the project name and UUID.
 - **Current session only**: Useful for temporary cross-project checks (requires a reliable session ID); leaves workspace associations unchanged while keeping created files on disk.
+- **Handoffs & group reuse**: Start new sessions with [Task Handoff](docs/RESEARCH_REVIEW.md#task-handoff) (text clients can call `review_timeline({"handoff":true})`). Before recording new runs, [look up and reuse groups](docs/GROUPS.md) by plan (the server assigns new stable IDs). Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) to review and locally confirm or undo links for older runs.
 
 [First-time setup and resume](docs/TUTORIAL.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
 
-### 3. Install or upgrade to 0.5.0
-
-Back up your archive and client settings. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies and restart your client. For editable installs, check out v0.5.0 and reinstall from source.
-
-```sh
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
-lab version
-```
-
-- Run `lab version` to inspect actual loaded versions and offline `lab doctor` to catch mismatches; only `lab update --check` queries GitHub ([upgrade & rollback notes](docs/CLIENT_SETUP.md#offline-diagnostics)).
-- Start new sessions with [Task Handoff](docs/RESEARCH_REVIEW.md#task-handoff) (text clients can call `review_timeline({"handoff":true})`). Before recording new runs, [look up and reuse groups](docs/GROUPS.md) by plan — the server assigns new stable IDs. Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) to review and locally confirm/undo links for older runs.
-
-### 4. CLI Initialization & Daily Commands
+### 3. CLI Initialization & Daily Commands
 
 > Use a **new empty folder** to avoid overwriting existing `README.md` and `AGENTS.md` files. For an existing archive, verify its identity with `lab --root ./my-study status`; for existing repositories, see the [Migration Guide](docs/MIGRATION.md).
 
