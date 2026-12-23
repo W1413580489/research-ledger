@@ -48,3 +48,13 @@ lab call 工具名 --schema 只打印定义。用 --input 文件名 传一个 UT
 在 run_manifest.json 或 record_batch 的 summary 中可填 `{"validation_scope":["automated","simulated","real_client"],"validation_note":"真实客户端运行，模型服务为模拟，未测生产环境"}`。标签可多选，建议 automated、simulated、real_client、real_device、production、manual。仅选择实际覆盖项，缺失显示未标注。不能把标签当作核准。清单首次入账前填妥，重复同一批次、状态和摘要不会补写元数据。
 
 每次实际测试都须登记批次及可核实结果。reconcile 只代办批次与工件，仍需 record_claim。pool_id 对应验证对象，comparison_id 对应配置，metric_name 对应检查项，value_text 填实测结果，evidence_version 指向本次证据。validation_note 不代替核准 citable_restricted 所需的 boundary_note。save_discussion 仅接续方案讨论和共识。
+
+## 新运行的时间线分组
+
+先用 `lab --root ./my-study call record_batch --schema` 查看 `summary` 是否支持 `timeline_group`。工程按开发目标建任务，构建、回归、实机各用一组。科研按研究问题建任务，组对应实验设计。不同随机种子、重复实验和重试各用独立的 `batch_id`，保留各自配置、状态、版本和证据。
+
+新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。 请先核对工具能力。查询默认最近 10 组，has_more 时可增至 50。新增验证组用 task_id 和 group_title。新任务用 task_title 和 group_title。标题限 1 至 160 个可公开字符，禁用路径和密钥。遇到 timeline_group_conflict 先核查原归属。possible_duplicates 仅供用户核对。
+
+## 交接摘要
+
+仅在复盘扩展支持时传 `{"handoff":true}`，可选 task_id、plan_id、at_seq。与 grouped、history_preview、navigation 分开调用。先查全部任务，留意 ungrouped 和 archive_unassigned_alerts，再按计划和任务精确筛选。相同任务 ID 的数据与协议版本仍单列。attention 各项可重叠，不能相加当作失败次数。每类最多三个入口，按原序号调 review_timeline 或用 review_source 查证。

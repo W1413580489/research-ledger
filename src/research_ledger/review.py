@@ -23,7 +23,7 @@ from .hashing import ensure_within_root
 from .render import timeline_entry
 from .vocab import DEFAULT_VOCAB
 
-_RECORD_EVENTS = {"batch_recorded", "failure_recorded", "history_backfill"}
+_RECORD_EVENTS = {"batch_recorded", "failure_recorded", "history_backfill", "timeline_linked", "timeline_unlinked"}
 
 _META_SUMMARY_SKIP_KEYS = frozenset({"evidence_uris", "client_claimed_verification_status"})
 # P1-1: descriptive/result/operator keys in free-form summary_json are NOT experimental parameters
@@ -42,6 +42,7 @@ _NON_PARAM_SUMMARY_KEYS = frozenset(
         "operator",
         "validation_scope",
         "validation_note",
+        "timeline_group",
         "author",
     }
 )
@@ -2636,23 +2637,77 @@ def _compute_later_changes(
     return changes
 
 
+def _filter_replay_refs(value, hidden_ids):
+    """Hide registered evidence references in replay metadata, never mutate stored events."""
+    if not hidden_ids:
+        return
+
+    def hidden(ref):
+        return (isinstance(ref, str)
+                and ref.removeprefix("ev://").split("@sha256:", 1)[0] in hidden_ids)
+
+    if isinstance(value, list):
+        for item in value:
+            _filter_replay_refs(item, hidden_ids)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key == "evidence_uris" and isinstance(item, list):
+                value[key] = [uri for uri in item if not hidden(uri)]
+            elif key in ("evidence_version", "evidence_id", "evidence_ref", "supersedes_evidence_id",
+                         "uri", "pinned_uri", "evidence_uris") and hidden(item):
+                value[key] = None
+            elif isinstance(item, (list, dict)):
+                _filter_replay_refs(item, hidden_ids)
+
+
 def build_timeline_replay_view(
     ledger: ResearchLedger,
     *,
     role: str = "human_approver",
     lang: str | None = None,
     at_seq: int | None = None,
+    handoff: bool = False,
+    task_id: str | None = None,
+    plan_id: str | None = None,
+    history_preview: bool = False,
+    grouped: bool = False,
+    navigation: bool = False,
 ) -> dict[str, Any]:
     """Build View 3: authoritative ledger_seq decision timeline & strict point-in-time replay."""
     allowed_vis = _allowed_visibilities(role)
+    if handoff:
+        from .timeline_handoff import build_handoff
+
+        if grouped or navigation or history_preview:
+            raise ValidationError("Use handoff separately from grouped, navigation and history_preview")
+        for value in (task_id, plan_id):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValidationError("Handoff filters must be nonblank strings")
+        uuid, prefix = ledger.read_event_prefix(at_seq)
+        cutoff = prefix[-1]["ledger_seq"] if prefix else 0
+        snapshot = _replay_state_up_to(prefix, cutoff, allowed_vis)
+        return build_handoff(prefix, uuid, cutoff, snapshot, task_id, plan_id)
+    if task_id is not None or plan_id is not None:
+        raise ValidationError("task_id and plan_id require handoff=true")
     ui_lang = "en" if str(lang or ledger.profile.lang or "zh").lower().startswith("en") else "zh"
     is_en = ui_lang == "en"
     state = ledger.fetch_all_state()
     events = state["events"]
     latest_seq = int(state["meta"].get("ledger_seq", 0))
 
+    if history_preview:
+        from .timeline_history import preview
+
+        if role == "blind_reviewer":
+            raise PermissionDeniedError("History preview is unavailable to blind reviewers")
+        if grouped or navigation:
+            raise ValidationError("Request history_preview separately")
+        cutoff = latest_seq if at_seq is None else max(0, min(int(at_seq), latest_seq))
+        return preview(events, state["meta"].get("project_uuid"), cutoff)
+
     # Build ordered timeline node index (every decision/milestone event in authoritative ledger_seq order)
     timeline_nodes: list[dict[str, Any]] = []
+    group_payloads = {}
     for ev in events:
         et = ev["event_type"]
         p = _safe_json_loads(ev["payload_json"], {})
@@ -2703,6 +2758,8 @@ def build_timeline_replay_view(
                 )
             )
         )
+        if (grouped or navigation) and et == "batch_recorded":
+            group_payloads[int(ev["ledger_seq"])] = p
         timeline_nodes.append(
             {
                 "ledger_seq": int(ev["ledger_seq"]),
@@ -2728,8 +2785,29 @@ def build_timeline_replay_view(
     else:
         selected_seq = max(0, min(int(at_seq), latest_seq))
 
+    navigation_tasks = []
+    if grouped or navigation:
+        from .timeline_groups import build_group_index
+
+        from .timeline_history import overlay
+
+        # Keep later events reachable as individual nodes, without applying future titles.
+        cutoff = selected_seq
+        effective = overlay(events, state["meta"].get("project_uuid"), cutoff, group_payloads)
+        index = build_group_index(timeline_nodes, effective, cutoff)
+        if grouped:
+            return index
+        navigation_tasks = [item for item in index["items"] if item["kind"] == "task"]
+
     selected_event = next((e for e in events if int(e["ledger_seq"]) == selected_seq), None)
     selected_payload = _safe_json_loads(selected_event["payload_json"], {}) if selected_event else {}
+
+    # Individual event selection must enforce the same visibility as the registry.
+    if (selected_event and selected_event["event_type"] == "evidence_registered"
+            and selected_payload.get("visibility") not in allowed_vis):
+        raise PermissionDeniedError("Evidence is not available to this role")
+    hidden_ids = {e["evidence_id"] for e in state["evidence"] if e["visibility"] not in allowed_vis}
+    _filter_replay_refs(selected_payload, hidden_ids)
 
     # True point-in-time state reconstruction (ZERO future leakage!)
     snapshot = _replay_state_up_to(events, selected_seq, allowed_vis)
@@ -2784,6 +2862,11 @@ def build_timeline_replay_view(
         )
 
     later_changes = _compute_later_changes(events, snapshot, selected_seq, ledger, ui_lang, allowed_vis)
+
+    for collection in ("batches", "claims", "conflicts", "evidence"):
+        for record in snapshot[collection].values():
+            _filter_replay_refs(record, hidden_ids)
+    _filter_replay_refs(later_changes, hidden_ids)
 
     # Format point-in-time lists with bilingual labels
     snap_plans = [
@@ -2855,7 +2938,7 @@ def build_timeline_replay_view(
             source_specs.insert(0, ("06", selected_payload.get("failure_id")))
         elif selected_event["event_type"] == "history_backfill":
             source_specs.insert(0, (selected_payload["doc_id"], selected_payload.get("entry_id")))
-        else:
+        elif selected_event["event_type"] not in ("timeline_linked", "timeline_unlinked"):
             source_specs.insert(0, ("07", selected_payload.get("decision_id") or f"dec-{selected_event['event_id']}"))
         selected_node_info = {
             "record_summary": matched_tl["summary"] if is_record and matched_tl else None,
@@ -2884,6 +2967,7 @@ def build_timeline_replay_view(
         "selected_seq": selected_seq,
         "is_historical_replay": is_historical,
         "timeline_nodes": timeline_nodes,
+        **({"navigation_tasks": navigation_tasks} if navigation else {}),
         "selected_node": selected_node_info,
         "state_at_seq": {
             "meta": snapshot["meta"],

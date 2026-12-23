@@ -3,6 +3,8 @@ name: field-notes
 description: 在 Research Ledger 科研现场笔记中按用户原话保存摘录、检索与整理分桶。适用于“原文记下”“找回笔记”，不负责正式结果登记。
 ---
 
+<!-- research-ledger-version: 0.5.0.dev0 -->
+
 # 科研现场笔记
 
 1. 核对研究档案身份证。多项目先 binding_status 核对项目名和 ledger_id。未绑定只用 binding_resume 接续用户明确指定工作区的现有锚点，否则请用户在面板选择。独立笔记模式不要求新建科研账本。固定档案按指定路径核实。本地配套 CLI 可用 lab --root 档案目录 status，后续 lab --root 档案目录 --expect-project UUID call 工具名 --input 文件名（UTF-8 JSON，--schema 查字段）。

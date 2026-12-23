@@ -3,6 +3,8 @@ name: research-ledger
 description: 使用 Research Ledger 研究账本接续档案、查进度、设计或派生实验、登记批次和证据、提交待审决策、对账与交接。适用于已启用账本的科研与工程项目，纯笔记和只读复盘优先使用对应技能。
 ---
 
+<!-- research-ledger-version: 0.5.0.dev0 -->
+
 # 研究账本
 
 只执行用户要求的部分。建档、运行实验、外发数据、修改正式口径是独立授权事项。先确认目标，再选择接口。
@@ -18,7 +20,15 @@ description: 使用 Research Ledger 研究账本接续档案、查进度、设�
 - 本地已指定档案可用配套 CLI。先执行 `lab --root "档案根目录" status`，核对名称和 UUID。后续在 lab 后、子命令前一律加 `--root "档案根目录" --expect-project "核实的UUID"`。不要把不相关的 MCP 会话和 CLI 档案混用。固定根 MCP 直接核对状态。首次建档见 [流程](references/workflow.md)。
 - 读当前进度（科研 08，工程 06）和 TIMELINE.md，记下 seq、主线、数据和协议版本、冲突与引用限制。MCP 取 get_current_status 和 review_source，无法访问的内容明确注明。只读任务到此按需查询，勿顺手写入。
 
+**交接摘要**：接手较长历史时，先核对当前档案和进度。若复盘工具声明支持 handoff，可用 review_timeline({"handoff":true}) 查看任务、异常和可见证据入口，再按任务或原序号核对。样例链接有上限，未归组运行单列，不能据此核准或引用。旧服务沿用原查询。
+
 **讨论接续**：接手先查 get_current_status 的 discussions 和设计文档草稿区。获授权维护项目时，收尾主动用 save_discussion 暂存可跨会话复用的完整方案、优先级或分歧，注明来源、理由和待决项。同主题复用 topic_key，更新传最新 expected_event_id。AI 建议默认待用户确认，分歧标讨论中。沉默、要求记录或方案完整都不代表同意。讨论不授权执行，不替代正式审批。普通闲聊、个人笔记和只读任务不自动保存。
+
+## 新运行分组（可选）
+
+新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。 工程按目标与验证类型、科研按问题与实验设计分组，见 references/tools.md。
+
+历史整理只用 review_timeline 的 history_preview 或 lab history-link 无参数预览。候选并不证明任务归属。关联和撤销留给用户在本地终端确认，禁止代输确认词或重写旧摘要。
 
 ## 工程项目入账（仅 personal-dev）
 

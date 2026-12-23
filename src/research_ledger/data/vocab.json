@@ -240,6 +240,184 @@
     }
   },
   "display_terms": {
+    "timeline_handoff": {
+      "handoff": {
+        "zh": "交接摘要",
+        "en": "Handoff",
+        "note": "只读摘要，不能替代审批或结论。"
+      },
+      "tasks": {
+        "zh": "任务",
+        "en": "Tasks",
+        "note": "按计划、数据和协议拆分。"
+      },
+      "ungrouped": {
+        "zh": "未归组运行",
+        "en": "Ungrouped runs",
+        "note": "未能确定任务的独立批次。"
+      },
+      "unassigned": {
+        "zh": "未归属提醒",
+        "en": "Unassigned alerts",
+        "note": "没有对应批次的待查记录或冲突。"
+      },
+      "evidence": {
+        "zh": "可见证据",
+        "en": "Visible evidence",
+        "note": "仅列当前角色在截止序号可见的已登记证据。"
+      },
+      "exceptions": {
+        "zh": "曾异常",
+        "en": "Past or current issues",
+        "note": "曾中断、技术失败或核验异常的独立运行，包括后来恢复的运行。"
+      },
+      "current_exceptions": {
+        "zh": "当前异常",
+        "en": "Current exceptions",
+        "note": "以每批次最后一次状态为准。"
+      },
+      "pending_verify": {
+        "zh": "待核验",
+        "en": "Pending verification",
+        "note": "待核验的独立运行。"
+      },
+      "running": {
+        "zh": "运行中",
+        "en": "Running",
+        "note": "截至指定序号仍在运行。"
+      },
+      "open_failures": {
+        "zh": "待查或已定位未修补",
+        "en": "Failures awaiting investigation or mitigation",
+        "note": "待查和已定位的失败记录数，不等于异常批次数。"
+      },
+      "open_conflicts": {
+        "zh": "未解决冲突",
+        "en": "Open conflicts",
+        "note": "通过批次或结论确定归属的未解决冲突。"
+      },
+      "unapproved": {
+        "zh": "未核准结论",
+        "en": "Unapproved claims",
+        "note": "不授权引用。"
+      },
+      "citation_hold": {
+        "zh": "暂缓引用",
+        "en": "Citation on hold",
+        "note": "包括受上游冲突影响的结论。"
+      },
+      "revoked": {
+        "zh": "已撤销结论",
+        "en": "Revoked claims",
+        "note": "不得继续引用。"
+      },
+      "citable_restricted": {
+        "zh": "受限引用",
+        "en": "Restricted citation",
+        "note": "查阅原始限制后再使用。"
+      }
+    },
+    "timeline_history": {
+      "history_preview": {
+        "zh": "历史整理预览",
+        "en": "History preview",
+        "note": "只读候选，须由用户核对实际任务归属。"
+      },
+      "rename_task": {
+        "zh": "任务改名",
+        "en": "Task renamed",
+        "note": "保留任务标识和历史标题。"
+      },
+      "rename_group": {
+        "zh": "验证组改名",
+        "en": "Group renamed",
+        "note": "保留验证组标识和历史标题。"
+      },
+      "merge": {
+        "zh": "合并验证组",
+        "en": "Groups merged",
+        "note": "仅改变导航归属，每次运行仍独立。"
+      },
+      "timeline_linked": {
+        "zh": "历史关联",
+        "en": "History linked",
+        "note": "仅改变分组导航，保留原批次和证据。"
+      },
+      "timeline_unlinked": {
+        "zh": "撤销历史关联",
+        "en": "History unlinked",
+        "note": "解除指定关联，保留原事件及操作历史。"
+      },
+      "same_recorded_scope": {
+        "zh": "计划及已记录的版本字段一致",
+        "en": "Matching plan and recorded versions",
+        "note": "缺失值不证明版本一致。"
+      },
+      "partial_link": {
+        "zh": "关联后出现其他记录",
+        "en": "Additional events outside link",
+        "note": "请复核原关联。"
+      },
+      "invalid_summary": {
+        "zh": "摘要格式异常",
+        "en": "Invalid summary",
+        "note": "保留原记录。"
+      },
+      "conflicting_tags": {
+        "zh": "标签不全或冲突",
+        "en": "Incomplete or conflicting tags",
+        "note": "不覆盖原标签。"
+      },
+      "invalid_scope": {
+        "zh": "归属信息无效",
+        "en": "Invalid scope",
+        "note": "缺少有效计划或版本字段无效。"
+      },
+      "conflicting_history": {
+        "zh": "批次版本或清单冲突",
+        "en": "Conflicting versions or manifests",
+        "note": "保留各次状态记录。"
+      },
+      "single_run": {
+        "zh": "没有同范围的其他运行",
+        "en": "No matching peer",
+        "note": "仅有一次运行。"
+      }
+    },
+    "timeline_view": {
+      "tasks": {
+        "zh": "项目历程",
+        "en": "Tasks",
+        "note": "按任务最近一次活动定位。无法明确归组的事件独立展示。"
+      },
+      "groups": {
+        "zh": "实验与验收",
+        "en": "Groups",
+        "note": "按实验或验证组查看，统计包含组内全部运行。"
+      },
+      "all": {
+        "zh": "全部记录",
+        "en": "All events",
+        "note": "按序号列出原时间线的每条记录，不包含非时间线事件。"
+      }
+    },
+    "timeline_group": {
+      "task_id": {
+        "zh": "任务标识",
+        "en": "Task ID",
+        "note": "同一档案、计划、数据与协议范围内的任务标识，不代表审批。"
+      },
+      "group_id": {
+        "zh": "实验或验证组标识",
+        "en": "Experiment or validation group ID",
+        "note": "只在任务内归组。每次独立运行保留自己的批次和证据。"
+      },
+      "exception_runs": {
+        "zh": "曾出现异常的运行数",
+        "en": "Runs with recorded exceptions",
+        "note": "截至所选序号曾失败、中断或校验异常的独立运行数，包含后来恢复的运行。"
+      }
+    },
     "archive_identity": {
       "project_uuid": {
         "zh": "研究档案身份证号",

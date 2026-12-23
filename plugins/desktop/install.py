@@ -1,6 +1,7 @@
 """Offline local installer. No host settings are modified."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -24,6 +25,8 @@ def main():
         parser.error("Use Python 3.11 or newer")
     # Redirected Windows output can default to a code page without CJK characters.
     sys.stdout.reconfigure(encoding="utf-8")
+    # ensurepip and its nested pip subprocess also print temporary paths on Windows.
+    os.environ["PYTHONIOENCODING"] = "utf-8"
     env = HERE / ".runtime"
     python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     marker = env / ".ledger-desktop"

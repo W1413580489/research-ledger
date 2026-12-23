@@ -389,6 +389,10 @@ def timeline_entry(ledger: ResearchLedger, etype: str, p: dict[str, Any], lang: 
     if etype in vocab.enums["gated_event_type"]:
         type_label = decision_label(ledger, etype, lang)
         summary = p.get("title") or p.get("summary") or etype
+    elif etype in ("timeline_linked", "timeline_unlinked"):
+        type_label = vocab.display_label("timeline_history", p.get("edit", {}).get("operation", etype), lang=lang)
+        count = len(p["batch_ids"])
+        summary = f"{count} runs" if is_en else f"{count} 次运行"
     elif etype == "discussion_saved":
         type_label = "Discussion" if is_en else "讨论成果"
         summary = discussion_label(p, is_en) + " · " + discussion_text(p["title"])

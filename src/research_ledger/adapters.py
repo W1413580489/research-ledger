@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PLUGIN_VERSION = "0.4.2"
+from .versions import PLUGIN_VERSION
 
 SUPPORTED_CLIENTS = (
     "antigravity",
@@ -289,6 +289,7 @@ def build_antigravity_plugin_bundle(
         "# Research Ledger Workspace Guardrails\n\n"
         "- **Resume or Verify Research Archive Identity First**: At the start of a new conversation in a project workspace, call `binding_resume(workspace_path=\"<current workspace>\")` to automatically resume the user-approved archive anchored by `.research-ledger.json`, same-directory `.research-lab`, or local workspace binding. Only for explicit new-archive requests with no_approved_anchor, collect missing name, profile and empty folder via host questions or concise text, or offer the Research Archive Identity Card. After explicit workspace consent use lab bind create and resume from the original workspace. Never guess, initialize over existing files, switch projects silently or persist a session-only choice.\n"
         "- In personal-dev, save_discussion is for plans and consensus only. Log every test, regression and real-device run via record_batch or reconcile, then record_claim for observed results. Include validation_scope and validation_note in summary when known.\n"
+        "- Call list_timeline_groups with plan_id before tagging a new run in summary.timeline_group. Reuse task_id and group_id in the same dataset and protocol. For new entries supply titles and let the server assign IDs. Keep each run separate. Omit tags on same-manifest status changes, unknown membership or unsupported servers. Never confirm merges for the user.\n"
         "- Always read `08` (or `06` in `personal-dev` profile) and `TIMELINE.md` before starting work.\n"
         "- Never hand-edit generated read-only views (`08`, `README.md`, `TIMELINE.md`, `07` top index).\n"
         "- Never delete or mutate historical entries in append-only documents (`00`, `01`, `03`, `05`, `06`, `07`).\n"

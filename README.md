@@ -53,6 +53,16 @@ For personal-dev, reserve save_discussion for plans and consensus. Record each a
 
 Batch summary accepts optional validation_scope tags (automated, simulated, real_client, real_device, production, manual) and validation_note for coverage and limitations. They are excluded from parameter comparisons and grant no approval. Missing fields display as Unspecified. After upgrading, run lab render against the verified project to refresh 06 and append history to 03. Update installed client Skills separately.
 
+### Development branch · Read-only timeline groups
+
+The review tool can group explicitly tagged runs on request. Switch between Tasks, Groups and All events. Untagged records stay visible individually. [Tag new runs](docs/RESEARCH_REVIEW.md#grouped-timeline-index) with optional `summary.timeline_group` when supported. [Panel screenshot with synthetic data](docs/images/timeline-p2-tasks.png). Existing events and evidence stay intact. Update local skill copies separately when upgrading the server. [Query and upgrade notes](docs/RESEARCH_REVIEW.md#grouped-timeline-index) Before recording, [look up and reuse groups](docs/GROUPS.md) by plan. The server assigns new IDs.
+
+Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) for older runs. Linking and undo require local confirmation.
+
+Development builds support `lab version` and offline `lab doctor`. Only `lab update --check` queries GitHub. [Upgrade and rollback](docs/CLIENT_SETUP.md#offline-diagnostics)
+
+Open [Handoff](docs/RESEARCH_REVIEW.md#task-handoff) on the timeline for task dates, outstanding issues and evidence. Text clients can request `review_timeline({"handoff":true})` separately.
+
 ### 0.4.2 Create your first archive in chat
 
 With the multi-project server and Research Ledger skill enabled, open the project folder and ask:

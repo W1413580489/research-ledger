@@ -154,7 +154,7 @@ def test_scientific_profile_unchanged(tmp_path):
     assert "验证范围" not in text + history(ledger)
     assert "实验批次记录" in render_timeline(ledger)
     schema = next(t for t in LedgerMCPServer(ledger).tool_definitions() if t["name"] == "record_batch")
-    assert schema["inputSchema"]["properties"]["summary"] == {"type": "object"}
+    assert set(schema["inputSchema"]["properties"]["summary"]["properties"]) == {"timeline_group"}
 
 
 def test_engineering_glossary_is_display_only():

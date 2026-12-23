@@ -142,6 +142,60 @@
 
 以下是界面、字段与工具的说明。请勿作为状态枚举提交。 / These labels describe fields, controls and tools. Do not submit them as status values.
 
+### `timeline_handoff`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `handoff` | 交接摘要 | Handoff | 只读摘要，不能替代审批或结论。 |
+| `tasks` | 任务 | Tasks | 按计划、数据和协议拆分。 |
+| `ungrouped` | 未归组运行 | Ungrouped runs | 未能确定任务的独立批次。 |
+| `unassigned` | 未归属提醒 | Unassigned alerts | 没有对应批次的待查记录或冲突。 |
+| `evidence` | 可见证据 | Visible evidence | 仅列当前角色在截止序号可见的已登记证据。 |
+| `exceptions` | 曾异常 | Past or current issues | 曾中断、技术失败或核验异常的独立运行，包括后来恢复的运行。 |
+| `current_exceptions` | 当前异常 | Current exceptions | 以每批次最后一次状态为准。 |
+| `pending_verify` | 待核验 | Pending verification | 待核验的独立运行。 |
+| `running` | 运行中 | Running | 截至指定序号仍在运行。 |
+| `open_failures` | 待查或已定位未修补 | Failures awaiting investigation or mitigation | 待查和已定位的失败记录数，不等于异常批次数。 |
+| `open_conflicts` | 未解决冲突 | Open conflicts | 通过批次或结论确定归属的未解决冲突。 |
+| `unapproved` | 未核准结论 | Unapproved claims | 不授权引用。 |
+| `citation_hold` | 暂缓引用 | Citation on hold | 包括受上游冲突影响的结论。 |
+| `revoked` | 已撤销结论 | Revoked claims | 不得继续引用。 |
+| `citable_restricted` | 受限引用 | Restricted citation | 查阅原始限制后再使用。 |
+
+### `timeline_history`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `history_preview` | 历史整理预览 | History preview | 只读候选，须由用户核对实际任务归属。 |
+| `rename_task` | 任务改名 | Task renamed | 保留任务标识和历史标题。 |
+| `rename_group` | 验证组改名 | Group renamed | 保留验证组标识和历史标题。 |
+| `merge` | 合并验证组 | Groups merged | 仅改变导航归属，每次运行仍独立。 |
+| `timeline_linked` | 历史关联 | History linked | 仅改变分组导航，保留原批次和证据。 |
+| `timeline_unlinked` | 撤销历史关联 | History unlinked | 解除指定关联，保留原事件及操作历史。 |
+| `same_recorded_scope` | 计划及已记录的版本字段一致 | Matching plan and recorded versions | 缺失值不证明版本一致。 |
+| `partial_link` | 关联后出现其他记录 | Additional events outside link | 请复核原关联。 |
+| `invalid_summary` | 摘要格式异常 | Invalid summary | 保留原记录。 |
+| `conflicting_tags` | 标签不全或冲突 | Incomplete or conflicting tags | 不覆盖原标签。 |
+| `invalid_scope` | 归属信息无效 | Invalid scope | 缺少有效计划或版本字段无效。 |
+| `conflicting_history` | 批次版本或清单冲突 | Conflicting versions or manifests | 保留各次状态记录。 |
+| `single_run` | 没有同范围的其他运行 | No matching peer | 仅有一次运行。 |
+
+### `timeline_view`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `tasks` | 项目历程 | Tasks | 按任务最近一次活动定位。无法明确归组的事件独立展示。 |
+| `groups` | 实验与验收 | Groups | 按实验或验证组查看，统计包含组内全部运行。 |
+| `all` | 全部记录 | All events | 按序号列出原时间线的每条记录，不包含非时间线事件。 |
+
+### `timeline_group`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `task_id` | 任务标识 | Task ID | 同一档案、计划、数据与协议范围内的任务标识，不代表审批。 |
+| `group_id` | 实验或验证组标识 | Experiment or validation group ID | 只在任务内归组。每次独立运行保留自己的批次和证据。 |
+| `exception_runs` | 曾出现异常的运行数 | Runs with recorded exceptions | 截至所选序号曾失败、中断或校验异常的独立运行数，包含后来恢复的运行。 |
+
 ### `archive_identity`
 
 | Display Key | 中文 | English | 适用范围 |

@@ -53,6 +53,16 @@
 
 批次 summary 可增加 validation_scope（多选，例如 automated、simulated、real_client、real_device、production、manual）和 validation_note（覆盖范围与未测条件）。两者不参与实验参数比较，不代替工件校验、结论边界或发布许可。缺失显示“未标注”。旧工程档案升级后在已核对身份的目标账本运行 lab render，06 刷新，03 仅追加。已安装的客户端 Skill 需同步更新。
 
+### 开发分支 · 只读时间线分组
+
+复盘工具支持可选的分组查询。只有明确标注任务和验证组的批次才会归组，原始时间线和证据保持不变。复盘面板可在「项目历程」「实验与验收」「全部记录」之间切换；没有分组信息的历史记录仍逐条展示。支持时可在[登记新运行](docs/RESEARCH_REVIEW.md#grouped-timeline-index)时填写 `summary.timeline_group`。[查看运行截图](docs/images/timeline-p2-tasks.png)。已安装的本地 Skill 副本需要单独更新，发布新版不会自动替换它们。[更新方案与升级说明](docs/ROADMAP_050_ZH.md) 登记前先按计划[查询和复用分组](docs/GROUPS.md)，新建时由服务端分配 ID。
+
+旧批次可在[历史整理预览](docs/RESEARCH_REVIEW.md#history-preview)中核对候选，关联和撤销由用户在本地确认。
+
+开发版可用 `lab version` 查看实际加载版本，用 `lab doctor` 离线检查。仅在需要联网核对稳定版时执行 `lab update --check`。[升级与回退](docs/CLIENT_SETUP.md#offline-diagnostics)
+
+在复盘时间线选择[交接摘要](docs/RESEARCH_REVIEW.md#task-handoff)，查看任务时间范围、仍需处理的问题和证据。文本客户端可单独请求 `review_timeline({"handoff":true})`。
+
 ### 0.4.2 第一次建档，先告诉 AI 你要做什么
 
 启用多项目服务和研究账本 Skill 后，在项目目录里说：

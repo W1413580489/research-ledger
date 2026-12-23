@@ -11,7 +11,7 @@ import pytest
 
 from research_ledger.project import init_project
 
-DIST = Path(__file__).resolve().parents[1] / "dist/desktop"
+DIST = Path(os.environ.get("RL_TEST_KITS_DIR", Path(__file__).resolve().parents[1] / "dist/desktop"))
 
 
 @pytest.mark.parametrize("client", ["workbuddy", "traework"])

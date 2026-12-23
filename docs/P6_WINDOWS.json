@@ -1,0 +1,166 @@
+{
+  "personal-dev": {
+    "full": {
+      "median_ms": 351.91,
+      "samples_ms": [
+        382.95,
+        344.42,
+        351.91
+      ],
+      "bytes": 9591805
+    },
+    "navigation": {
+      "median_ms": 478.78,
+      "samples_ms": [
+        465.2,
+        502.9,
+        478.78
+      ],
+      "bytes": 11016270
+    },
+    "panel": {
+      "all": {
+        "rows": 9997,
+        "locate_run_ms": 6.81
+      },
+      "tasks": {
+        "rows": 149,
+        "locate_run_ms": 6.44,
+        "locate_task_ms": 6
+      },
+      "groups": {
+        "rows": 245,
+        "locate_run_ms": 7.87
+      }
+    },
+    "grouped": {
+      "median_ms": 315.8,
+      "samples_ms": [
+        355.87,
+        315.8,
+        315.46
+      ],
+      "bytes": 1473372
+    },
+    "handoff": {
+      "median_ms": 265.95,
+      "samples_ms": [
+        300.24,
+        253.43,
+        265.95
+      ],
+      "bytes": 26142
+    },
+    "one_task": {
+      "median_ms": 238.68,
+      "samples_ms": [
+        237.15,
+        253.21,
+        238.68
+      ],
+      "bytes": 1181
+    },
+    "history": {
+      "median_ms": 291.52,
+      "samples_ms": [
+        291.52,
+        279.79,
+        294.45
+      ],
+      "bytes": 18390
+    },
+    "edge_ms": {
+      "open": 653.4,
+      "task_input": 48.7,
+      "run_input": 26.1
+    },
+    "public_pack": {
+      "files": 11,
+      "seconds": 65.57
+    }
+  },
+  "academic-research": {
+    "full": {
+      "median_ms": 605.52,
+      "samples_ms": [
+        622.55,
+        521.53,
+        605.52
+      ],
+      "bytes": 9592397
+    },
+    "navigation": {
+      "median_ms": 817.0,
+      "samples_ms": [
+        809.03,
+        817.9,
+        817.0
+      ],
+      "bytes": 11016862
+    },
+    "panel": {
+      "all": {
+        "rows": 9997,
+        "locate_run_ms": 6.49
+      },
+      "tasks": {
+        "rows": 149,
+        "locate_run_ms": 6.63,
+        "locate_task_ms": 5.74
+      },
+      "groups": {
+        "rows": 245,
+        "locate_run_ms": 6.26
+      }
+    },
+    "grouped": {
+      "median_ms": 557.76,
+      "samples_ms": [
+        546.77,
+        568.27,
+        557.76
+      ],
+      "bytes": 1473372
+    },
+    "handoff": {
+      "median_ms": 474.98,
+      "samples_ms": [
+        511.29,
+        458.75,
+        474.98
+      ],
+      "bytes": 26142
+    },
+    "one_task": {
+      "median_ms": 420.67,
+      "samples_ms": [
+        420.67,
+        406.3,
+        439.97
+      ],
+      "bytes": 1181
+    },
+    "history": {
+      "median_ms": 474.12,
+      "samples_ms": [
+        474.12,
+        503.48,
+        461.06
+      ],
+      "bytes": 18390
+    },
+    "edge_ms": {
+      "open": 599.7,
+      "task_input": 37.8,
+      "run_input": 18.4
+    },
+    "public_pack": {
+      "files": 13,
+      "seconds": 44.94
+    }
+  },
+  "python": "3.12.7",
+  "node": "24.19.0",
+  "edge": "159.0.4402.72",
+  "platform": "Windows"
+}

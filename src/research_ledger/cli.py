@@ -267,7 +267,7 @@ _AGENT_WRITES = {
     "record-batch": "record_batch", "record-claim": "record_claim",
 }
 _LOCAL_TOOLS = (
-    *_AGENT_WRITES.values(), "get_plan", "get_current_status", "list_evidence", "read_evidence_slice",
+    *_AGENT_WRITES.values(), "list_timeline_groups", "get_plan", "get_current_status", "list_evidence", "read_evidence_slice",
     "propose_gated_change", "list_pending_proposals", "review_experiments", "review_timeline",
     "review_source", "review_roadmap", "note_capture", "note_pull",
 )
@@ -331,7 +331,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s_init.add_argument("--lang", default="zh", choices=["zh", "en"], help="Document & rendered view language")
 
+    sub.add_parser("version", help="Loaded code, package metadata, protocol and template versions")
+    doctor = sub.add_parser("doctor", help="Offline, redacted installation checks")
+    doctor.add_argument("--config", type=Path, action="append", help="MCP JSON or TOML, repeatable")
+    doctor.add_argument("--skills-dir", type=Path, help="Parent of installed skill folders")
+    doctor.add_argument("--plugin", type=Path, action="append", help="Plugin manifest, repeatable")
+    doctor.add_argument("--service-report", type=Path, help="Offline initialize and tools/list responses")
+    update = sub.add_parser("update", help="Check official stable release, never install")
+    update.add_argument("--check", action="store_true", required=True)
     sub.add_parser("status", help="Show current ledger metadata snapshot")
+    history = sub.add_parser("history-link", help="Preview history or interactively confirm a link or undo")
+    history.add_argument("--edit", help="UTF-8 JSON scoped rename or merge; requires human confirmation")
+    history.add_argument("--batch", action="append", help="Repeat for each selected batch")
+    history.add_argument("--tag", help="UTF-8 JSON file containing the four timeline_group fields")
+    history.add_argument("--undo", help="Active link event ID to unlink")
+    history.add_argument("--at-seq", type=int, help="Expected ledger sequence from preview")
     sub.add_parser("render", help="Deterministically render 08, README, TIMELINE, and 07 index")
 
     for command, tool in {**_AGENT_WRITES, "call": None}.items():
@@ -614,6 +628,15 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command in ("version", "doctor", "update"):
+        from .versions import version_info, doctor, check_update
+        if args.command == "doctor":
+            _json_out(doctor(args.config, args.skills_dir, args.plugin, args.service_report))
+        elif args.command == "update":
+            _json_out(check_update())
+        else:
+            _json_out(version_info())
+        return 0
 
     if args.command in ("setup", "setup-client"):
         if args.mode == "notes-only" and args.with_review:
@@ -958,6 +981,40 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         _json_out(ledger.get_meta_snapshot())
+    elif args.command == "history-link":
+        from .errors import LedgerError
+        from .timeline_history import prepare, preview
+
+        try:
+            state = ledger.fetch_all_state()
+            uuid = state["meta"].get("project_uuid")
+            seq = state["meta"]["ledger_seq"]
+            if not (args.batch or args.tag or args.undo or args.edit):
+                _json_out(preview(state["events"], uuid, seq if args.at_seq is None
+                                  else max(0, min(seq, args.at_seq))))
+                return 0
+            if not uuid or uuid != args.expect_project or args.at_seq != seq:
+                raise ValueError("Preview again. Supply exact --expect-project UUID and --at-seq")
+            tag = json.loads(Path(args.tag).read_text(encoding="utf-8-sig")) if args.tag else None
+            if args.edit:
+                from .group_directory import prepare_edit
+                if args.batch or args.tag or args.undo:
+                    raise ValueError("Use --edit separately")
+                edit = json.loads(Path(args.edit).read_text(encoding="utf-8-sig"))
+                proposal = prepare_edit(state["events"], uuid, edit, ledger.profile.profile_name=="academic-research")
+            else:
+                proposal = prepare(state["events"], uuid, batch_ids=args.batch, timeline_group=tag, undo=args.undo)
+            _json_out({"operation": edit["operation"] if args.edit else ("unlink" if args.undo else "link"), "preview": proposal})
+            if not sys.stdin.isatty() or not sys.stdout.isatty():
+                raise ValueError("Interactive terminal required. Nothing written")
+            prompt = edit["operation"].upper() if args.edit else ("UNLINK" if args.undo else "LINK")
+            if input(f"仅改变时间线分组 / Navigation only. Type {prompt} to confirm: ") != prompt:
+                _json_out({"cancelled": True})
+                return 0
+            _json_out(ledger.confirm_history_link(proposal, actor="human_approver"))
+        except (LedgerError, ValueError, OSError, EOFError) as exc:
+            _json_out({"error": type(exc).__name__, "message": str(exc)})
+            return 1
     elif args.command in _AGENT_WRITES or args.command == "call":
         from .errors import LedgerError
 

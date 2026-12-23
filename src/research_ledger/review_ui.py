@@ -62,8 +62,8 @@ __PALETTE__
     border-bottom: 1px solid var(--color-border-primary, #30363d);
   }
   .topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  h2 { margin: 0; font-size: 16px; font-weight: 650; }
-  h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+  h2 { margin: 0; font-size: 18px; font-weight: 650; }
+  h3 { margin: 0 0 8px; font-size: 15px; font-weight: 650; }
   .sub-badge {
     font-size: 11px; padding: 2px 8px; border-radius: 999px;
     background: var(--color-background-secondary, #161b22);
@@ -93,7 +93,7 @@ __PALETTE__
     order: 3; flex-basis: 100%; border: none; padding: 0; gap: 16px; background: transparent;
   }
   .topbar { padding-bottom: 0; margin-bottom: 16px; }
-  .topbar .nav-tab { padding: 8px 4px 10px; font-size: 14px; border-radius: 0; }
+  .topbar .nav-tab { padding: 8px 4px 10px; font-size: 15px; border-radius: 0; }
   .topbar .nav-tab.active { color: var(--record); background: transparent; border-color: transparent; border-bottom: 2px solid currentColor; }
   .topbar .nav-tab:hover { border-color: transparent; border-bottom-color: var(--record); }
   .topbar-left { flex: 1; min-width: 220px; }
@@ -498,7 +498,7 @@ __PALETTE__
      VIEW 3: SPLIT VERTICAL DECISION TIMELINE REPLAY
      ========================================================= */
   .tl-split-panel {
-    display: grid; grid-template-columns: minmax(270px, 33%) minmax(0, 1fr);
+    display: grid; grid-template-columns: minmax(306px, 35%) minmax(0, 1fr);
     border: 1px solid var(--color-border-primary, #30363d);
     border-radius: 10px; background: var(--color-background-secondary, #161b22);
     overflow: hidden;
@@ -514,7 +514,48 @@ __PALETTE__
     padding: 10px 12px; border-bottom: 1px solid var(--color-border-secondary, #21262d);
     flex-shrink: 0;
   }
-  .tl-left-scroll { flex: 1; overflow-y: auto; padding: 10px 12px; }
+  .tl-overview-title { margin:0 0 4px; font-size:20px; overflow-wrap:anywhere; }
+  .tl-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:16px 0; }
+  .tl-stat { background:var(--color-background-secondary); padding:10px 14px; border-radius:9px; border:1px solid var(--color-border-primary); }
+  .tl-stat b { display:block; font-size:23px; }
+  .tl-section { border-top:1px solid var(--color-border-primary); margin-top:14px; padding-top:12px; }
+  .tl-run-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+  .tl-run-list button { font-size:13px; padding:5px 10px; white-space:normal; overflow-wrap:anywhere; }
+  .tl-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .tl-actions button { white-space:normal; }
+  .tl-handoff-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  #tlHistoryDialog { width:min(670px,90vw); max-height:80vh; box-sizing:border-box; padding:0;
+    background:var(--color-background-primary); color:var(--color-text-primary);
+    border:1px solid var(--color-border-secondary); border-radius:14px; overflow-wrap:anywhere; }
+  #tlHistoryDialog::backdrop { background:rgba(12,22,40,.42); }
+  .tl-history-head { position:sticky; top:0; display:flex; justify-content:space-between; align-items:center;
+    padding:14px 18px; background:var(--color-background-primary); border-bottom:1px solid var(--color-border-secondary); }
+  #tlHistoryBody { padding:0 18px 18px; line-height:1.6; font-size:13px; }
+  #tlHistoryBody details { margin-top:12px; padding:12px; background:var(--color-background-secondary); border-radius:10px; }
+  #tlHistoryBody summary { cursor:pointer; font-weight:600; }
+  #tlHistoryBody button { margin:6px 6px 0 0; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+  .tl-page { display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%;
+    padding:6px; box-sizing:border-box; flex-wrap:wrap; font-size:12px; }
+  .tl-controls { padding: 10px 12px 0; display: grid; gap: 8px; }
+  .tl-modes { display:flex; gap:3px; background:var(--color-background-secondary); padding:3px; border-radius:8px; }
+  .tl-modes button { flex:1; padding:6px 2px; font-size:13px; background:transparent; color:var(--color-text-secondary); border:0; white-space:normal; }
+  .tl-modes button[aria-pressed="true"] { color:var(--record); background:var(--color-background-primary); font-weight:650; box-shadow:0 1px 4px #1112; }
+  #tlSearch { background:var(--color-background-secondary); color:var(--color-text-primary); border:1px solid var(--color-border-primary); border-radius:7px; width:100%; min-width:0; font-size:13px; padding:7px 10px; }
+  #tlHint { font-size:11.5px; line-height:1.5; }
+  .tl-branch { border:1px solid var(--color-border-primary); border-radius:9px; margin:7px 0; background:var(--color-background-secondary); }
+  .tl-branch.selected { border-color:var(--record); }
+  .tl-branch summary { cursor:pointer; list-style:none; padding:10px; line-height:1.55; overflow-wrap:anywhere; }
+  .tl-branch summary::before { content:"▸"; float:left; margin-right:6px; color:var(--record); }
+  .tl-branch[open] > summary::before { content:"▾"; }
+  .tl-branch strong { font-size:15px; }
+  .tl-branch small { display:block; color:var(--color-text-secondary); font-size:12px; }
+  .tl-branch .tl-warning { color:var(--stopped); font-weight:600; }
+  .tl-branch .tl-branch { margin:0 8px 5px; border:0; border-top:1px solid var(--color-border-primary); border-radius:0; }
+  .tl-branch .tl-branch summary { padding:7px 4px; }
+  .tl-branch .tl-branch strong { font-size:13px; }
+  .tl-branch .tl-item { width:calc(100% - 18px); margin:3px 9px; }
+  .tl-branch .tl-item::before { display:none; }
+  .tl-left-scroll { min-height:0; flex: 1; overflow-y: auto; padding: 10px 12px; }
   .tl-month-group { margin-bottom: 10px; }
   .tl-month-btn {
     width: 100%; text-align: left; background: transparent; border: none;
@@ -550,7 +591,7 @@ __PALETTE__
   .tl-item.dot-admin { --event-color: var(--history); }
   .tl-item .tl-kind { color: var(--event-color, var(--record)); font-weight: 550; }
   .tl-item .tl-item-meta { flex-wrap: wrap; font-size: 12px; }
-  .tl-item .tl-item-title { font-size: 14px; }
+  .tl-item .tl-item-title { font-size: 15px; overflow-wrap:anywhere; }
   .tl-item:hover { background: rgba(56, 139, 253, 0.08); border-color: rgba(56, 139, 253, 0.25); }
   .tl-item.active {
     background: rgba(56,139,253,.12); border-color: var(--record); color: var(--color-text-primary);
@@ -773,10 +814,28 @@ __BINDING_CSS__
       <div id="tlLeftPane" class="tl-left">
         <div class="tl-left-head">
           <div style="display:flex;align-items:center;gap:8px">
-            <strong id="tlRailHeading" style="font-size:13.5px">研究时间线</strong>
+            <strong id="tlRailHeading" style="font-size:15px">研究时间线</strong>
             <span id="tlStepCounter" class="sub-badge"></span>
           </div>
           <button type="button" id="tlToggleMonthsBtn" class="btn-sm hidden"></button>
+        </div>
+        <div class="tl-controls">
+          <div class="tl-modes" role="group" id="tlModes">
+            <button type="button" id="tlTasks"></button>
+            <button type="button" id="tlGroups"></button>
+            <button type="button" id="tlAll"></button>
+          </div>
+          <input type="search" id="tlSearch" autocomplete="off">
+          <div class="tl-actions">
+            <button type="button" class="btn-sm" id="tlHandoffBtn"></button>
+            <button type="button" class="btn-sm" id="tlHistoryBtn"></button>
+          </div>
+          <dialog id="tlHistoryDialog" aria-labelledby="tlHistoryTitle">
+            <div class="tl-history-head"><strong id="tlHistoryTitle"></strong>
+              <button type="button" class="btn-sm" id="tlHistoryClose"></button></div>
+            <div id="tlHistoryBody"></div>
+          </dialog>
+          <div class="muted" id="tlHint" aria-live="polite"></div>
         </div>
         <div id="tlRail" class="tl-left-scroll"></div>
       </div>
@@ -837,7 +896,7 @@ __BINDING_CSS__
     reconnectFail: "Reconnect failed: ",
     serviceStopped: "Local service stopped.",
     disconnectedHint: "Local service disconnected or session expired. ",
-    open08: "Source 08",
+    open08: "Current progress",
     graphHeading: "Research Route Evolution",
     roadmapClickHint: "Select a node → inspect before/after, rationale, and original records",
     backToMainline: "Back to Mainline",
@@ -990,7 +1049,7 @@ __BINDING_CSS__
     reconnectFail: "重新连接失败：",
     serviceStopped: "本机服务已停止。",
     disconnectedHint: "本机服务已断开或会话已过期。",
-    open08: "溯源 08",
+    open08: "查看当前进度",
     graphHeading: "研究路线演进",
     roadmapClickHint: "选中节点 → 右侧展示前后方案、原因及原始记录",
     backToMainline: "回到主线",
@@ -1297,6 +1356,10 @@ __BINDING_CSS__
   let selectedSeq = null;
   const tlCollapsedSegments = new Set();
   let tlSegmentsInitialized = false;
+  let tlNavSeq = null;
+  let tlMode = "tasks", tlQuery = "", tlReveal = false;
+  let tlMatches = [], tlOverview = true, tlRequest = 0;
+  const tlExpanded = new Set();
   let tlMobileDetail = false;
   let tlLeftScrollSaved = 0;
   let tlProvOpen = false;
@@ -1320,6 +1383,11 @@ __PANEL_THEME__
     }
   }
 
+  function reviewError() {
+    return IS_EN ? "Operation failed. Check the service, connection and access permissions."
+                 : "操作未完成，请检查服务、连接和访问权限。";
+  }
+
   function showBanner(msg, kind) {
     const el = document.getElementById("statusBanner");
     if (!msg) {
@@ -1327,13 +1395,13 @@ __PANEL_THEME__
       el.textContent = "";
       return;
     }
-    el.textContent = msg;
+    el.textContent = kind === "err" ? reviewError() : msg;
     el.className = "banner " + (kind || "ok");
   }
 
   async function callTool(name, args) {
     const res = await postRpc("tools/call", { name, arguments: args || {} });
-    if (res && res.isError) throw new Error(JSON.stringify(res));
+    if (res && res.isError) throw new Error(IS_EN ? "Check the connection and access permissions." : "请检查连接和访问权限。");
     return res && res.structuredContent ? res.structuredContent : res;
   }
 
@@ -1469,7 +1537,7 @@ __PANEL_THEME__
         body.textContent = res.matched_excerpt || res.content || (res.exists === false ? "(File not present on disk)" : "(Empty)");
       }
     } catch (err) {
-      body.textContent = T.loadFailed + (err.message || err);
+      body.textContent = reviewError();
     }
   }
 
@@ -1733,17 +1801,14 @@ __PANEL_THEME__
 
   function renderRoadmap() {
     if (!roadmapData) return;
-    if (roadmapData.profile_notice) showBanner(roadmapData.profile_notice, "warn");
     const ml = roadmapData.mainline || {};
     const projBadge = document.getElementById("projectBadge");
-    const seqBadge = document.getElementById("seqBadge");
     if (ml.project_name) {
       projBadge.textContent = ml.project_name;
       projBadge.classList.remove("hidden");
       document.getElementById("roadmapGraphHeading").textContent = ml.project_name;
     }
-    seqBadge.textContent = `seq=${ml.ledger_seq || 0} · ${ml.authority_label || ml.authority_mode || ""}`;
-    seqBadge.classList.remove("hidden");
+    projBadge.title = ml.authority_label || "";
 
     const open08Wrap = document.getElementById("roadmapOpen08Wrap");
     open08Wrap.replaceChildren();
@@ -2210,7 +2275,9 @@ __PANEL_THEME__
         it.appendChild(top);
         const sm = document.createElement("div");
         sm.className = "muted mono"; sm.style.marginTop = "4px";
-        sm.textContent = `cfg=${b.config_version} · claims=${b.claim_count} (citable=${b.citable_count}, hold=${b.hold_count})`;
+        sm.textContent = IS_EN
+          ? `Config ${b.config_version} · ${b.claim_count} claims · ${b.citable_count} citable · ${b.hold_count} on hold`
+          : `配置 ${b.config_version} · ${b.claim_count} 项结论 · ${b.citable_count} 项可引用 · ${b.hold_count} 项暂缓`;
         it.appendChild(sm);
         box.appendChild(it);
       }
@@ -2490,7 +2557,6 @@ __PANEL_THEME__
 
   function renderExperiments() {
     if (!experimentsData) return;
-    if (experimentsData.profile_notice) showBanner(experimentsData.profile_notice, "warn");
     const facets = experimentsData.facets || {};
     const runs = experimentsData.runs || [];
     const hasAnyDataset = runs.some((r) => Boolean(r.dataset_ref));
@@ -2928,10 +2994,9 @@ __PANEL_THEME__
 
     for (const [k, v] of [
       [IS_EN ? "Recorded At" : "入账时间", fmtDateTime(r.recorded_at) || T.unknownTime],
-      [IS_EN ? "Dataset (03)" : "数据集（03）", dsDisp],
-      [IS_EN ? "Protocol (04)" : "评测协议（04）", prDisp],
-      [IS_EN ? "Config (05)" : "配置版本（05）", r.config_version || T.notRecorded],
-      [IS_EN ? "Batch Summary (05)" : "批次摘要（05）", summaryDisp],
+      [IS_EN ? "Dataset" : "数据集", dsDisp],
+      [IS_EN ? "Protocol" : "评测协议", prDisp],
+      [IS_EN ? "Config" : "配置版本", r.config_version || T.notRecorded],
       ...(r.plan_notes ? [[IS_EN ? "Plan Note" : "方案说明", r.plan_notes]] : []),
     ]) {
       const ln = document.createElement("div");
@@ -2942,6 +3007,15 @@ __PANEL_THEME__
       kv.appendChild(ln);
     }
     box.appendChild(kv);
+    if (Object.keys(rawSummary).length) {
+      const details = document.createElement("details");
+      const label = document.createElement("summary");
+      label.textContent = IS_EN ? "Original run metadata" : "查看批次原始字段";
+      const detail = document.createElement("div");
+      detail.style.overflowWrap = "anywhere";
+      detail.textContent = summaryDisp;
+      details.appendChild(label); details.appendChild(detail); box.appendChild(details);
+    }
 
     if (r.claims && r.claims.length > 0) {
       const ch = document.createElement("h3");
@@ -3304,9 +3378,353 @@ __PANEL_THEME__
     return segments;
   }
 
+  function timelineRows(nodes, current) {
+    const lookup = new Map(nodes.map(n => [n.ledger_seq, n]));
+    const tagged = new Set(), matching = new Set(), rows = [];
+    const match = (...values) => !tlQuery || values.join(" ").toLowerCase().includes(tlQuery);
+    const hit = n => match(n.title, n.summary, n.type_label, "#" + n.ledger_seq, n.date_key);
+    function branch(data, children, leaves, parent) {
+      const first = lookup.get(leaves[0]), last = lookup.get(leaves[leaves.length - 1]);
+      return { ...last, branch: data, parent, children, first, active: leaves.includes(current),
+               key: (parent ? "g" : "t") + first.ledger_seq };
+    }
+    for (const task of timelineData.navigation_tasks || []) {
+      const children = [], taskSeq = [];
+      for (const group of task.groups) {
+        const seqs = group.runs.flatMap(r => r.sequences).filter(s => lookup.has(s)).sort((a,b) => a-b);
+        if (!seqs.length) continue;
+        const full = match(task.title, task.task_id, task.plan_id, task.dataset_ref, task.protocol_ref,
+                           group.title, group.group_id);
+        const leaves = [];
+        for (const seq of seqs) {
+          const n = lookup.get(seq);
+          tagged.add(seq);
+          if (full || hit(n)) {
+            matching.add(seq);
+            leaves.push(n);
+            if (tlMode === "all") rows.push(n);
+          }
+        }
+        if (!leaves.length || tlMode === "all") continue;
+        const row = branch(group, leaves, seqs, task);
+        if (tlMode === "groups") rows.push(row);
+        else children.push(row);
+        taskSeq.push(...seqs);
+      }
+      if (children.length) rows.push(branch(task, children, taskSeq.sort((a,b) => a-b), null));
+    }
+    for (const n of nodes) {
+      if (!tagged.has(n.ledger_seq) && hit(n)) {
+        matching.add(n.ledger_seq);
+        rows.push(n);
+      }
+    }
+    tlMatches = nodes.filter(n => matching.has(n.ledger_seq));
+    return rows.sort((a,b) => a.ledger_seq-b.ledger_seq);
+  }
+
+  // Mount one page per expanded list. Start on the selected item for keyboard replay.
+  function timelinePage(parent, items, draw, focus = -1) {
+    const size = 60;
+    if (items.length <= size) { items.forEach(item => draw(item,parent)); return; }
+    const page = document.createElement("div");
+    page.style.display = "contents";
+    const bar = document.createElement("div");
+    bar.className = "tl-page";
+    parent.appendChild(bar); parent.appendChild(page);
+    const prev = document.createElement("button"), next = document.createElement("button");
+    const count = document.createElement("span");
+    for (const b of [prev,next]) { b.type = "button"; b.className = "btn-sm"; }
+    prev.textContent = IS_EN ? "Previous" : "上一页";
+    next.textContent = IS_EN ? "Next" : "下一页";
+    bar.appendChild(prev); bar.appendChild(count); bar.appendChild(next);
+    let start = Math.floor(Math.max(0,focus)/size)*size;
+    function render() {
+      const end = Math.min(start+size,items.length);
+      count.textContent = (start+1)+"–"+end+" / "+items.length;
+      prev.disabled = start===0; next.disabled = end===items.length;
+      page.replaceChildren();
+      for (let i=start;i<end;i++) draw(items[i],page);
+    }
+    prev.onclick = () => { start -= size; render(); };
+    next.onclick = () => { start += size; render(); };
+    render();
+  }
+
+  function taskOverview(row) {
+    const task = row.parent || row.branch;
+    const groups = row.parent ? [row.branch] : task.groups;
+    const info = row.branch;
+    const panel = document.getElementById("tlSnapshotPanel");
+    panel.replaceChildren();
+    document.getElementById("tlLaterPanel").replaceChildren();
+    document.getElementById("tlSelectedMeta").textContent = IS_EN ? "Current overview" : "当前概览";
+    document.getElementById("tlRightScroll").scrollTop = 0;
+    function put(parent, tag, text, cls="") {
+      const el = document.createElement(tag);
+      el.className = cls; el.textContent = text; parent.appendChild(el);
+      return el;
+    }
+    put(panel, "h2", info.title, "tl-overview-title");
+    put(panel, "div", [row.parent && task.title, task.plan_id, task.dataset_ref, task.protocol_ref,
+      row.first.date_key === row.date_key ? row.date_key : row.first.date_key + " → " + row.date_key
+    ].filter(Boolean).join("  ·  "), "muted");
+    const stats = put(panel, "div", "", "tl-totals");
+    for (const [label,count] of [[IS_EN ? "Runs" : "独立运行",info.run_count],
+      [IS_EN ? "Pending verification" : "待核验",info.pending_runs],
+      [IS_EN ? "Ever failed or interrupted" : "曾异常或中断",info.exception_runs]]) {
+      const cell = put(stats,"div","","tl-stat");
+      put(cell,"span",label,"muted");
+      put(cell,"b",count,count && stats.children.length === 3 ? "pill-danger" : "");
+    }
+    put(panel,"div",IS_EN ? "Select a run to replay its latest record. Counts include the entire group." :
+      "选择运行可回放该次运行的最后一条记录。统计包含整组，历史异常保留。","muted");
+    timelinePage(panel,groups,(group,groupContainer) => {
+      const section = put(groupContainer, "div", "", "tl-section");
+      put(section, "strong", group.title);
+      put(section, "span", "  ·  " + group.run_count, "muted");
+      const list = put(section,"details","");
+      const heading = put(list,"summary",IS_EN ? "View runs" : "查看运行");
+      heading.style.cursor = "pointer";
+      const runs = put(list,"div","","tl-run-list");
+      timelinePage(runs,group.runs,(run,container) => {
+        const seq = run.sequences[run.sequences.length - 1];
+        const btn = put(container,"button",run.batch_id,"btn-sm" + (run.had_exception ? " btn-danger" : ""));
+        btn.type = "button";
+        if (run.had_exception) btn.textContent = "⚠ " + btn.textContent;
+        btn.title = "#" + seq + " · " + vEnum("execution_status",run.execution_status) + " · " + vEnum("verification_status",run.verification_status);
+        btn.onclick = () => {
+          tlQuery = ""; document.getElementById("tlSearch").value = "";
+          selectedSeq = seq; tlReveal = true; tlMobileDetail = true;
+          tlJumpHistory.length = 0;
+          loadTimeline().catch(e => showBanner(T.loadFailed + e.message, "err"));
+        };
+      });
+    });
+  }
+
+  function timelineBranch(row, addLeaf) {
+    const data = row.branch;
+    const box = document.createElement("details");
+    box.className = "tl-branch" + (row.active ? " selected" : "");
+    const head = document.createElement("summary");
+    function line(text, cls="", tag="small") {
+      const el = document.createElement(tag);
+      el.className = cls; el.textContent = text; head.appendChild(el);
+    }
+    line(data.title, "", "strong");
+    if (row.parent && tlMode === "groups") line(row.parent.title);
+    const dates = row.first.date_key === row.date_key ? row.date_key :
+      [row.first.date_key, row.date_key].join(" → ");
+    if (!row.parent || tlMode === "groups") line(dates + " · " + (row.parent || data).plan_id);
+    const stats = [];
+    if (!row.parent) stats.push(IS_EN ? data.groups.length + " groups" : data.groups.length + " 组");
+    stats.push(IS_EN ? data.run_count + " runs" : data.run_count + " 次运行");
+    if (data.pending_runs) stats.push(IS_EN ? data.pending_runs + " pending" : data.pending_runs + " 待核验");
+    line(stats.join(" · "));
+    if (data.exception_runs) line(IS_EN ? data.exception_runs + " runs with exceptions" :
+      data.exception_runs + " 次运行曾异常或中断", "tl-warning");
+    head.onclick = () => {
+      if (window.innerWidth <= 760) return;
+      document.querySelectorAll("#tlRail .selected, #tlRail .active").forEach(el => el.classList.remove("selected", "active"));
+      box.classList.add("selected");
+      tlOverview = true;
+      const target = row.ledger_seq;
+      const pos = tlMatches.findIndex(n => n.ledger_seq === target);
+      if (pos >= 0) {
+        tlNavSeq = target;
+        document.getElementById("tlPrevBtn").disabled = pos === 0;
+        document.getElementById("tlNextBtn").disabled = pos === tlMatches.length - 1;
+      }
+      taskOverview(row);
+    };
+    box.appendChild(head);
+    if (tlReveal && row.active) tlExpanded.add(row.key);
+    function populate() {
+      if (box.children.length > 1) return;
+      timelinePage(box,row.children,(child,container) => {
+        if (child.branch) container.appendChild(timelineBranch(child, addLeaf));
+        else addLeaf(container, child);
+      },row.children.findIndex(n => n.active || n.ledger_seq === timelineData.selected_seq));
+    }
+    box.open = tlQuery ? (tlMatches.length <= 60 || (tlReveal && row.active)) : tlExpanded.has(row.key);
+    if (box.open) populate();
+    box.ontoggle = () => {
+      if (!box.isConnected) return;
+      if (box.open) populate();
+      if (!tlQuery) {
+        if (box.open) tlExpanded.add(row.key);
+        else tlExpanded.delete(row.key);
+      }
+    };
+    return box;
+  }
+
+  let historyRequest = 0;
+  function closeHistory() {
+    historyRequest++;
+    const dialog = document.getElementById("tlHistoryDialog");
+    if (dialog.open) dialog.close();
+    document.getElementById("tlHistoryBody").replaceChildren();
+  }
+
+  function renderHandoff(data, body, put) {
+    const label = key => vDisp("timeline_handoff",key);
+    put(body,"p",data.project_uuid + " · #" + data.selected_seq,"muted mono");
+    put(body,"p",IS_EN
+      ? "Current archive. Counts cover all runs. Up to three links per category. Check original records before citing."
+      : "当前档案。统计覆盖全部运行，每类最多列出三个入口。引用前请核对原始记录。");
+    put(body,"strong",label("tasks")+" "+data.tasks.length+" · "+label("ungrouped")+" "+data.archive_ungrouped_runs);
+    if (data.archive_unassigned_alerts) {
+      const alerts = put(body,"div",label("unassigned")+" "+data.archive_unassigned_alerts,"tl-handoff-line");
+      for (const seq of data.unassigned_seqs || []) jump(alerts,seq);
+    }
+    if (!data.tasks.length && !data.ungrouped) {
+      put(body,"p",IS_EN ? "No runs recorded." : "尚未登记运行。","muted");
+    }
+    function jump(parent,seq) {
+      const btn = put(parent,"button","#"+seq,"btn-sm");
+      btn.type = "button";
+      btn.onclick = () => openTimelineSequence(seq);
+    }
+    for (const [i,t] of [...data.tasks,...(data.ungrouped ? [data.ungrouped] : [])].entries()) {
+      const d = put(body,"details",""); d.open = i === 0;
+      const parts = [t.title || label("ungrouped"), t.run_count + (IS_EN ? (t.run_count===1 ? " run" : " runs") : " 次运行")];
+      if (t.exception_runs) parts.push(label("exceptions")+" "+t.exception_runs);
+      for (const key of ["open_conflicts","pending_verify","citation_hold"]) {
+        if (t.attention[key]) parts.push(label(key)+" "+t.attention[key].count);
+      }
+      put(d,"summary",parts.join(" · "));
+      if (t.task_id) put(d,"div",[t.plan_id,t.task_id,t.dataset_ref || "—",t.protocol_ref || "—"].join(" / "),"muted mono");
+      const span = put(d,"div",t.recorded_from.slice(0,10)+" → "+t.recorded_to.slice(0,10),"tl-handoff-line muted");
+      jump(span,t.first_seq);
+      if (t.last_seq !== t.first_seq) jump(span,t.last_seq);
+      if (t.exception_runs) {
+        const row = put(d,"div",label("exceptions")+" "+t.exception_runs,"tl-handoff-line");
+        for (const seq of t.exception_seqs) jump(row,seq);
+      }
+      for (const [kind,item] of Object.entries(t.attention)) {
+        const row = put(d,"div",label(kind)+" "+item.count,"tl-handoff-line");
+        for (const seq of item.seqs) jump(row,seq);
+      }
+      const links = put(d,"div",label("evidence")+" "+t.visible_evidence_count,"tl-handoff-line");
+      for (const uri of t.evidence_uris) {
+        const btn = put(links,"button",uri,"btn-sm");
+        btn.type = "button";
+        btn.onclick = () => { closeHistory(); openSourceModal({evidence_ref:uri}); };
+      }
+    }
+  }
+
+  function openTimelineSequence(seq) {
+    closeHistory(); tlQuery = ""; document.getElementById("tlSearch").value = "";
+    tlMode = "all"; selectedSeq = seq; tlReveal = true; tlMobileDetail = true;
+    tlSegmentsInitialized = false; tlJumpHistory.length = 0;
+    loadTimeline().catch(e => showBanner(T.loadFailed + e.message,"err"));
+  }
+
+  async function showHistory(handoff=false) {
+    document.getElementById("tlHistoryTitle").textContent = handoff
+      ? vDisp("timeline_handoff","handoff") : vDisp("timeline_history","history_preview");
+    const request = ++historyRequest;
+    const dialog = document.getElementById("tlHistoryDialog");
+    const body = document.getElementById("tlHistoryBody");
+    body.textContent = IS_EN ? "Loading…" : "正在读取…";
+    dialog.showModal();
+    try {
+      const data = await callTool("review_timeline", handoff ? {handoff:true} : {history_preview:true});
+      if (request !== historyRequest || !dialog.open) return;
+      if (data.view !== (handoff ? "timeline_handoff" : "history_preview")) throw new Error(IS_EN ? "Update the review service." : "请升级复盘服务。");
+      body.replaceChildren();
+      function put(parent, tag, text, cls="") {
+        const el = document.createElement(tag);
+        el.textContent = text; el.className = cls; parent.appendChild(el);
+        return el;
+      }
+      if (handoff) return renderHandoff(data,body,put);
+      const label = key => vDisp("timeline_history",key);
+      put(body,"p",(IS_EN ? "Current archive" : "当前档案") + " · " + data.project_uuid + " · #" + data.selected_seq,"muted mono");
+      put(body,"p",IS_EN
+        ? "Read only. Check the actual goal before linking. Missing versions are unknown. Use lab history-link locally to confirm or undo."
+        : "仅预览。请核对实际任务，缺失的版本信息按未知处理。确认关联或撤销请在本地使用 lab history-link。");
+      function member(parent,run) {
+        const seq = run.sequences[run.sequences.length-1];
+        const btn = put(parent,"button",(run.had_exception ? "⚠ " : "") + run.batch_id + " · #" + seq,
+          "btn-sm" + (run.had_exception ? " btn-danger" : ""));
+        btn.type = "button";
+        btn.title = vEnum("execution_status",run.execution_status) + " · " + vEnum("verification_status",run.verification_status);
+        btn.onclick = () => openTimelineSequence(seq);
+      }
+      put(body,"strong",(IS_EN ? "Candidates" : "候选组") + " · " + data.candidates.length);
+      for (const [i,g] of data.candidates.entries()) {
+        const d = put(body,"details",""); d.open = i === 0;
+        put(d,"summary",g.scope.plan_id + " · " + g.run_count + (IS_EN ? " runs" : " 次运行") +
+          (IS_EN ? " · Exceptions " : " · 曾异常 ") + g.exception_runs + (IS_EN ? " · Pending " : " · 待核验 ") + g.pending_runs);
+        put(d,"div",label(g.reason),"muted");
+        put(d,"div",["dataset_ref","protocol_ref","config_version"].map(k=>k+"="+(g.scope[k] || "—")).join(" · "),"mono muted");
+        for (const run of g.members) member(d,run);
+      }
+      const other = put(body,"details","");
+      put(other,"summary",(IS_EN ? "Unclassified" : "未归类") + " · " + data.unclassified.length);
+      for (const run of data.unclassified) {
+        const line = put(other,"div",""); member(line,run); put(line,"span",label(run.reason),"muted");
+      }
+      const active = put(body,"details","");
+      put(active,"summary",(IS_EN ? "Active links" : "生效中的关联") + " · " + data.active_links.length);
+      for (const link of data.active_links) {
+        const action = link.edit ? label(link.edit.operation) + " · " : "";
+        put(active,"p",action + link.timeline_group.task_title + " / " + link.timeline_group.group_title);
+        put(active,"div",link.batch_ids.slice(0,8).join(" · ") + (link.batch_ids.length > 8 ? " … (" + link.batch_ids.length + ")" : ""));
+        put(active,"div",link.link_event_id,"mono muted");
+      }
+    } catch (e) {
+      if (request === historyRequest) body.textContent = reviewError();
+    }
+  }
+
+  function resetTimeline() {
+    closeHistory();
+    tlRequest++; tlOverview = true; tlNavSeq = null;
+    timelineData = null; selectedSeq = null; tlMode = "tasks"; tlQuery = "";
+    tlMatches = []; tlExpanded.clear(); tlJumpHistory.length = 0;
+    tlSegmentsInitialized = false; tlMobileDetail = false; tlReveal = false;
+    document.getElementById("tlSearch").value = "";
+    for (const id of ["tlRail","tlSnapshotPanel","tlLaterPanel","tlSelectedMeta","tlHint","tlStepCounter"]) {
+      document.getElementById(id).replaceChildren();
+    }
+  }
+
+  function setupTimelineControls() {
+    const history = document.getElementById("tlHistoryBtn");
+    history.textContent = vDisp("timeline_history","history_preview");
+    history.onclick = () => showHistory();
+    const handoff = document.getElementById("tlHandoffBtn");
+    handoff.textContent = vDisp("timeline_handoff","handoff");
+    handoff.onclick = () => showHistory(true);
+    const close = document.getElementById("tlHistoryClose");
+    close.textContent = IS_EN ? "Close" : "关闭";
+    close.onclick = closeHistory;
+    for (const [id,mode] of [["tlTasks","tasks"],["tlGroups","groups"],["tlAll","all"]]) {
+      const btn = document.getElementById(id);
+      btn.textContent = vDisp("timeline_view", mode);
+      btn.setAttribute("aria-pressed", String(tlMode === mode));
+      btn.onclick = () => {
+        tlMode = mode; tlOverview = true; tlSegmentsInitialized = false;
+        renderTimeline();
+      };
+    }
+    const search = document.getElementById("tlSearch");
+    search.placeholder = IS_EN ? "Search tasks, runs, dates or #sequence" : "搜索任务、批次、日期或 #序号";
+    search.setAttribute("aria-label", search.placeholder);
+    search.oninput = () => {
+      tlQuery = search.value.trim().toLowerCase();
+      tlSegmentsInitialized = false;
+      renderTimeline();
+    };
+  }
+
   function renderTimeline() {
     if (!timelineData) return;
-    if (timelineData.profile_notice) showBanner(timelineData.profile_notice, "warn");
     const nodes = timelineData.timeline_nodes || [];
     const emptyEl = document.getElementById("tlEmptyState");
     const splitEl = document.getElementById("tlSplitPanel");
@@ -3322,35 +3740,45 @@ __PANEL_THEME__
     splitEl.classList.toggle("mobile-detail", tlMobileDetail);
 
     const curSeq = timelineData.selected_seq;
-    const curIdx = nodes.findIndex((n) => n.ledger_seq === curSeq);
-    const segments = groupConsecutiveMonths(nodes);
+    tlNavSeq = curSeq;
+    setupTimelineControls();
+    const rows = timelineRows(nodes, curSeq);
+    const curIdx = tlMatches.findIndex(n => n.ledger_seq === curSeq);
+    const segments = groupConsecutiveMonths(rows);
+    const hint = document.getElementById("tlHint");
+    hint.textContent = !rows.length ? (IS_EN ? "No matches. Clear search to see all events." : "没有匹配记录，请清空搜索。")
+      : tlQuery ? (IS_EN ? tlMatches.length + " matching events · totals cover full groups" :
+                 "匹配 " + tlMatches.length + " 条记录 · 统计保留全组口径")
+      : tlMode === "all" ? (IS_EN ? "Original event order" : "按原始事件序号排列")
+      : !(timelineData.navigation_tasks || []).length ? (IS_EN ? "No explicit groups. Showing original events." : "尚无明确分组，按原始记录展示。")
+      : (IS_EN ? "Latest activity · select an event to replay" : "按最近活动排列 · 选择记录回放当时状态");
 
     // Initialize collapsed state: if many nodes (> 24), collapse segments other than the selected node's segment
     if (!tlSegmentsInitialized) {
       tlCollapsedSegments.clear();
-      if (nodes.length > 24) {
+      if (!tlQuery && rows.length > 24) {
         for (const seg of segments) {
-          if (!seg.nodes.some((n) => n.ledger_seq === curSeq)) {
+          if (!seg.nodes.some((n) => n.active || n.ledger_seq === curSeq)) {
             tlCollapsedSegments.add(seg.segId);
           }
         }
       }
       tlSegmentsInitialized = true;
-    } else {
-      // Ensure selected node's segment is always expanded so the active node is visible
+    } else if (tlReveal) {
+      // Reveal keyboard jumps without reopening a month the reader just collapsed.
       for (const seg of segments) {
-        if (seg.nodes.some((n) => n.ledger_seq === curSeq)) {
+        if (seg.nodes.some((n) => n.active || n.ledger_seq === curSeq)) {
           tlCollapsedSegments.delete(seg.segId);
         }
       }
     }
 
-    document.getElementById("tlStepCounter").textContent = curIdx >= 0
-      ? T.tlStep(curIdx + 1, nodes.length)
-      : String(nodes.length);
+    document.getElementById("tlStepCounter").textContent = tlMode === "all" && curIdx >= 0
+      ? T.tlStep(curIdx + 1, tlMatches.length)
+      : (IS_EN ? rows.length + " entries" : rows.length + " 项");
 
-    document.getElementById("tlPrevBtn").disabled = nodes.length <= 1 || curIdx <= 0;
-    document.getElementById("tlNextBtn").disabled = nodes.length <= 1 || curIdx === -1 || curIdx >= nodes.length - 1;
+    document.getElementById("tlPrevBtn").disabled = curIdx <= 0;
+    document.getElementById("tlNextBtn").disabled = !tlMatches.length || curIdx >= tlMatches.length - 1;
 
     const toggleMonthsBtn = document.getElementById("tlToggleMonthsBtn");
     if (segments.length > 1) {
@@ -3362,7 +3790,7 @@ __PANEL_THEME__
           tlCollapsedSegments.clear();
         } else {
           for (const seg of segments) {
-            if (!seg.nodes.some((n) => n.ledger_seq === curSeq)) tlCollapsedSegments.add(seg.segId);
+            if (!seg.nodes.some((n) => n.active || n.ledger_seq === curSeq)) tlCollapsedSegments.add(seg.segId);
           }
         }
         renderTimeline();
@@ -3378,6 +3806,7 @@ __PANEL_THEME__
       jumpBackBtn.textContent = T.tlJumpBack(backSeq);
       jumpBackBtn.classList.remove("hidden");
       jumpBackBtn.onclick = () => {
+        tlReveal = true;
         selectedSeq = tlJumpHistory.pop();
         loadTimeline().catch((e) => showBanner(T.loadFailed + e.message, "err"));
       };
@@ -3416,7 +3845,7 @@ __PANEL_THEME__
       if (!isCol) {
         const list = document.createElement("div");
         list.className = "tl-events";
-        for (const n of seg.nodes) {
+        function addLeaf(list, n) {
           const isAct = n.ledger_seq === curSeq;
           const item = document.createElement("button");
           item.type = "button";
@@ -3428,7 +3857,7 @@ __PANEL_THEME__
           meta.textContent = `${md} · #${n.ledger_seq}`;
           const kind = document.createElement("span");
           kind.className = "tl-kind";
-          kind.textContent = n.type_label || n.event_type;
+          kind.textContent = n.type_label || (IS_EN ? "Event" : "记录");
           meta.appendChild(kind);
           if (isAct) item.setAttribute("aria-current", "step");
           item.appendChild(meta);
@@ -3448,14 +3877,37 @@ __PANEL_THEME__
           list.appendChild(item);
           if (isAct) activeBtnEl = item;
         }
+        timelinePage(list,seg.nodes,(n,container) => {
+          if (n.branch) {
+            const details = timelineBranch(n, addLeaf);
+            container.appendChild(details);
+            if (n.active && !activeBtnEl) activeBtnEl = details;
+          } else addLeaf(container, n);
+        },seg.nodes.findIndex(n => n.active || n.ledger_seq === curSeq));
         grp.appendChild(list);
       }
       rail.appendChild(grp);
     }
 
+    tlReveal = false;
     rail.scrollTop = prevLeftScroll;
-    if (activeBtnEl && typeof activeBtnEl.scrollIntoView === "function") {
+    if (!tlQuery && activeBtnEl && typeof activeBtnEl.scrollIntoView === "function") {
       try { activeBtnEl.scrollIntoView({ block: "nearest" }); } catch (_e) {}
+    }
+
+    const overview = rows.find(row => row.branch && row.active);
+    if (tlQuery && curIdx < 0 && !tlMobileDetail) {
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = rows.length ? (IS_EN ? "Choose a result to replay." : "选择一条搜索结果查看回放。") : hint.textContent;
+      document.getElementById("tlSnapshotPanel").replaceChildren(message);
+      document.getElementById("tlLaterPanel").replaceChildren();
+      document.getElementById("tlSelectedMeta").textContent = "";
+      return;
+    }
+    if (tlOverview && overview && !tlQuery && !tlMobileDetail) {
+      taskOverview(overview);
+      return;
     }
 
     // Render right detail reading pane
@@ -3509,15 +3961,30 @@ __PANEL_THEME__
       const item = document.createElement("div");
       item.className = "tl-kv-item";
       const ke = document.createElement("div"); ke.className = "tl-kv-k"; ke.textContent = k;
-      const ve = document.createElement("div"); ve.className = "tl-kv-v"; ve.textContent = v;
+      const ve = document.createElement("div"); ve.className = "tl-kv-v";
+      ve.textContent = /^待补充（已完成研究档案注册，后续填入(核心研究目标|初始研究计划摘要)）$/.test(v)
+        ? (IS_EN ? "Pending" : "待补充") : v;
       item.appendChild(ke); item.appendChild(ve);
       kv.appendChild(item);
     }
     stateBox.appendChild(kv);
 
     const renderSnapList = (heading, items, fmtFn) => {
+      if (items?.length && (heading === T.tlClaims || heading === T.tlEvidence)) {
+        const section = document.createElement("details");
+        const label = document.createElement("summary");
+        label.style.cssText = "font-size:14px;font-weight:600;cursor:pointer;padding:10px 0";
+        label.textContent = heading + " · " + items.length;
+        section.appendChild(label);
+        stateBox.appendChild(section);
+        section.addEventListener("toggle", () => {
+          if (!section.open || section.childElementCount > 1) return;
+          timelinePage(section,items,(it,container) => container.appendChild(fmtFn(it)));
+        });
+        return;
+      }
       const hh = document.createElement("div");
-      hh.style.fontWeight = "600"; hh.style.fontSize = "12px"; hh.style.margin = "10px 0 5px";
+      hh.style.fontWeight = "600"; hh.style.fontSize = "14px"; hh.style.margin = "10px 0 5px";
       hh.textContent = heading;
       stateBox.appendChild(hh);
       if (!items || items.length === 0) {
@@ -3526,7 +3993,7 @@ __PANEL_THEME__
         stateBox.appendChild(p);
         return;
       }
-      for (const it of items) stateBox.appendChild(fmtFn(it));
+      timelinePage(stateBox,items,(it,container) => container.appendChild(fmtFn(it)));
     };
 
     renderSnapList(T.tlClaims, st.claims, (c) => {
@@ -3570,7 +4037,7 @@ __PANEL_THEME__
     laterBox.className = "tl-box tl-box-later";
     const lh = document.createElement("div");
     lh.style.fontWeight = "650"; lh.style.color = "var(--pivot)"; lh.style.marginBottom = "8px";
-    lh.textContent = `${T.tlLaterTitle}（seq > #${curSeq}）`;
+    lh.textContent = T.tlLaterTitle;
     laterBox.appendChild(lh);
 
     const later = timelineData.later_changes || [];
@@ -3603,6 +4070,8 @@ __PANEL_THEME__
         jumpBtn.className = "btn-link";
         jumpBtn.textContent = T.tlJumpTo(ch.ledger_seq);
         jumpBtn.onclick = () => {
+          tlReveal = true;
+          tlQuery = ""; document.getElementById("tlSearch").value = "";
           tlJumpHistory.push(curSeq);
           selectedSeq = ch.ledger_seq;
           loadTimeline().catch((e) => showBanner(T.loadFailed + e.message, "err"));
@@ -3629,11 +4098,12 @@ __PANEL_THEME__
     // Box 3: Unreconstructible historical items (explicitly never substituted by current working file)
     const unrec = timelineData.unreconstructible_items || [];
     if (unrec.length > 0) {
-      const ubox = document.createElement("div");
+      const ubox = document.createElement("details");
       ubox.className = "tl-box tl-box-unrec";
-      const uh = document.createElement("div");
+      const uh = document.createElement("summary");
+      uh.style.cursor = "pointer";
       uh.style.fontWeight = "600"; uh.style.fontSize = "12.5px"; uh.style.marginBottom = "6px";
-      uh.textContent = T.tlUnrecTitle;
+      uh.textContent = T.tlUnrecTitle + " · " + unrec.length;
       ubox.appendChild(uh);
       for (const u of unrec) {
         const line = document.createElement("div");
@@ -3729,14 +4199,19 @@ __PANEL_THEME__
   }
 
   async function loadTimeline() {
-    const args = {};
+    const args = { navigation: true };
     if (selectedSeq !== null && selectedSeq !== undefined) args.at_seq = selectedSeq;
-    timelineData = await callTool("review_timeline", args);
+    const req = ++tlRequest;
+    const result = await callTool("review_timeline", args);
+    if (req !== tlRequest) return;
+    tlOverview = args.at_seq === undefined;
+    timelineData = result;
     selectedSeq = timelineData.selected_seq;
     renderTimeline();
   }
 
   async function switchView(viewName) {
+    closeHistory();
     activeView = viewName;
     document.getElementById("roadmapView").classList.toggle("hidden", viewName !== "roadmap");
     document.getElementById("experimentsView").classList.toggle("hidden", viewName !== "experiments");
@@ -3756,10 +4231,11 @@ __PANEL_THEME__
 
   function stepTimeline(delta) {
     if (!timelineData) return;
-    const nodes = timelineData.timeline_nodes || [];
-    const idx = nodes.findIndex((n) => n.ledger_seq === timelineData.selected_seq);
+    const nodes = tlMatches;
+    const idx = nodes.findIndex((n) => n.ledger_seq === tlNavSeq);
     const nextIdx = idx + delta;
-    if (idx >= 0 && nextIdx >= 0 && nextIdx < nodes.length) {
+    if (nextIdx >= 0 && nextIdx < nodes.length) {
+      tlReveal = true;
       tlJumpHistory.length = 0;
       selectedSeq = nodes[nextIdx].ledger_seq;
       loadTimeline().catch((e) => showBanner(T.loadFailed + e.message, "err"));
@@ -3876,6 +4352,8 @@ __PANEL_THEME__
         restoreRoadmapViewport();
       }
       else if (activeView === "experiments" && inspectedBatchId) { inspectedBatchId = null; renderExperiments(); }
+    } else if (document.getElementById("tlHistoryDialog").open) {
+      return;
     } else if (!inInput && activeView === "timeline" && (e.key === "ArrowUp" || e.key === "ArrowLeft")) {
       e.preventDefault();
       stepTimeline(-1);
@@ -3931,10 +4409,11 @@ __PANEL_THEME__
         if (rBtn) rBtn.disabled = false;
         roadmapData = null;
         experimentsData = null;
-        timelineData = null;
+        resetTimeline();
         await switchView(activeView || startView);
       },
       onUnbound: () => {
+        resetTimeline();
         if (rBtn) rBtn.disabled = true;
         showBanner(IS_EN ? "Select a research ledger to view." : "请先选择要查看的研究账本。", "warn");
       }

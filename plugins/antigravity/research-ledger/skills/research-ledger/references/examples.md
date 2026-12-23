@@ -29,3 +29,12 @@
 ```
 
 读回 review_experiments 可传 {"plan_id":"pilot-a"}。review_timeline 可传 {"at_seq":3} 查看该时点。使用实际 seq。
+
+## 可选分组示例
+
+先查 list_timeline_groups。以下两行仅供确认需要新建时合入 summary。旧服务省略。
+
+```jsonl
+{"timeline_group":{"task_title":"分词对匹配的影响","group_title":"规则 A 重复实验"}}
+{"timeline_group":{"task_title":"历史回放","group_title":"回归测试"}}
+```

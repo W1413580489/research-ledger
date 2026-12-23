@@ -1,7 +1,7 @@
 {
   "name": "research-ledger",
   "displayName": "Research Ledger",
-  "version": "0.4.2",
+  "version": "0.5.0-dev.0",
   "description": "Multi-agent research & project ledger with multi-project archive identity isolation, single-transaction SQLite authority, role-isolated MCP read-only evidence, and non-intrusive proposal review.",
   "suggestedPrompts": [
     "Read 08 current progress and summarize active citable claims and open conflicts",

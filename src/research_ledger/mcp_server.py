@@ -23,6 +23,8 @@ from .bindings import (
     pick_local_folder,
 )
 from .db import ResearchLedger
+from .versions import VERSION
+from .timeline_groups import timeline_group_schema
 from .errors import (
     AuthenticationError,
     EvidenceSecurityError,
@@ -826,6 +828,16 @@ class LedgerMCPServer:
                     "type": "object",
                     "properties": {
                         "at_seq": {"type": "integer"},
+                        "handoff": {"type": "boolean", "default": False,
+                                    "description": "Compact task summaries through at_seq with attention counts, sample event sequences and visible evidence links. Use separately from other modes. Not citation approval."},
+                        "task_id": {"type": "string", "description": "Exact task ID for handoff only. Scopes remain separate."},
+                        "plan_id": {"type": "string", "description": "Exact plan ID for handoff only."},
+                        "history_preview": {"type": "boolean", "default": False,
+                                            "description": "Read-only candidate runs, exceptions, unclassified runs and active links through at_seq. Use alone. No approval or write."},
+                        "navigation": {"type": "boolean", "default": False,
+                                       "description": "Include current task navigation across all dates, separate from the at_seq replay snapshot."},
+                        "grouped": {"type": "boolean", "default": False,
+                                    "description": "Return a task/group/run index through at_seq instead of a replay snapshot. Use grouped=false to inspect individual sequences."},
                     },
                 },
                 "_meta": {"ui": {"resourceUri": MCP_REVIEW_WORKBENCH_URI}},
@@ -857,6 +869,15 @@ class LedgerMCPServer:
         vocab = self.ledger.vocab if self.ledger is not None else DEFAULT_VOCAB
         # A multi-project server can list tools before the workspace is bound.
         engineering = self.ledger is None or self.ledger.profile.profile_name == "personal-dev"
+        summary_fields = {"timeline_group": timeline_group_schema()}
+        if engineering:
+            summary_fields.update({
+                "validation_scope": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Multiple applicable tags: automated, simulated, real_client, real_device, production, manual. Omit if unknown.",
+                },
+                "validation_note": {"type": "string", "description": "Observed coverage and untested conditions. Not an approval."},
+            })
         discussion_hint = (
             "In personal-dev use this only for plans and consensus. "
             "Test evidence requires record_batch and record_claim. " if engineering else ""
@@ -914,6 +935,13 @@ class LedgerMCPServer:
                         "on_content_change": {"type": "string", "enum": ["error", "new_version"], "default": "error"},
                     },
                 },
+            },
+            {
+                "name": "list_timeline_groups",
+                "title": "Recent timeline groups",
+                "description": "Before recording a run, find stable task and group IDs in this plan. Duplicate pairs are zero-based indices into groups, never permission to merge.",
+                "inputSchema": {"type":"object","required":["plan_id"],"additionalProperties":False,
+                                "properties":{"plan_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50,"default":10}}},
             },
             {
                 "name": "get_plan",
@@ -993,15 +1021,9 @@ class LedgerMCPServer:
                         "protocol_ref": {"type": "string"},
                         "summary": {
                             "type": "object",
-                            "description": "Optional personal-dev evidence metadata. Preserve other summary fields.",
-                            "properties": {
-                                "validation_scope": {
-                                    "type": "array", "items": {"type": "string"},
-                                    "description": "Multiple applicable tags: automated, simulated, real_client, real_device, production, manual. Omit if unknown.",
-                                },
-                                "validation_note": {"type": "string", "description": "Observed coverage and untested conditions. Not an approval."},
-                            },
-                        } if engineering else {"type": "object"},
+                            "description": "Optional run metadata. Preserve existing fields and evidence references.",
+                            "properties": summary_fields,
+                        },
                     },
                 },
             },
@@ -1446,6 +1468,11 @@ class LedgerMCPServer:
                     active_ledger,
                     role=role,
                     lang=self.lang,
+                    handoff=args.get("handoff") is True,
+                    task_id=args.get("task_id"), plan_id=args.get("plan_id"),
+                    history_preview=args.get("history_preview") is True,
+                    grouped=args.get("grouped") is True,
+                    navigation=args.get("navigation") is True,
                     at_seq=int(at_seq) if at_seq is not None else None,
                 )
             if name == "review_source":
@@ -1537,6 +1564,12 @@ class LedgerMCPServer:
             result = active_ledger.save_discussion(**args, actor=role)
             sync_append_only_projections(active_ledger)
             return result
+
+        if name == "list_timeline_groups":
+            from .group_directory import list_groups
+            if role == "blind_reviewer":
+                raise PermissionDeniedError("Blind reviewers cannot browse group membership")
+            return list_groups(active_ledger, args.get("plan_id"), args.get("limit",10))
 
         if name in ("get_plan", "draft_plan"):
             if role == "blind_reviewer":
@@ -1722,7 +1755,7 @@ class LedgerMCPServer:
                     "id": req_id,
                     "result": {
                         "protocolVersion": PROTOCOL_VERSION,
-                        "serverInfo": {"name": "research-ledger-mcp", "version": "2.1.0"},
+                        "serverInfo": {"name": "research-ledger-mcp", "version": VERSION},
                         "capabilities": {"tools": {}, "resources": {}},
                     },
                 }

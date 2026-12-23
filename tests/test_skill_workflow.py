@@ -150,7 +150,9 @@ def test_codex_and_antigravity_full_bundle_parity(tmp_path, monkeypatch):
     manifests = [codex / ".codex-plugin/plugin.json", ag / "plugin.json",
                  *(repo / "plugins/antigravity").glob("*/plugin.json")]
     assert len(manifests) == 5
-    assert all(json.loads(path.read_text("utf8"))["version"] == version for path in manifests)
+    from research_ledger.versions import VERSION, PLUGIN_VERSION
+    assert version == VERSION and PLUGIN_VERSION == version.replace(".dev", "-dev.")
+    assert all(json.loads(path.read_text("utf8"))["version"] == PLUGIN_VERSION for path in manifests)
 
     def skills(folder):
         return {p.relative_to(folder): p.read_bytes() for p in (folder / "skills").rglob("*.md")}

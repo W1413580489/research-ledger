@@ -723,6 +723,8 @@ class ResearchLedger:
         _inject_failure: Callable[[sqlite3.Connection], None] | None = None,
     ) -> dict[str, Any]:
         """Atomically record an event and update all SQLite projections in one transaction."""
+        if event_type in ("timeline_linked", "timeline_unlinked"):
+            raise PermissionDeniedError("History links require local human confirmation")
         if event_type == "discussion_saved":
             raise ValidationError("Use save_discussion for versioned handoffs")
         ev_id = event_id or make_id("ev")
@@ -742,12 +744,35 @@ class ResearchLedger:
         }
 
         with self._tx() as conn:
+            if event_type == "batch_recorded":
+                from .group_directory import conflicts_with, resolve
+                retry_conflict = False
+                existing = conn.execute("SELECT payload_json FROM events WHERE idempotency_key=?", (idem,)).fetchone()
+                if existing:
+                    incoming = payload.get("summary")
+                    payload = json.loads(existing["payload_json"])
+                    saved = payload.get("summary")
+                    if isinstance(incoming, dict) and isinstance(saved, dict):
+                        original = saved.get("timeline_group")
+                        if isinstance(original, dict) and all(k in original for k in ("task_id", "task_title", "group_id", "group_title")):
+                            retry_conflict = conflicts_with(incoming.get("timeline_group"), original)
+                else:
+                    payload = dict(payload)
+                    payload.pop("timeline_group_conflict", None)
+                    resolve(conn, self._get_meta(conn, "project_uuid"), payload, now, make_id)
+                ev_record["payload"] = payload
             result = self._apply_event_in_tx(
                 conn,
                 ev_record,
                 persist_git_file=(self.profile.authority_mode == "git_main_authority"),
                 _inject_failure=_inject_failure,
             )
+        if event_type == "batch_recorded":
+            summary = payload.get("summary")
+            if isinstance(summary, dict) and summary.get("timeline_group"):
+                result["timeline_group"] = summary["timeline_group"]
+            if retry_conflict or payload.get("timeline_group_conflict"):
+                result["timeline_group_conflict"] = True
         return result
 
     def _apply_event_in_tx(
@@ -1396,6 +1421,37 @@ class ResearchLedger:
                          payload=payload, occurred_at=now, recorded_at=now,
                          parent_event_ids=[previous] if previous else [], approval_receipt=None,
                          idempotency_key="discussion:" + canonical_sha256([previous, payload]))
+            return self._apply_event_in_tx(
+                conn, event, persist_git_file=self.profile.authority_mode == "git_main_authority",
+            )
+
+    def confirm_history_link(self, proposal: dict, *, actor: str) -> dict:
+        """Compare with a fresh selection under the write lock before appending one event."""
+        from .timeline_history import LINK, UNDO, prepare
+
+        if actor != "human_approver":
+            raise PermissionDeniedError("History links require human confirmation")
+        with self._tx() as conn:
+            events = [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY ledger_seq")]
+            uuid = self._get_meta(conn, "project_uuid")
+            undo = proposal.get("link_event_id")
+            args = {"undo": undo} if undo else {"batch_ids": proposal.get("batch_ids"),
+                                                 "timeline_group": proposal.get("timeline_group")}
+            if "edit" in proposal:
+                from .group_directory import prepare_edit
+                checked = prepare_edit(events, uuid, proposal["edit"], self.profile.profile_name=="academic-research")
+            else:
+                checked = prepare(events, uuid, **args)
+            if canonical_json(checked) != canonical_json(proposal):
+                raise ValidationError("Archive or selection changed. Preview again")
+            kind = UNDO if undo else LINK
+            now = utc_now()
+            parents = list(dict.fromkeys([events[-1]["event_id"], *checked["event_ids"]]
+                                         + ([undo] if undo else [])))
+            event = dict(event_id=make_id("ev"), event_type=kind, actor=actor,
+                         payload=checked, occurred_at=now, recorded_at=now,
+                         parent_event_ids=parents, approval_receipt=None,
+                         idempotency_key=kind + ":" + canonical_sha256(checked))
             return self._apply_event_in_tx(
                 conn, event, persist_git_file=self.profile.authority_mode == "git_main_authority",
             )
@@ -2197,6 +2253,17 @@ class ResearchLedger:
     # ------------------------------------------------------------------
     # Query Helpers for Renderers, Exporter, Hooks & MCP
     # ------------------------------------------------------------------
+
+    def read_event_prefix(self, at_seq: int | None = None) -> tuple[str, list[dict[str, Any]]]:
+        """Read one consistent history prefix without loading current projections or proposals."""
+        with self._tx() as conn:
+            sql = "SELECT ledger_seq, event_id, event_type, actor, occurred_at, recorded_at, " \
+                  "payload_json, approval_receipt_id FROM events"
+            args = () if at_seq is None else (max(0, at_seq),)
+            if args:
+                sql += " WHERE ledger_seq <= ?"
+            rows = conn.execute(sql + " ORDER BY ledger_seq", args)
+            return self._get_meta(conn, "project_uuid"), [dict(row) for row in rows]
 
     def fetch_all_state(self) -> dict[str, Any]:
         with self._tx() as conn:

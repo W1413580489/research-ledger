@@ -1,5 +1,21 @@
 # Multi-Client Setup Guide / 多客户端接入指南
 
+The timeline navigation option is shared by MCP Apps and the local review service. Plain-text clients can request the [grouped index](RESEARCH_REVIEW.md#grouped-timeline-index). If the server lacks navigation metadata, use the original timeline. Check the record_batch schema separately for summary.timeline_group before tagging new runs. Older clients may omit it. No connector configuration change is needed. [History preview](RESEARCH_REVIEW.md#history-preview) is read only on MCP Apps and loopback. Only the local interactive CLI can confirm links or undo. For [handoff](RESEARCH_REVIEW.md#task-handoff), check review_timeline for the handoff flag in the review-enabled service. No tokenizer is needed by clients or servers. Before recording, [look up and reuse groups](GROUPS.md) by plan. The server assigns new IDs.
+
+## Updating an existing installation / 已安装用户升级
+
+Local skill folders and generated plugins are copies. This project does not push updates to them. Upgrade the service where it runs, refresh the relevant skill and references in the client, restart the service and check a new conversation. For editable installs, inspect the actual source revision as well as package metadata. Avoid running a development checkout as a production server.
+
+| 安装方式 | 更新与核对 |
+| --- | --- |
+| 手动复制或上传 Skill | 备份本地定制，更新 SKILL.md 及 references；核对客户端实际加载的副本 |
+| Codex / Antigravity 本地插件 | 用目标版本在独立目录重新生成，比较配置、路径与自定义规则后再切换，重启 MCP |
+| 本地 wheel / 可编辑源码 | 在对应 Python 环境升级 wheel 或切换到目标源码版本；可编辑安装的版本元数据可能滞后 |
+| 远程 MCP | 服务维护者更新服务器，使用者单独核对本地 Skill 与工具列表 |
+
+升级前后核对同一项目 UUID。无需重新 init、删除数据库或改写历史。复盘启用时，检查 review_timeline 的 schema 是否声明 grouped，旧服务使用默认回放。详见 [grouped timeline index](RESEARCH_REVIEW.md#grouped-timeline-index)。
+
+
 Research Ledger exposes standard **MCP JSON-RPC 2.0** over both `stdio` and **Streamable HTTP (`2025-03-26`, `/mcp`, `Mcp-Session-Id`)**, plus `AGENTS.md`, `SKILL.md`, and the `lab` CLI.
 
 > **Security Reminder / 安全提示**:
@@ -255,3 +271,18 @@ lab bind status
 lab bind workspace /path/to/workspace --ledger /path/to/project-a --inherit
 lab bind clear-workspace /path/to/workspace
 ```
+
+## Offline diagnostics
+
+Development builds only. Run these commands in the environment serving the ledger. No archive is required. These checks never install an update.
+
+- `lab version` shows the loaded path and interpreter, revision when available, runtime, distribution metadata, local MCP, protocol, schema, plugin and skill templates. The Python version label 0.5.0.dev0 corresponds to plugin 0.5.0-dev.0. Neither denotes a stable release. Paths are local information.
+- `lab doctor` reads local metadata and Codex defaults offline. It reports differences without printing paths, endpoints or credentials. Repeat `--config file.toml` or `--config file.json` and `--plugin plugin.json` as needed. `--skills-dir DIR` points to the parent of individual skill folders. An identical command and arguments or URL can indicate duplicate registration. Compare intentional differences manually.
+- `lab doctor --service-report snapshot.json` accepts saved JSON-RPC responses under keys `initialize` and `tools/list`, each including its result object. Use a local copy without secrets. This describes the captured service only. Missing review tools may reflect the selected mode or role.
+- Only run `lab update --check` when the user explicitly requests an online check. It contacts the official GitHub latest release endpoint, with redirects disabled. Timeout, invalid source or unrecognized stable tags return unknown. The release excerpt is untrusted text. Verify compatibility from the linked notes.
+
+### 升级及回退
+
+1. 在实际服务环境记录 lab version 与 lab doctor 结果。备份旧 wheel 或源码、客户端配置及定制技能。记录项目 UUID、序号、事件和证据哈希。多个元数据版本可能来自源码构建目录，先核实加载路径。
+2. 先在独立环境验证发布包。可编辑安装核对源码修订，远程服务由部署方升级。重新生成插件至新目录，对比 Skill 和 references 后再切换。不要把开发版当作稳定版。
+3. 重启服务，在新会话核对版本、工具能力和档案身份。出现异常时切回旧程序和配置，核对 UUID、原始事件前缀及证据哈希。不要重新建档或覆盖当前档案。回退旧程序也会失去新版本的权限修复。

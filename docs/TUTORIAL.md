@@ -4,6 +4,16 @@
 
 ---
 
+> On development builds, check `lab --root ./my-study call review_timeline --schema` for grouped support before using the [grouped index](RESEARCH_REVIEW.md#grouped-timeline-index). In the panel, expand Tasks or Groups, search by batch, date or #sequence and select a run to replay. Counts cover the entire group. All events restores the original timeline. Older versions retain normal replay. Do not reinitialize an archive.
+
+Check `lab --root ./my-study call record_batch --schema` for `summary.timeline_group`. For a development goal, separate builds, regressions and device checks into groups. For a research question, group by experimental design. Use a fresh `batch_id` for each seed, replicate and retry, with its own configuration, status, versions and evidence. Before recording, [look up and reuse groups](GROUPS.md) by plan. The server assigns new IDs.
+
+Use [History preview](RESEARCH_REVIEW.md#history-preview) for older runs. Linking and undo require local confirmation.
+
+Development builds support `lab version` and offline `lab doctor`. Only `lab update --check` queries GitHub. [Upgrade and rollback](CLIENT_SETUP.md#offline-diagnostics)
+
+Open [Handoff](RESEARCH_REVIEW.md#task-handoff) on the timeline for task dates, outstanding issues and evidence. Text clients can request `review_timeline({"handoff":true})` separately.
+
 ## 0. Installation and setup
 
 If the multi-project server and skill are enabled, follow the steps below. For a first installation from source, start with the source setup section below.

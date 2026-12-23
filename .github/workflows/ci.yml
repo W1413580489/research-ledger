@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -33,3 +34,13 @@ jobs:
         run: python -m pytest -v
       - name: Run 30-second demo
         run: python examples/run_demo.py
+      - name: Set up Node for timeline measurements
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify 10,000 events per synthetic profile
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PYTHONUTF8: '1'
+        run: python examples/verify_release.py

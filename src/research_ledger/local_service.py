@@ -450,6 +450,11 @@ class LocalUIService:
                 self.ledger,
                 role=self.role,
                 lang=self.lang,
+                handoff=args.get("handoff") is True,
+                task_id=args.get("task_id"), plan_id=args.get("plan_id"),
+                history_preview=args.get("history_preview") is True,
+                grouped=args.get("grouped") is True,
+                navigation=args.get("navigation") is True,
                 at_seq=int(at_seq) if at_seq is not None else None,
             )
         if name == "review_source":

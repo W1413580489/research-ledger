@@ -4,6 +4,16 @@
 
 ---
 
+> 开发分支可先用 `lab --root ./my-study call review_timeline --schema` 确认支持 grouped，再按[分组示例](RESEARCH_REVIEW.md#grouped-timeline-index)查询。旧版沿用原回放，不需要重新建档。复盘面板默认按任务展示，展开任务和验证组后可选择一次运行。输入批次名、日期或 #序号可定位原记录。统计数字覆盖完整分组。选择「全部记录」按原序号查看。
+
+先用 `lab --root ./my-study call record_batch --schema` 查看 `summary` 是否支持 `timeline_group`。工程按开发目标建任务，构建、回归、实机各用一组。科研按研究问题建任务，组对应实验设计。不同随机种子、重复实验和重试各用独立的 `batch_id`，保留各自配置、状态、版本和证据。 登记前先按计划[查询和复用分组](GROUPS.md)，新建时由服务端分配 ID。
+
+旧批次可在[历史整理预览](RESEARCH_REVIEW.md#history-preview)中核对候选，关联和撤销由用户在本地确认。
+
+开发版可用 `lab version` 查看实际加载版本，用 `lab doctor` 离线检查。仅在需要联网核对稳定版时执行 `lab update --check`。[升级与回退](CLIENT_SETUP.md#offline-diagnostics)
+
+在复盘时间线选择[交接摘要](RESEARCH_REVIEW.md#task-handoff)，查看任务时间范围、仍需处理的问题和证据。文本客户端可单独请求 `review_timeline({"handoff":true})`。
+
 ## 0. 安装与建档
 
 已启用多项目服务和研究账本技能时，按下面的步骤建档或接续。首次使用源码时，请先看下方的源码安装步骤。

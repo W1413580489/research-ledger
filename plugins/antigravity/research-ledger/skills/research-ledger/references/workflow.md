@@ -31,3 +31,7 @@
 - 仅登记可追溯的指标。每条结论对应一个已登记的批次，明确单位、分子分母与版本，读回 claim_id、threshold_notices 和冲突情况。没有可用指标的中断批次只记录状态及日志。
 - 本地写入后在授权范围内 lab reconcile，再 lab render。检查 get_current_status、review_experiments、list_evidence、review_timeline 和必要的 review_source。远程只有 MCP 时按接口读回，不声称已扫描本地文件。
 - 用 list_pending_proposals 核对待审卡。用户要求正式交付时查看 lab export --help，按授权范围导出并核对内容，禁止自行外发。交接列出下一步及其前置条件。
+
+## 首次登记前检查
+
+新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。 在计算清单摘要前合入标签，保留证据引用。没有执行就不登记批次，不为整理历史重传清单或伪造状态变化。

@@ -152,6 +152,11 @@ def init_project(
             "Agent 只报 pending_verify，受限结论须带边界。测试通过和结论核准均不授权发布。"
         )
         tpl = re.sub(r"^4\. .*", rule, tpl, flags=re.MULTILINE)
+    tpl += "\n- " + (
+        "Call list_timeline_groups with plan_id before tagging a new run in summary.timeline_group. Reuse task_id and group_id in the same dataset and protocol. For new entries supply titles and let the server assign IDs. Keep each run separate. Omit tags on same-manifest status changes, unknown membership or unsupported servers. Never confirm merges for the user."
+        if is_en else
+        "新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。"
+    ) + "\n"
     (root / "AGENTS.md").write_text(
         tpl.format(
             doc00=doc00, doc01=doc01, doc05=doc05, doc06=doc06, doc07=doc07, doc08=doc08
