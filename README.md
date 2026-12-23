@@ -66,7 +66,7 @@ python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e
 lab version
 ```
 
-The review tool can group explicitly tagged runs on request. Switch between Tasks, Groups and All events. Untagged records stay visible individually. [Tag new runs](docs/RESEARCH_REVIEW.md#grouped-timeline-index) with optional `summary.timeline_group` when supported. [Panel screenshot with synthetic data](docs/images/timeline-p2-tasks.png). Existing events and evidence stay intact. Update local skill copies separately when upgrading the server. [Query and upgrade notes](docs/RESEARCH_REVIEW.md#grouped-timeline-index) Before recording, [look up and reuse groups](docs/GROUPS.md) by plan. The server assigns new IDs.
+The review tool can group explicitly tagged runs on request. Switch between Tasks, Groups and All events. Untagged records stay visible individually. [Tag new runs](docs/RESEARCH_REVIEW.md#grouped-timeline-index) with optional `summary.timeline_group` when supported. [Panel screenshot with synthetic data](docs/images/review-050-tasks-en.png). Existing events and evidence stay intact. Update local skill copies separately when upgrading the server. [Query and upgrade notes](docs/RESEARCH_REVIEW.md#grouped-timeline-index) Before recording, [look up and reuse groups](docs/GROUPS.md) by plan. The server assigns new IDs.
 
 Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) for older runs. Linking and undo require local confirmation.
 
@@ -159,9 +159,11 @@ Opening the panel enters one of three direct views:
 
 ![The experiments table shows two finished runs pending verification, with unapproved claims](docs/images/experiments-en.png)
 
-- **Research Timeline Replay (`#timeline`)**: The panel and `TIMELINE.md` share the same milestone scope, including batch runs, failure records, backfills, and key decisions. In the screenshot below, the ledger is at sequence 6 while the latest milestone is 5 because event 6 registered a metric.
+- **Research Timeline Replay (`#timeline`)** offers task, group and event views. In this synthetic 0.5.0 preview, Practice design spans three groups and nine runs. Two await verification and one had an exception or interruption.
 
-![Timeline replay at event 5 with two batch records and project initialization](docs/images/timeline-en.png)
+![Task overview and verification groups](docs/images/review-050-tasks-en.png)
+
+[Groups](docs/images/review-050-groups-en.png) · [All events](docs/images/review-050-replay-en.png) · [Handoff](docs/images/review-050-handoff-en.png)
 
 ### How to Enable On Demand
 

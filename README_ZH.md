@@ -66,7 +66,7 @@ python -m pip install "https://github.com/W1413580489/research-ledger/archive/8e
 lab version
 ```
 
-复盘工具支持可选的分组查询。只有明确标注任务和验证组的批次才会归组，原始时间线和证据保持不变。复盘面板可在「项目历程」「实验与验收」「全部记录」之间切换；没有分组信息的历史记录仍逐条展示。支持时可在[登记新运行](docs/RESEARCH_REVIEW.md#grouped-timeline-index)时填写 `summary.timeline_group`。[查看运行截图](docs/images/timeline-p2-tasks.png)。已安装的本地 Skill 副本需要单独更新，发布新版不会自动替换它们。[更新方案与升级说明](docs/ROADMAP_050_ZH.md) 登记前先按计划[查询和复用分组](docs/GROUPS.md)，新建时由服务端分配 ID。
+复盘工具支持可选的分组查询。只有明确标注任务和验证组的批次才会归组，原始时间线和证据保持不变。复盘面板可在「项目历程」「实验与验收」「全部记录」之间切换；没有分组信息的历史记录仍逐条展示。支持时可在[登记新运行](docs/RESEARCH_REVIEW.md#grouped-timeline-index)时填写 `summary.timeline_group`。[查看运行截图](docs/images/review-050-tasks-zh.png)。已安装的本地 Skill 副本需要单独更新，发布新版不会自动替换它们。[更新方案与升级说明](docs/ROADMAP_050_ZH.md) 登记前先按计划[查询和复用分组](docs/GROUPS.md)，新建时由服务端分配 ID。
 
 旧批次可在[历史整理预览](docs/RESEARCH_REVIEW.md#history-preview)中核对候选，关联和撤销由用户在本地确认。
 
@@ -159,9 +159,11 @@ AI 只补问缺少的信息。宿主提供问答卡片时可以点选，也可�
 
 ![研究复盘的实验表格，两次运行都结束，工件待校验，指标未核准](docs/images/experiments-zh.png)
 
-- **研究时间线回放（`#timeline`）**：面板与 `TIMELINE.md` 共用里程碑范围，包含实验批次、失败记录、历史补录与关键决策。下图的最新台账序号是 6，最近里程碑是 5，因为第 6 条是普通指标登记。
+- **研究时间线回放（`#timeline`）** 可按项目历程、实验与验收或全部记录查看。下图为 0.5.0 开发版合成示例。“练习设计”包含 3 个验证组、9 次运行，其中 2 次待核验，1 次曾异常或中断。
 
-![第 5 个事件发生时的研究现场，左侧可选初始化和两次批次登记](docs/images/timeline-zh.png)
+![项目历程与验证组概览](docs/images/review-050-tasks-zh.png)
+
+[实验与验收](docs/images/review-050-groups-zh.png) · [全部记录](docs/images/review-050-replay-zh.png) · [交接摘要](docs/images/review-050-handoff-zh.png)
 
 ### 按需启用方式
 
