@@ -397,6 +397,12 @@ def build_parser() -> argparse.ArgumentParser:
     s_wiz.add_argument("--multi-project", action="store_true", help="Generate multi-project explicit-binding config (--multi-project) instead of fixed --root")
     s_wiz.add_argument("--non-interactive", action="store_true", help="Skip prompts and use flags/defaults")
 
+    for action in ("install", "upgrade", "uninstall"):
+        client_parser = sub.add_parser(action, help=f"{action.capitalize()} a managed client plugin")
+        client_parser.add_argument("client", choices=["codex", "antigravity"])
+        client_parser.add_argument("--lang", choices=["zh", "en"], default="en")
+        client_parser.add_argument("--uv", action="store_true", help="Launch MCP via a version-pinned uv tool")
+
     s_setup = sub.add_parser("setup-client", help="Generate verified MCP config for a target client")
     s_setup.add_argument("client", choices=list(SUPPORTED_CLIENTS))
     s_setup.add_argument("--transport", default="stdio", choices=["stdio", "http"])
@@ -628,6 +634,15 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command in ("install", "upgrade", "uninstall"):
+        import subprocess
+        from .installer import manage
+        try:
+            _json_out(manage(args.command, args.client, args.lang, args.uv))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
+        return 0
+
     if args.command in ("version", "doctor", "update"):
         from .versions import version_info, doctor, check_update
         if args.command == "doctor":

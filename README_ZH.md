@@ -2,14 +2,14 @@
 
 # Research Ledger
 
-**多 Agent 科研实验记录与项目协同记忆库（Skill + MCP）**
+**面向计算机科研的实验管理与证据追踪工具**
 
-让不同 AI 助手与客户端共享同一份可核验的实验账本与最新进度，彻底告别手动复制转发。
+论文表格里的一个数字，来自哪版数据、哪次运行、哪份原始输出？Research Ledger 帮你和 AI 助手在本地记录实验方案、对照组与结果，逐条核对结论的证据和引用条件。
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/运行时依赖-零外部依赖-10B981)](#快速开始)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
 **核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [存量项目迁移指南](docs/MIGRATION.md) · [中英双语术语词典](docs/GLOSSARY.md)
 
@@ -17,15 +17,15 @@
 
 </div>
 
-**[正式版 0.5.1](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.1)** 优化复盘与历史整理可读性，新增交互式 `lab history-link` 与本地桌面窗口（`lab review --gui`）直接勾选归组/撤销能力。已有用户可直接升级，保留原账本。
+<!-- mcp-name: io.github.W1413580489/research-ledger -->
 
 ---
 
 ## 为什么需要 Research Ledger？
 
-在科研实验或复杂项目开发过程中，你往往需要在多个会话、多个 Agent 甚至不同客户端之间来回切换——**一个跑实验、一个做独立复核、一个写论文初稿、一个写下一轮代码**。如果缺少统一的记录与权限机制，你很快就会沦为“人肉传话筒”，面临**历史实验被误覆写、不同会话数字口径打架、踩过的坑反复重踩、本机路径换端断链**等问题。
+比较两个模型时，基线可能使用旧版测试集，重跑可能只覆盖部分样本。即使指标同名，也要先确认比较条件。
 
-**Research Ledger 把多 Agent 协作沉淀为一套可追溯、自动同步、防越权的共享记忆层：**
+**从实验设计到论文写作，围绕三件事组织研究记录。**
 
 - **支撑论文初稿写作**：每条可引用数字精确绑定到「题池、对照组、指标、证据版本、批次」，严格区分 `可引用（正式口径）`、`受限可引用（必带解释边界）`、`暂缓引用` 与 `未核准`，杜绝误引过期或未核准数字；
 - **全链路研究复盘与防踩坑**：自动维护演进时间线，结构化沉淀技术故障、未达预登记门槛的待查项、事后效度降级与放弃路线，避免新接手的 Agent 重复走老路；
@@ -42,33 +42,17 @@
 
 > 第一次使用？推荐先看 [5 分钟上手教程](docs/TUTORIAL_ZH.md)，按真实一天流程串完主账本与可选扩展。
 
-### 1. 安装 / 升级至 0.5.1 与 30 秒 Demo
+### 安装与接入
 
-> **升级提示**：已有用户请先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端；可编辑安装请先切换到 `v0.5.1` 再从源码安装。
+Python 3.11+。在源码目录执行 `python -m pip install -U .`。发布到 PyPI 后可直接执行 `python -m pip install -U research-ledger`。选择一个客户端执行下方对应命令。
 
 ```bash
-# 方式 A：安装或升级正式版 0.5.1（Python 3.11+，零外部运行时依赖）
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.1/research_ledger-0.5.1-py3-none-any.whl"
-lab version
-
-# 方式 B：从当前仓库源码可编辑安装，并 30 秒跑完内置双模板 Demo（科研包 + 个人开发包）
-pip install -e .
-python examples/run_demo.py
+lab install codex
+# OR
+lab install antigravity
 ```
 
-- 用 `lab version` 查看实际加载版本，用 `lab doctor` 离线诊断版本错配与重复注册；仅需联网核对稳定版时执行 `lab update --check`（[升级与回退说明](docs/CLIENT_SETUP.md#offline-diagnostics)）。
-
-### 2. 接入客户端插件与首次建档
-
-安装上面的 Python 包后，按客户端接入（两个插件共用三套 Skill 与五份参考文档，默认启用 `--multi-project` 多项目模式）：
-
-- **Codex 用户**：按 [Codex 本地插件说明](plugins/codex/README.md) 使用 `plugins/codex/build_local.py` 构建并安装；
-- **Antigravity 用户**：运行以下命令生成全功能包（已有配置请先备份）：
-
-  ```bash
-  lab setup-client antigravity --multi-project --mode full --with-review --lang zh \
-    --out-dir ~/.gemini/config/plugins/research-ledger
-  ```
+安装器会备份受管配置并检查插件。Codex 需要可用的 Codex CLI。重启客户端后再建档。[一行安装、升级、卸载与诊断](docs/INSTALL.md) · [正式发布包](https://github.com/W1413580489/research-ledger/releases/latest)
 
 启用多项目服务和研究账本 Skill 后，在项目目录里直接告诉 AI：
 
@@ -267,9 +251,6 @@ python -m pytest -v
 
 ---
 
-## 开源许可（非商用免费 · 商用需授权）
+## 许可证
 
-本项目采用 **PolyForm Noncommercial License 1.0.0**（[LICENSE](LICENSE)）：
-
-- 个人自用、学术科研、教学与非商业用途免费开放；
-- **任何商业用途必须另行获得著作权人书面授权。**
+自 0.6.0 起采用 [MIT 许可证](LICENSE)。

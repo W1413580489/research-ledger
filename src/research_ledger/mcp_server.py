@@ -2259,6 +2259,12 @@ class LedgerMCPServer:
         httpd.serve_forever()
 
 
+def registry_main() -> int:
+    """The package-named uvx entry point always requires explicit project binding."""
+    import sys
+    return main(["--multi-project", "--mode", "full", "--with-review", *sys.argv[1:]])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="research-ledger-mcp")
     parser.add_argument("--root", default=None, help="Fixed project root directory (single-project mode)")

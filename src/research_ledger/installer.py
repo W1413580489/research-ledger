@@ -1,0 +1,121 @@
+"""Install client bundles without creating or selecting research archives."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+
+from .adapters import build_antigravity_plugin_bundle
+from .codex_bundle import build
+from .versions import VERSION, doctor
+
+MARKET = "ledger-local"
+PLUGIN = "research-ledger@ledger-local"
+MARKER = ".research-ledger-installer"
+
+
+def _codex(*args):
+    cli = shutil.which("codex")
+    if not cli:
+        raise RuntimeError("Install Codex CLI with plugin support first.")
+    proc = subprocess.run([cli, "plugin", *args], capture_output=True, encoding="utf8", timeout=90)
+    if proc.returncode:
+        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "Codex command failed")
+    return proc.stdout
+
+
+def _market(target):
+    items = json.loads(_codex("marketplace", "list", "--json"))["marketplaces"]
+    for item in items:
+        if item["name"] == MARKET:
+            if Path(item["root"]).resolve() != target.resolve():
+                raise RuntimeError("ledger-local already points elsewhere. Review codex plugin marketplace list.")
+            return True
+    return False
+
+
+def _prepare(stage, client, lang, uv):
+    codex = client == "codex"
+    if codex:
+        build(stage, lang=lang, executable=sys.executable)
+        folder = stage / "plugins/research-ledger"
+        config, manifest = folder / ".mcp.json", folder / ".codex-plugin/plugin.json"
+    else:
+        folder = build_antigravity_plugin_bundle(stage, mode="full", with_review=True,
+                                                 lang=lang, multi_project=True)
+        config, manifest = folder / "mcp_config.json", folder / "plugin.json"
+    doc = json.loads(config.read_text("utf8"))
+    server = next(iter(doc["mcpServers"].values()))
+    if uv:
+        executable = shutil.which("uv")
+        if not executable:
+            raise RuntimeError("Install uv or omit --uv in a persistent Python environment.")
+        server["command"] = executable
+        prefix = ["tool", "run", "--from", f"research-ledger=={VERSION}", "research-ledger-mcp"]
+    else:
+        server["command"] = sys.executable
+        prefix = ["-m", "research_ledger.mcp_server"]
+    server["args"] = prefix + server["args"]
+    config.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", "utf8")
+    report = doctor([config], folder / "skills", [manifest])
+    if report["issues"]:
+        raise RuntimeError("lab doctor: " + ", ".join(report["issues"]))
+    (stage / MARKER).write_text(client, "utf8")
+
+
+def manage(action, client, lang="en", uv=False):
+    codex = client == "codex"
+    home = Path.home()
+    base = home / ".research-ledger/clients" if codex else home / ".gemini/config/plugins"
+    target = base / ("codex" if codex else "research-ledger")
+    remove = action == "uninstall"
+    if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
+        raise RuntimeError("Refusing a linked destination.")
+    exists = target.exists()
+    if exists and (not (target / MARKER).is_file() or (target / MARKER).read_text("utf8") != client):
+        raise RuntimeError(f"Unmanaged installation at {target}. Back it up and move it first.")
+    if remove and not exists:
+        return {"status": "absent"}
+    registered = codex and _market(target)
+    if registered and not exists:
+        raise RuntimeError("Existing marketplace is not managed by this installer.")
+    backup = home / ".research-ledger/backups" / (client + "-" + uuid.uuid4().hex)
+    backup.mkdir(parents=True)
+    if codex:
+        cfg = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"
+        if cfg.is_file():
+            shutil.copy2(cfg, backup / "config.toml")
+    base.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        stage = Path(tmp) / "new"
+        if not remove:
+            _prepare(stage, client, lang, uv)
+        if remove and registered:
+            installed = json.loads(_codex("list", "--marketplace", MARKET, "--json"))["installed"]
+            if any(i["pluginId"] == PLUGIN for i in installed):
+                _codex("remove", PLUGIN)
+            _codex("marketplace", "remove", MARKET)
+        if exists:
+            target.rename(backup / "bundle")
+        added = False
+        try:
+            if not remove:
+                stage.rename(target)
+                if codex:
+                    if not registered:
+                        _codex("marketplace", "add", str(target))
+                        added = True
+                    _codex("add", PLUGIN)
+        except Exception:
+            if target.exists():
+                target.rename(backup / "failed")
+            if exists:
+                (backup / "bundle").rename(target)
+            if added:
+                _codex("marketplace", "remove", MARKET)
+            raise
+    return {"status": "removed" if remove else "installed", "client": client,
+            "path": str(target), "backup": str(backup), "restart_client": True}

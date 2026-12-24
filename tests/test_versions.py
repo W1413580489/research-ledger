@@ -87,8 +87,8 @@ def test_local_copies_and_remote_snapshot(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "tag,status",
     [
-        ("v0.5.1", "current"),
-        ("v0.5.2", "available"),
+        ("v0.6.0", "current"),
+        ("v0.6.1", "available"),
         ("v0.5.0", "ahead_of_stable"),
         ("v0.5.0-beta", "unknown"),
         ("bad", "unknown"),

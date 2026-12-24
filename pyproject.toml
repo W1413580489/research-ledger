@@ -1,13 +1,16 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "research-ledger"
-version = "0.5.1"
-description = "Multi-agent research & project ledger with SQLite single-transaction core, Git/MCP dual authority, and read-only evidence governance."
+version = "0.6.0"
+description = "Plan computer science experiments, track runs and trace research claims to evidence with MCP and Agent Skills."
 readme = "README.md"
-license = { text = "PolyForm-Noncommercial-1.0.0" }
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["computer-science", "experiment-tracking", "mcp", "reproducibility", "research-tools"]
+classifiers = ["Intended Audience :: Science/Research", "Programming Language :: Python :: 3 :: Only", "Topic :: Scientific/Engineering"]
 requires-python = ">=3.11"
 dependencies = []
 
@@ -15,7 +18,14 @@ dependencies = []
 dev = ["pytest>=7.4"]
 tui = ["rich>=13.0"]
 
+[project.urls]
+Homepage = "https://github.com/W1413580489/research-ledger"
+Documentation = "https://github.com/W1413580489/research-ledger/blob/main/docs/TUTORIAL.md"
+Issues = "https://github.com/W1413580489/research-ledger/issues"
+Changelog = "https://github.com/W1413580489/research-ledger/releases"
+
 [project.scripts]
+research-ledger = "research_ledger.mcp_server:registry_main"
 lab = "research_ledger.cli:main"
 research-ledger-mcp = "research_ledger.mcp_server:main"
 research-ledger-local-ui = "research_ledger.local_service:main"

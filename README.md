@@ -2,14 +2,14 @@
 
 # Research Ledger
 
-**Shared Memory & Experiment Ledger for Multi-Agent Research & Dev (Skill + MCP)**
+**Experiment management and evidence tracking for computer science research**
 
-Keep every AI agent and client in sync on one verifiable ledger — no more manual copy-pasting across chats.
+Which dataset, run, and raw output support a number in your paper? Work with AI assistants to plan comparisons, track runs locally, and check the evidence behind each claim before citing it.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-zero-10B981)](#quick-start)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-F59E0B)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
 **Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
 
@@ -17,20 +17,20 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 </div>
 
-**[Stable release 0.5.1](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.1)** improves review & history-preview readability, adds interactive `lab history-link`, and lets you confirm or undo history groups directly in the local desktop window (`lab review --gui`). Upgrade in place and keep your archive.
+<!-- mcp-name: io.github.W1413580489/research-ledger -->
 
 ---
 
 ## Why Use Research Ledger?
 
-During empirical research or complex software engineering, you rarely finish everything inside one chat window. **One agent runs experiments, another audits results, a third drafts the paper, and another implements the next iteration** — often across different tools. Without a shared verifiable ledger, you end up manually forwarding context between sessions while risking overwritten history, contradictory metrics, repeated dead ends, and broken local links.
+A baseline may use an older test set. A rerun may cover only a subset. Before comparing two scores, check which runs used the same conditions.
 
-**Research Ledger turns multi-agent chaos into a verifiable, self-maintaining memory layer:**
+**Follow the evidence from experiment design to manuscript review.**
 
 - **Paper Drafting Support**: Every citable number is indexed by `(pool, comparison, metric, evidence_version, batch)` with explicit citability states (`Citable`, `Citable (Restricted)`, `Citation Hold`, `Unapproved`), so writing agents always cite verified numbers with exact boundaries.
 - **End-to-End Research Retrospective**: Automatically preserves your milestone timeline, structured negative findings, post-hoc validity downgrades, and abandoned routes — preventing new agents from repeating past mistakes.
 - **Next-Round Experiment Design & Zero-Retelling Handoffs**: Any newly joined agent reads a single auto-generated entry page (`08-current-progress.md`, or the `0.5.0` task handoff summary) to immediately see the active objective, frozen baselines, isolated conflicts, and next planned runs.
-- **Works for Personal Software Projects Too**: Pass `--profile personal-dev` to switch the same engine into a lightweight project memory assistant (vision, architecture, ADRs, completed iterations, known pitfalls, and live progress).
+- **Works for Personal Software Projects Too**: Pass `--profile personal-dev` to switch the same engine into a lightweight engineering log (vision, architecture, ADRs, completed iterations, known pitfalls, and live progress).
 
 ### End-to-End Flow: Run Experiment → Auto-Ingest → Next Agent Handoff
 
@@ -42,33 +42,17 @@ During empirical research or complex software engineering, you rarely finish eve
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and optional extensions.
 
-### 1. Install / Upgrade to 0.5.1 & 30-Second Demo
+### Install and connect
 
-> **Upgrading**: Back up your archive and client settings first. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies, and restart your client. For editable installs, check out `v0.5.1` and reinstall from source.
+With Python 3.11+, run `python -m pip install -U .` from the checkout. Once published on PyPI, use `python -m pip install -U research-ledger`. Choose one client below.
 
 ```bash
-# Option A: Install or upgrade stable release 0.5.1 (Python 3.11+, zero runtime dependencies)
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.1/research_ledger-0.5.1-py3-none-any.whl"
-lab version
-
-# Option B: Editable install from source & run the 30-second self-contained demo
-pip install -e .
-python examples/run_demo.py
+lab install codex
+# OR
+lab install antigravity
 ```
 
-- Run `lab version` to inspect actual loaded versions and offline `lab doctor` to catch mismatches; only `lab update --check` queries GitHub ([upgrade & rollback notes](docs/CLIENT_SETUP.md#offline-diagnostics)).
-
-### 2. Set Up a Client Plugin & Create Your First Archive
-
-After installing the Python package above, install your client plugin (both plugins share three skills and five reference guides, with `--multi-project` enabled by default):
-
-- **Codex users**: Follow the [Codex local plugin instructions](plugins/codex/README.md) to build and install via `plugins/codex/build_local.py`.
-- **Antigravity users**: Build the full all-in-one bundle (back up any existing configuration first):
-
-  ```bash
-  lab setup-client antigravity --multi-project --mode full --with-review --lang en \
-    --out-dir ~/.gemini/config/plugins/research-ledger
-  ```
+The installer backs up managed files and checks the plugin. Codex requires its CLI. Restart the client before creating an archive. [One-line setup, upgrades, removal and diagnostics](docs/INSTALL.md) · [Stable releases](https://github.com/W1413580489/research-ledger/releases/latest)
 
 With the multi-project server and Research Ledger skill enabled, open your project folder and ask:
 
@@ -269,7 +253,4 @@ python -m pytest -v
 
 ## License
 
-Licensed under **PolyForm Noncommercial License 1.0.0** ([LICENSE](LICENSE)):
-
-- **Free** for personal, academic, research, educational, and noncommercial use.
-- **Commercial use is not permitted** without a separate commercial license from the copyright holder.
+[MIT](LICENSE) from version 0.6.0 onward.

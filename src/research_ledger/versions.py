@@ -10,7 +10,7 @@ import urllib.request
 from importlib import metadata
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 PLUGIN_VERSION = VERSION.replace(".dev", "-dev.")
 REPO = "W1413580489/research-ledger"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.W1413580489/research-ledger",
+  "title": "Research Ledger",
+  "description": "Track computer science experiments and trace paper claims back to local evidence.",
+  "version": "0.6.0",
+  "repository": {
+    "url": "https://github.com/W1413580489/research-ledger",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "research-ledger",
+      "version": "0.6.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

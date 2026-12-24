@@ -1,0 +1,81 @@
+name: Publish Research Ledger
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: publish-${{ github.ref }}
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install build twine pytest jsonschema
+          python -m build
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -m pytest -q
+          python - <<'PY'
+          import json, os, urllib.request, jsonschema, importlib.metadata as md
+          server = json.load(open("server.json"))
+          schema = json.load(urllib.request.urlopen("https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json", timeout=30))
+          jsonschema.validate(server, schema)
+          package = md.distribution("research-ledger")
+          assert server["version"] == server["packages"][0]["version"] == package.version
+          assert os.environ["GITHUB_REF_NAME"] == "v" + package.version
+          assert "mcp-name: " + server["name"] in package.metadata.get_payload()
+          PY
+          cd "$RUNNER_TEMP"
+          lab install antigravity
+          lab uninstall antigravity
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | research-ledger | grep 'research-ledger-mcp'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+  registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check published package and register MCP server
+        run: |
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 "https://pypi.org/pypi/research-ledger/${GITHUB_REF_NAME#v}/json" -o "$RUNNER_TEMP/pypi.json"
+          python - <<'PY'
+          import json, os
+          info = json.load(open(os.environ["RUNNER_TEMP"] + "/pypi.json"))["info"]
+          assert "mcp-name: " + json.load(open("server.json"))["name"] in info["description"]
+          PY
+          curl -fsSL --retry 3 https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41/mcp-publisher_linux_amd64.tar.gz -o publisher.tgz
+          echo '19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  publisher.tgz' | sha256sum -c -
+          tar -xzf publisher.tgz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

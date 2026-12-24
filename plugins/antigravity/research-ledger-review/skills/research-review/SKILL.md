@@ -3,7 +3,7 @@ name: research-review
 description: 对 Research Ledger 做只读研究复盘、实验全景比较、路线图溯源与历史时间线回放。适用于核实研究进度、关联和引用边界，不修改账本。
 ---
 
-<!-- research-ledger-version: 0.5.1 -->
+<!-- research-ledger-version: 0.6.0 -->
 
 # 研究复盘
 
