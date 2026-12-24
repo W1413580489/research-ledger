@@ -10,6 +10,7 @@
 [![Zero Dependencies](https://img.shields.io/badge/运行时依赖-零外部依赖-10B981)](#快速开始)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
+[![GitHub Release](https://img.shields.io/github/v/release/W1413580489/research-ledger)](https://github.com/W1413580489/research-ledger/releases/latest)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
@@ -59,6 +60,19 @@ uvx --from research-ledger lab install antigravity --uv --lang zh
 python -m pip install -U research-ledger
 ```
 
+Claude Code、Cursor、TRAE 或任意通用 MCP 客户端可直接复制以下配置（`stdio` 多项目模式）：
+
+```json
+{
+  "mcpServers": {
+    "research-ledger": {
+      "command": "uvx",
+      "args": ["research-ledger"]
+    }
+  }
+}
+```
+
 安装器会备份受管配置并检查插件。Codex 需要可用的 Codex CLI。重启客户端后再建档。[一行安装、升级、卸载与诊断](docs/INSTALL.md) · [正式发布包](https://github.com/W1413580489/research-ledger/releases/latest)
 
 启用多项目服务和研究账本 Skill 后，在项目目录里直接告诉 AI：
@@ -79,7 +93,7 @@ AI 只补问缺少的信息；宿主提供问答卡片时可直接点选，也�
 
 [首次建档和接续教程](docs/TUTORIAL_ZH.md) · [客户端兼容性](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [参数说明](src/research_ledger/data/templates/references/tools.md) · [示例](src/research_ledger/data/templates/references/examples.md)
 
-### 3. CLI 初始化与日常命令
+### CLI 初始化与日常命令
 
 > 以下示例使用**新空目录**，避免覆盖已有项目的 `README.md` 和 `AGENTS.md`。已有档案请先用 `lab --root ./my-study status` 核对身份；存量项目请参考 [存量项目迁移指南](docs/MIGRATION.md)。
 
@@ -188,12 +202,12 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 | 客户端 | 传输协议 | 一键配置 / 插件接入 | 面板查看与人工审批方式 |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --multi-project --mode full --with-review --out-dir ...`（模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 只读；独立 `human_approver` HTTP 可审批）+ `lab review --gui` / `lab review` |
-| **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | [本地插件](plugins/codex/README.md)（`plugins/codex/build_local.py`）或 `lab setup-client codex` | 插件支持 MCP Apps 只读查看待审卡；服务端 `403` 防护 + `lab review --gui` / `lab review` / Git PR |
+| **Antigravity** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install antigravity --uv --lang zh`（进阶/自定义：`lab setup-client antigravity ...`，或模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 只读；独立 `human_approver` HTTP 可审批）+ `lab review --gui` / `lab review` |
+| **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install codex --uv --lang zh`（进阶/离线：[本地插件](plugins/codex/README.md) `plugins/codex/build_local.py` 或 `lab setup-client codex`） | 插件支持 MCP Apps 只读查看待审卡；服务端 `403` 防护 + `lab review --gui` / `lab review` / Git PR |
 | **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps 面板（Agent 只读）+ `lab review --gui` / `lab review` |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae`（`.trae/mcp.json`） | `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness`（`cordis.patch.yml`） | `lab review --gui` / `lab review` / Git PR |
-| **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
+| **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `uvx research-ledger`（见上方 `mcpServers` JSON）或 `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
 详细配置、凭据变量与多项目会话隔离矩阵见 [多客户端接入指南](docs/CLIENT_SETUP.md)。
 

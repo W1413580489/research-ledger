@@ -10,6 +10,7 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-zero-10B981)](#quick-start)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
 [![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
+[![GitHub Release](https://img.shields.io/github/v/release/W1413580489/research-ledger)](https://github.com/W1413580489/research-ledger/releases/latest)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
@@ -59,6 +60,19 @@ For the CLI and MCP server alone, install from [PyPI](https://pypi.org/project/r
 python -m pip install -U research-ledger
 ```
 
+For Claude Code, Cursor, TRAE, or any generic MCP client (`stdio`, multi-project):
+
+```json
+{
+  "mcpServers": {
+    "research-ledger": {
+      "command": "uvx",
+      "args": ["research-ledger"]
+    }
+  }
+}
+```
+
 The installer backs up managed files and checks the plugin. Codex requires its CLI. Restart the client before creating an archive. [One-line setup, upgrades, removal and diagnostics](docs/INSTALL.md) · [Stable releases](https://github.com/W1413580489/research-ledger/releases/latest)
 
 With the multi-project server and Research Ledger skill enabled, open your project folder and ask:
@@ -79,7 +93,7 @@ In an MCP Apps host, you can also open a plugin panel and use the **Research Arc
 
 [First-time setup and resume](docs/TUTORIAL.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
 
-### 3. CLI Initialization & Daily Commands
+### CLI Initialization & Daily Commands
 
 > Use a **new empty folder** to avoid overwriting existing `README.md` and `AGENTS.md` files. For an existing archive, verify its identity with `lab --root ./my-study status`; for existing repositories, see the [Migration Guide](docs/MIGRATION.md).
 
@@ -188,12 +202,12 @@ This repository ships **Local `Skill` + Git Workflow** (`SKILL.md` + `AGENTS.md`
 
 | Client | Transport | Setup Command / Plugin | Panel View & Human Approval Surface |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab setup-client antigravity --multi-project --mode full --with-review --out-dir ...` (Modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
-| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | [Local plugin](plugins/codex/README.md) (`plugins/codex/build_local.py`) or `lab setup-client codex` | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
+| **Antigravity** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install antigravity --uv` (advanced / custom: `lab setup-client antigravity ...`, or modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
+| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install codex --uv` (advanced / offline: [Local plugin](plugins/codex/README.md) `plugins/codex/build_local.py` or `lab setup-client codex`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
 | **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps panel (read-only in agent sessions) + `lab review --gui` / `lab review` |
 | **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae` (`.trae/mcp.json`) | `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | `lab review --gui` / `lab review` / Git PR |
-| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
+| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `uvx research-ledger` (`mcpServers` JSON above) or `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
 See full configuration details, credential variables, and the multi-project session isolation matrix in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
 
