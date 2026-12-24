@@ -54,7 +54,56 @@ def overlay(events, project_uuid, cutoff, batches):
     return apply_edits(events,project_uuid,cutoff,result,links)
 
 
-def preview(events, project_uuid, cutoff):
+def _short_date(iso):
+    if not isinstance(iso, str) or len(iso) < 10:
+        return ""
+    return iso[5:10]
+
+
+def _date_span(first_iso, last_iso):
+    a, b = _short_date(first_iso), _short_date(last_iso)
+    if not a and not b:
+        return ""
+    if not b or a == b:
+        return a
+    if not a:
+        return b
+    return f"{a} ~ {b}"
+
+
+def _plan_titles(events, cutoff):
+    titles = {}
+    for ev in events:
+        if ev["ledger_seq"] > cutoff:
+            break
+        if ev["event_type"] not in ("plan_drafted", "plan_approved"):
+            continue
+        p = json.loads(ev["payload_json"])
+        pid = p.get("plan_id")
+        title = p.get("title")
+        if isinstance(pid, str) and isinstance(title, str) and title.strip():
+            titles[pid] = title.strip()
+    return titles
+
+
+def _candidate_title(scope, plan_title, runs, index, unique_plan):
+    # Priority: 1) readable plan title (if unique & distinct from raw plan_id)
+    # 2) recognizable common run_name  3) config_version  4) date span + candidate index
+    pid = scope.get("plan_id") or ""
+    if unique_plan and plan_title and plan_title != pid and pid not in plan_title:
+        return plan_title
+    run_names = [r["run_name"] for r in runs if r.get("run_name") and r["run_name"] != r["batch_id"]]
+    unique_names = list(dict.fromkeys(run_names))
+    if len(unique_names) == 1:
+        return unique_names[0]
+    cfg = scope.get("config_version")
+    if isinstance(cfg, str) and cfg.strip():
+        return cfg.strip()
+    span = _date_span(runs[0].get("first_recorded_at", ""), runs[-1].get("last_recorded_at", ""))
+    return f"{span} · #{index}" if span else f"#{index}"
+
+
+def preview(events, project_uuid, cutoff, *, project_name=None):
     links = active_links(events, project_uuid, cutoff)
     linked = {eid for link in links.values() if "edit" not in link for eid in link["event_ids"]}
     histories = defaultdict(list)
@@ -72,18 +121,27 @@ def preview(events, project_uuid, cutoff):
     effective = overlay(events, project_uuid, cutoff, batches)
     index = build_group_index(nodes, effective, cutoff)
     standalone = {item["last_seq"] for item in index["items"] if item["kind"] == "event"}
+    plan_titles = _plan_titles(events, cutoff)
     buckets = defaultdict(list)
     unclassified = []
     tagged = 0
     for bid, rows in histories.items():
         last = rows[-1][1]
+        summaries = [p.get("summary", {}) for _, p in rows]
+        run_name = ""
+        for s in reversed(summaries):
+            if isinstance(s, dict) and isinstance(s.get("run_name"), str) and s["run_name"].strip():
+                run_name = s["run_name"].strip()
+                break
         run = dict(batch_id=bid, event_ids=[e["event_id"] for e, _ in rows],
                    sequences=[e["ledger_seq"] for e, _ in rows],
+                   first_recorded_at=rows[0][0].get("recorded_at", ""),
+                   last_recorded_at=rows[-1][0].get("recorded_at", ""),
+                   run_name=run_name,
                    execution_status=last["execution_status"], verification_status=last["verification_status"],
                    had_exception=any(p["execution_status"] in ("failed_tech", "interrupted")
                                      or p["verification_status"] == "verify_failed" for _, p in rows))
         keys = [tuple(p.get(k) for k in SCOPE) for _, p in rows]
-        summaries = [p.get("summary", {}) for _, p in rows]
         grouped = all(e["ledger_seq"] not in standalone for e, _ in rows)
         if grouped and all(e["event_id"] in linked for e, _ in rows):
             continue
@@ -106,16 +164,37 @@ def preview(events, project_uuid, cutoff):
             continue
         unclassified.append(dict(run, reason=reason))
 
-    candidates = []
+    raw_groups = [(key, runs) for key, runs in buckets.items() if len(runs) >= 2]
     for key, runs in buckets.items():
         if len(runs) < 2:
             unclassified.append(dict(runs[0], reason="single_run"))
-            continue
-        candidates.append(dict(scope=dict(zip(SCOPE, key)), reason="same_recorded_scope",
-                               members=runs, run_count=len(runs),
-                               exception_runs=sum(r["had_exception"] for r in runs),
-                               pending_runs=sum(r["verification_status"] == "pending_verify" for r in runs)))
-    return dict(view="history_preview", project_uuid=project_uuid, selected_seq=cutoff,
+
+    plan_counts = defaultdict(int)
+    for key, _ in raw_groups:
+        plan_counts[key[0]] += 1
+
+    candidates = []
+    for idx, (key, runs) in enumerate(raw_groups, start=1):
+        scope_dict = dict(zip(SCOPE, key))
+        pid = scope_dict["plan_id"]
+        ptitle = plan_titles.get(pid, "")
+        first_at = min((r["first_recorded_at"] for r in runs if r["first_recorded_at"]), default="")
+        last_at = max((r["last_recorded_at"] for r in runs if r["last_recorded_at"]), default="")
+        candidates.append(dict(
+            candidate_index=idx,
+            scope=scope_dict,
+            plan_title=ptitle,
+            display_title=_candidate_title(scope_dict, ptitle, runs, idx, plan_counts[pid] == 1),
+            first_recorded_at=first_at,
+            last_recorded_at=last_at,
+            date_span=_date_span(first_at, last_at),
+            reason="same_recorded_scope",
+            members=runs, run_count=len(runs),
+            exception_runs=sum(r["had_exception"] for r in runs),
+            pending_runs=sum(r["verification_status"] == "pending_verify" for r in runs),
+        ))
+    return dict(view="history_preview", project_uuid=project_uuid, project_name=project_name or "",
+                selected_seq=cutoff,
                 candidates=candidates, unclassified=unclassified, tagged_runs=tagged,
                 active_links=[dict(link_event_id=k, **v) for k, v in links.items()])
 

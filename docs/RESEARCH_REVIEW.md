@@ -94,7 +94,10 @@ A candidate contains at least two untagged runs with matching plan, dataset, pro
 
 ### Local confirmation
 
-The panel and MCP preview are read only. Use a local interactive terminal in the archive environment. Replace every example identifier and sequence below with the current preview values. Put just the four fields in UTF-8 `tag.json`.
+The panel and MCP preview are read only. Since `0.5.1`, you can confirm or undo history links in two ways:
+
+1. **Local desktop window (Recommended)**: Run `lab --root ./my-study review --gui`, switch to the **历史分组整理** tab, check the runs to group, pick an existing task/group or enter new titles, and confirm or undo directly.
+2. **Interactive local terminal**: Click **Copy confirm command** (or **Copy undo command**) inside History preview and run it locally — when `--tag` is omitted, `lab history-link` prompts you to reuse an existing task/group or type new titles and assigns stable `tt-`/`tg-` IDs automatically. You can still pass `--tag tag.json` for scripted confirmation:
 
 ```json
 {"task_id":"replay","task_title":"Timeline replay","group_id":"desktop","group_title":"Desktop regression"}
@@ -102,8 +105,10 @@ The panel and MCP preview are read only. Use a local interactive terminal in the
 
 ```shell
 lab --root ./my-study history-link
+# Interactive mode (0.5.1+, no tag.json required):
+lab --root ./my-study --expect-project rlid-example history-link --at-seq 42 --batch run-01 --batch run-02
+# Or explicit tag file:
 lab --root ./my-study --expect-project rlid-example history-link --at-seq 42 --batch run-01 --batch run-02 --tag tag.json
-lab --root ./my-study history-link
 lab --root ./my-study --expect-project rlid-example history-link --at-seq 43 --undo ev-example
 ```
 
@@ -113,7 +118,7 @@ Check the UUID, batch IDs, source event IDs, counts and labels before typing `LI
 
 在时间线点击「历史整理预览」，查看当前档案的候选、成员、曾异常次数、待核验数量、未归类原因和生效中的关联。点击批次可回看原事件。按历史序号查询时单独使用上面的 history_preview 参数。候选至少含两次未标注运行，仅比较计划、数据、协议和配置字段。两边都缺失也可能相同，仍须人工核对实际目标与版本。
 
-面板和 MCP 只读。使用上方本地命令，按预览结果替换路径、UUID、序号和批次 ID。标签文件只放四个字段。可从同一候选选取两次或更多运行。核对终端列出的成员、事件 ID、数量与标签，输入 LINK 才会追加关联，直接回车取消。撤销前重新预览，使用最新 selected_seq 与 active_links 中的 link_event_id，输入 UNLINK 仅解除这一条关联。出现并发变化时重新预览。
+面板和 MCP 只读。`0.5.1` 起支持两种本地确认方式：① 运行 `lab --root ./my-study review --gui`，切到「历史分组整理」页签直接勾选运行、选择或新建任务与验证组并确认/撤销；② 点击预览卡片中的「复制本地确认命令」或「复制撤销命令」在交互终端执行（省略 `--tag` 时终端会引导选择已有任务/验证组或输入新名称并自动生成稳定 ID，也可继续传 `--tag tag.json`）。核对成员、事件 ID、数量与标签后输入 `LINK`（或撤销时输入 `UNLINK`），直接回车取消。出现并发变化时重新预览。
 
 原始摘要、证据、核验和审批状态保持不变。Markdown 在下一次正常 render 时刷新。后续状态事件不会自动纳入已有历史关联。如果只关联了部分记录，请先撤销旧关联，再核对新候选。
 

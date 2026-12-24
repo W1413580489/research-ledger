@@ -81,3 +81,52 @@ def test_gui_cancel_edit_and_approve(pending, monkeypatch):
             win.destroy()
     monkeypatch.setattr(tk.Tk, "mainloop", exercise)
     run_gui(ledger, "test-only")
+
+
+def test_gui_history_grouping_confirm_and_undo(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    from tkinter import messagebox
+    from research_ledger.review_gui import run_gui
+
+    ledger = init_project(tmp_path, project_name="GUI分组测试", objective_summary="Test", plan_summary="Try")
+    for bid in ("r1", "r2"):
+        ledger.record_batch(
+            batch_id=bid,
+            plan_id="p1",
+            execution_status="finished",
+            verification_status="pending_verify",
+            manifest_sha256="a" * 64,
+            dataset_ref="d1",
+            protocol_ref="proto1",
+            config_version="cfg-1",
+        )
+    answers = iter([True, True])
+    monkeypatch.setattr(messagebox, "askyesno", lambda *args, **kw: next(answers))
+    monkeypatch.setattr(messagebox, "showerror", lambda *a, **k: (_ for _ in ()).throw(AssertionError(a)))
+    monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: (_ for _ in ()).throw(AssertionError(a)))
+
+    def descendants(w):
+        for child in w.winfo_children():
+            yield child
+            yield from descendants(child)
+
+    def exercise(win):
+        win.withdraw()
+        try:
+            buttons = {w.cget("text"): w for w in descendants(win) if isinstance(w, tk.Button)}
+            buttons["确认归组"].invoke()
+            srv = LedgerMCPServer(ledger, mode="review-only")
+            prev = srv.call_tool("review_timeline", {"history_preview": True})
+            assert len(prev["active_links"]) == 1
+            assert prev["active_links"][0]["timeline_group"]["task_title"] == "cfg-1"
+            buttons["撤销选中关联"].invoke()
+            prev2 = srv.call_tool("review_timeline", {"history_preview": True})
+            assert not prev2["active_links"]
+        finally:
+            win.destroy()
+
+    monkeypatch.setattr(tk.Tk, "mainloop", exercise)
+    try:
+        run_gui(ledger, "test-only")
+    except tk.TclError:
+        pytest.skip("Tk display unavailable")

@@ -2703,7 +2703,12 @@ def build_timeline_replay_view(
         if grouped or navigation:
             raise ValidationError("Request history_preview separately")
         cutoff = latest_seq if at_seq is None else max(0, min(int(at_seq), latest_seq))
-        return preview(events, state["meta"].get("project_uuid"), cutoff)
+        return preview(
+            events,
+            state["meta"].get("project_uuid"),
+            cutoff,
+            project_name=state["meta"].get("project_name"),
+        )
 
     # Build ordered timeline node index (every decision/milestone event in authoritative ledger_seq order)
     timeline_nodes: list[dict[str, Any]] = []

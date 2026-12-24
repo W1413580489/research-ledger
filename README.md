@@ -17,7 +17,7 @@ Keep every AI agent and client in sync on one verifiable ledger — no more manu
 
 </div>
 
-**[Stable release 0.5.0](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.0)** adds grouped timelines, reversible history links, compact handoffs and offline diagnostics. Upgrade in place and keep your archive.
+**[Stable release 0.5.1](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.1)** improves review & history-preview readability, adds interactive `lab history-link`, and lets you confirm or undo history groups directly in the local desktop window (`lab review --gui`). Upgrade in place and keep your archive.
 
 ---
 
@@ -42,13 +42,13 @@ During empirical research or complex software engineering, you rarely finish eve
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and optional extensions.
 
-### 1. Install / Upgrade to 0.5.0 & 30-Second Demo
+### 1. Install / Upgrade to 0.5.1 & 30-Second Demo
 
-> **Upgrading**: Back up your archive and client settings first. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies, and restart your client. For editable installs, check out `v0.5.0` and reinstall from source.
+> **Upgrading**: Back up your archive and client settings first. Install the wheel in the Python 3.11+ environment running MCP, refresh local Skill copies, and restart your client. For editable installs, check out `v0.5.1` and reinstall from source.
 
 ```bash
-# Option A: Install or upgrade stable release 0.5.0 (Python 3.11+, zero runtime dependencies)
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
+# Option A: Install or upgrade stable release 0.5.1 (Python 3.11+, zero runtime dependencies)
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.1/research_ledger-0.5.1-py3-none-any.whl"
 lab version
 
 # Option B: Editable install from source & run the 30-second self-contained demo
@@ -169,7 +169,7 @@ Switch between **Tasks**, **Groups** and **All events**. Open **Handoff** for pr
 
 The screenshot above shows the **read-only Proposal Review panel inside an agent session**. To prevent autonomous self-approval, default `stdio` and `agent`-token HTTP sessions hide and reject (`403 Forbidden`) all approval tools; the side-pane card is strictly for inspecting pending proposals and diffs. Human decisions happen through a dedicated human channel:
 
-- **Local Desktop Review Window (Recommended)**: Run `lab --root ./my-study review --gui` (zero-port, no-browser-bridge desktop window), then refresh the panel.
+- **Local Desktop Review & History Grouping Window (Recommended)**: Run `lab --root ./my-study review --gui` (zero-port, no-browser-bridge desktop window) to approve proposals or select/confirm/undo history groups, then refresh the panel.
 - **Interactive Terminal Panel**: Run `lab --root ./my-study review` (local or `--remote <url>`).
 - **Dedicated `human_approver` HTTP Channel / Git PR**: Action buttons unlock inside the MCP Apps panel only when connected with a separate `human_approver` Bearer token.
 

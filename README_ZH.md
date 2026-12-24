@@ -17,7 +17,7 @@
 
 </div>
 
-**[正式版 0.5.0](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.0)** 支持时间线分组、历史整理、交接摘要和离线版本诊断。已有用户可直接升级，保留原账本。
+**[正式版 0.5.1](https://github.com/W1413580489/research-ledger/releases/tag/v0.5.1)** 优化复盘与历史整理可读性，新增交互式 `lab history-link` 与本地桌面窗口（`lab review --gui`）直接勾选归组/撤销能力。已有用户可直接升级，保留原账本。
 
 ---
 
@@ -42,13 +42,13 @@
 
 > 第一次使用？推荐先看 [5 分钟上手教程](docs/TUTORIAL_ZH.md)，按真实一天流程串完主账本与可选扩展。
 
-### 1. 安装 / 升级至 0.5.0 与 30 秒 Demo
+### 1. 安装 / 升级至 0.5.1 与 30 秒 Demo
 
-> **升级提示**：已有用户请先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端；可编辑安装请先切换到 `v0.5.0` 再从源码安装。
+> **升级提示**：已有用户请先备份账本和客户端配置。在运行 MCP 服务的 Python 3.11+ 环境安装下方正式包，更新本地 Skill 副本后重启客户端；可编辑安装请先切换到 `v0.5.1` 再从源码安装。
 
 ```bash
-# 方式 A：安装或升级正式版 0.5.0（Python 3.11+，零外部运行时依赖）
-python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.0/research_ledger-0.5.0-py3-none-any.whl"
+# 方式 A：安装或升级正式版 0.5.1（Python 3.11+，零外部运行时依赖）
+python -m pip install --upgrade "https://github.com/W1413580489/research-ledger/releases/download/v0.5.1/research_ledger-0.5.1-py3-none-any.whl"
 lab version
 
 # 方式 B：从当前仓库源码可编辑安装，并 30 秒跑完内置双模板 Demo（科研包 + 个人开发包）
@@ -169,7 +169,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 上图是 **Agent 会话中的只读审阅面板**。为防止 Agent 越权自批，默认 `stdio` 与 `agent` Token 会话会隐藏并 `403` 拦截全部审批工具，面板仅用于查看待审卡与变更摘要。人工审批统一通过独立人类通道完成：
 
-- **本地桌面审批窗口（推荐）**：运行 `lab --root ./my-study review --gui`（零端口、无浏览器桥接），处理后回面板刷新即可同步；
+- **本地桌面审批与历史整理窗口（推荐）**：运行 `lab --root ./my-study review --gui`（零端口、无浏览器桥接），可在同一窗口处理待审决策与勾选确认/撤销历史分组，处理后回面板刷新即可同步；
 - **终端交互面板**：运行 `lab --root ./my-study review`（支持本地或 `--remote <url>` 远程审批）；
 - **独立 `human_approver` HTTP 通道 / Git PR**：仅使用独立 `human_approver` 凭据连接 HTTP 服务时，MCP Apps 面板才会解锁操作按钮。
 

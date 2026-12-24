@@ -982,8 +982,86 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         _json_out(ledger.get_meta_snapshot())
     elif args.command == "history-link":
+        import uuid as _uuid
+
         from .errors import LedgerError
+        from .group_directory import directory as _group_directory
+        from .group_directory import scope as _group_scope
+        from .group_directory import valid as _valid_label
         from .timeline_history import prepare, preview
+
+        def _prompt_interactive_tag(events_list, proj_uuid, cur_seq, batch_ids):
+            selected = set(batch_ids)
+            if len(selected) < 2 or len(selected) != len(batch_ids):
+                raise ValueError("Select at least two distinct candidate runs")
+            prev = preview(events_list, proj_uuid, cur_seq, project_name=state["meta"].get("project_name"))
+            matched = None
+            for cand in prev["candidates"]:
+                if sum(1 for m in cand["members"] if m["batch_id"] in selected) == len(selected):
+                    matched = cand
+                    break
+            if matched is None:
+                raise ValueError("Select unlinked runs from one candidate only")
+            cand_scope = matched["scope"]
+            rows, _ = _group_directory(events_list, proj_uuid, cur_seq, cand_scope["plan_id"])
+            rows = [r for r in rows if _group_scope(r) == _group_scope(cand_scope)]
+            tasks_map = {}
+            for r in rows:
+                tasks_map.setdefault(r["task_id"], r["task_title"])
+            task_list = list(tasks_map.items())
+            suggested_task = matched.get("display_title") or cand_scope["plan_id"]
+            if task_list:
+                print("已有任务 / Existing tasks:", file=sys.stderr)
+                for i, (tid, ttitle) in enumerate(task_list, start=1):
+                    print(f"  [{i}] {ttitle} ({tid})", file=sys.stderr)
+                print("  [0] 新建任务 / Create new task", file=sys.stderr)
+                choice = input("选择任务编号，或直接输入新任务名称 / Pick task # or enter new task title: ").strip()
+            else:
+                choice = input(
+                    f"输入任务名称（留空使用「{suggested_task}」） / Task title [{suggested_task}]: "
+                ).strip() or suggested_task
+            if choice.isdigit() and 1 <= int(choice) <= len(task_list):
+                tid, ttitle = task_list[int(choice) - 1]
+            else:
+                if choice == "0" or not choice:
+                    ttitle = input(
+                        f"输入新任务名称（留空使用「{suggested_task}」） / New task title [{suggested_task}]: "
+                    ).strip() or suggested_task
+                else:
+                    ttitle = choice
+                if not _valid_label(ttitle):
+                    raise ValueError("Supply a valid nonblank task title")
+                tid = f"tt-{_uuid.uuid4().hex[:12]}"
+
+            groups_map = {}
+            for r in rows:
+                if r["task_id"] == tid:
+                    groups_map.setdefault(r["group_id"], r["group_title"])
+            group_list = list(groups_map.items())
+            default_group = "常规验证"
+            if group_list:
+                print("已有验证组 / Existing groups:", file=sys.stderr)
+                for i, (gid, gtitle) in enumerate(group_list, start=1):
+                    print(f"  [{i}] {gtitle} ({gid})", file=sys.stderr)
+                print("  [0] 新建验证组 / Create new group", file=sys.stderr)
+                gchoice = input("选择验证组编号，或直接输入新名称 / Pick group # or enter new group title: ").strip()
+            else:
+                gchoice = input(
+                    f"输入验证组名称（留空使用「{default_group}」） / Group title [{default_group}]: "
+                ).strip() or default_group
+            if gchoice.isdigit() and 1 <= int(gchoice) <= len(group_list):
+                gid, gtitle = group_list[int(gchoice) - 1]
+            else:
+                if gchoice == "0" or not gchoice:
+                    gtitle = input(
+                        f"输入新验证组名称（留空使用「{default_group}」） / New group title [{default_group}]: "
+                    ).strip() or default_group
+                else:
+                    gtitle = gchoice
+                if not _valid_label(gtitle):
+                    raise ValueError("Supply a valid nonblank group title")
+                gid = f"tg-{_uuid.uuid4().hex[:12]}"
+            return dict(task_id=tid, task_title=ttitle, group_id=gid, group_title=gtitle)
 
         try:
             state = ledger.fetch_all_state()
@@ -991,11 +1069,11 @@ def main(argv: list[str] | None = None) -> int:
             seq = state["meta"]["ledger_seq"]
             if not (args.batch or args.tag or args.undo or args.edit):
                 _json_out(preview(state["events"], uuid, seq if args.at_seq is None
-                                  else max(0, min(seq, args.at_seq))))
+                                  else max(0, min(seq, args.at_seq)),
+                                  project_name=state["meta"].get("project_name")))
                 return 0
             if not uuid or uuid != args.expect_project or args.at_seq != seq:
                 raise ValueError("Preview again. Supply exact --expect-project UUID and --at-seq")
-            tag = json.loads(Path(args.tag).read_text(encoding="utf-8-sig")) if args.tag else None
             if args.edit:
                 from .group_directory import prepare_edit
                 if args.batch or args.tag or args.undo:
@@ -1003,6 +1081,14 @@ def main(argv: list[str] | None = None) -> int:
                 edit = json.loads(Path(args.edit).read_text(encoding="utf-8-sig"))
                 proposal = prepare_edit(state["events"], uuid, edit, ledger.profile.profile_name=="academic-research")
             else:
+                if args.tag:
+                    tag = json.loads(Path(args.tag).read_text(encoding="utf-8-sig"))
+                elif args.batch and not args.undo:
+                    if not sys.stdin.isatty() or not sys.stdout.isatty():
+                        raise ValueError("Interactive terminal required. Supply --tag or run in an interactive terminal")
+                    tag = _prompt_interactive_tag(state["events"], uuid, seq, args.batch)
+                else:
+                    tag = None
                 proposal = prepare(state["events"], uuid, batch_ids=args.batch, timeline_group=tag, undo=args.undo)
             _json_out({"operation": edit["operation"] if args.edit else ("unlink" if args.undo else "link"), "preview": proposal})
             if not sys.stdin.isatty() or not sys.stdout.isatty():

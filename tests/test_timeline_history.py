@@ -166,3 +166,52 @@ def test_cross_batch_conflicts_and_cutoff(tmp_path):
     assert [r["reason"] for r in current["unclassified"]] == ["conflicting_tags"] * 2
     past = view(ledger, history_preview=True, at_seq=cutoff)
     assert not past["unclassified"] and past["tagged_runs"] == 1
+
+
+def test_preview_readable_titles_and_interactive_cli(tmp_path, monkeypatch):
+    from research_ledger.timeline_history import _candidate_title
+
+    ledger = make_archive(tmp_path)
+    write(ledger, "c1", config_version="win-review-r1", summary={"run_name": "逐句回归"})
+    write(ledger, "c2", config_version="win-review-r1", summary={"run_name": "逐句回归"})
+    write(ledger, "d1", config_version="win-review-r2")
+    write(ledger, "d2", config_version="win-review-r2")
+    prev = view(ledger, history_preview=True)
+    assert prev["project_name"] == "Synthetic"
+    by_cfg = {c["scope"]["config_version"]: c for c in prev["candidates"]}
+    assert by_cfg["win-review-r1"]["display_title"] == "逐句回归"
+    assert by_cfg["win-review-r2"]["display_title"] == "win-review-r2"
+    assert by_cfg["v1"]["date_span"]
+    assert _candidate_title({"plan_id": "p", "config_version": None}, "", [
+        {"batch_id": "x1", "run_name": "", "first_recorded_at": "2026-12-19T10:00:00Z", "last_recorded_at": "2026-12-19T10:00:00Z"},
+        {"batch_id": "x2", "run_name": "", "first_recorded_at": "2026-12-19T11:00:00Z", "last_recorded_at": "2026-12-19T11:00:00Z"},
+    ], 3, False) == "12-19 · #3"
+
+    uid = ledger.get_meta_snapshot()["project_uuid"]
+    seq = ledger.get_ledger_seq()
+    cmd = ["--root", str(tmp_path), "--expect-project", uid, "history-link",
+           "--at-seq", str(seq), "--batch", "c1", "--batch", "c2"]
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert main(cmd) == 1
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    answers = iter(["离线回归任务", "构建验证", "LINK"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert main(cmd) == 0
+    linked = tasks(ledger)
+    assert len(linked) == 1 and linked[0]["title"] == "离线回归任务"
+    assert linked[0]["task_id"].startswith("tt-")
+    assert linked[0]["groups"][0]["group_id"].startswith("tg-")
+    assert linked[0]["groups"][0]["title"] == "构建验证"
+
+    # Reuse existing task [1] with a new group for d1/d2
+    seq2 = ledger.get_ledger_seq()
+    cmd2 = ["--root", str(tmp_path), "--expect-project", uid, "history-link",
+            "--at-seq", str(seq2), "--batch", "d1", "--batch", "d2"]
+    answers2 = iter(["1", "0", "实机回归", "LINK"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers2))
+    assert main(cmd2) == 0
+    linked2 = tasks(ledger)
+    assert len(linked2) == 1 and len(linked2[0]["groups"]) == 2
+    assert {g["title"] for g in linked2[0]["groups"]} == {"构建验证", "实机回归"}

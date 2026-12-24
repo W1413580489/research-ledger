@@ -531,9 +531,19 @@ __PALETTE__
   .tl-history-head { position:sticky; top:0; display:flex; justify-content:space-between; align-items:center;
     padding:14px 18px; background:var(--color-background-primary); border-bottom:1px solid var(--color-border-secondary); }
   #tlHistoryBody { padding:0 18px 18px; line-height:1.6; font-size:13px; }
-  #tlHistoryBody details { margin-top:12px; padding:12px; background:var(--color-background-secondary); border-radius:10px; }
-  #tlHistoryBody summary { cursor:pointer; font-weight:600; }
+  #tlHistoryBody details { margin-top:10px; padding:11px 12px; background:var(--color-background-secondary); border-radius:10px; }
+  #tlHistoryBody summary { cursor:pointer; font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:6px; list-style:none; }
+  #tlHistoryBody summary::-webkit-details-marker { display:none; }
+  #tlHistoryBody summary::before { content:"▸"; color:var(--color-text-secondary); font-size:11px; margin-right:2px; }
+  #tlHistoryBody details[open] > summary::before { content:"▾"; }
   #tlHistoryBody button { margin:6px 6px 0 0; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+  .tl-hist-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0 6px; }
+  .tl-hist-bar input[type="search"] { flex:1; min-width:180px; padding:5px 9px; font-size:12.5px; border-radius:7px; border:1px solid var(--color-border-primary); background:var(--color-background-secondary); color:var(--color-text-primary); }
+  .tl-hist-badge { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; }
+  .tl-hist-badge.exc { background:rgba(248,81,73,.14); color:var(--stopped); border:1px solid rgba(248,81,73,.35); }
+  .tl-hist-badge.pend { background:rgba(210,153,34,.12); color:var(--pivot); border:1px solid rgba(210,153,34,.3); }
+  .tl-hist-meta { font-size:12px; color:var(--color-text-secondary); margin:4px 0 2px; }
+  .tl-hist-cmd { width:100%; margin-top:6px; padding:5px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--color-border-primary); background:var(--color-background-primary); color:var(--color-text-primary); }
   .tl-page { display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%;
     padding:6px; box-sizing:border-box; flex-wrap:wrap; font-size:12px; }
   .tl-controls { padding: 10px 12px 0; display: grid; gap: 8px; }
@@ -3643,39 +3653,178 @@ __PANEL_THEME__
       }
       if (handoff) return renderHandoff(data,body,put);
       const label = key => vDisp("timeline_history",key);
-      put(body,"p",(IS_EN ? "Current archive" : "当前档案") + " · " + data.project_uuid + " · #" + data.selected_seq,"muted mono");
-      put(body,"p",IS_EN
-        ? "Read only. Check the actual goal before linking. Missing versions are unknown. Use lab history-link locally to confirm or undo."
-        : "仅预览。请核对实际任务，缺失的版本信息按未知处理。确认关联或撤销请在本地使用 lab history-link。");
-      function member(parent,run) {
-        const seq = run.sequences[run.sequences.length-1];
-        const btn = put(parent,"button",(run.had_exception ? "⚠ " : "") + run.batch_id + " · #" + seq,
+      const quoteArg = v => /^[A-Za-z0-9._:/-]+$/.test(String(v)) ? String(v) : '"' + String(v).replace(/["\\]/g, "\\$&") + '"';
+      const buildLinkCmd = batches => ["lab", "--expect-project", quoteArg(data.project_uuid), "history-link",
+        "--at-seq", String(data.selected_seq), ...batches.flatMap(b => ["--batch", quoteArg(b)])].join(" ");
+      const buildUndoCmd = eid => ["lab", "--expect-project", quoteArg(data.project_uuid), "history-link",
+        "--at-seq", String(data.selected_seq), "--undo", quoteArg(eid)].join(" ");
+      function makeCopyBtn(parent, cmd, text) {
+        const btn = put(parent, "button", text, "btn-sm");
+        btn.type = "button";
+        let fallbackBox = null;
+        btn.onclick = async () => {
+          let copied = false;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(cmd);
+              copied = true;
+            }
+          } catch (_) {}
+          if (!copied) {
+            try {
+              const ta = document.createElement("textarea");
+              ta.value = cmd; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select();
+              copied = document.execCommand("copy");
+              ta.remove();
+            } catch (_) {}
+          }
+          if (copied) {
+            btn.textContent = IS_EN ? "Copied" : "已复制";
+            setTimeout(() => { btn.textContent = text; }, 1600);
+          } else {
+            if (!fallbackBox) {
+              fallbackBox = document.createElement("input");
+              fallbackBox.type = "text"; fallbackBox.readOnly = true;
+              fallbackBox.className = "tl-hist-cmd mono"; fallbackBox.value = cmd;
+              parent.appendChild(fallbackBox);
+            }
+            fallbackBox.focus(); fallbackBox.select();
+          }
+        };
+        return btn;
+      }
+
+      const projName = data.project_name || (document.getElementById("projectBadge") && document.getElementById("projectBadge").textContent) || (IS_EN ? "Current archive" : "当前档案");
+      const headLine = put(body, "p", projName + " · #" + data.selected_seq, "muted");
+      headLine.title = "UUID: " + (data.project_uuid || "—");
+      put(body, "p", IS_EN
+        ? "Read-only preview. Confirm or undo in the local desktop window (lab review --gui), or copy a command below to run locally."
+        : "只读预览，不会修改账本。可在本地桌面窗口（lab review --gui）直接勾选确认，或复制下方命令在本地终端执行。");
+      const archiveInfo = put(body, "details", "");
+      put(archiveInfo, "summary", IS_EN ? "Archive details" : "档案详情");
+      put(archiveInfo, "div", "UUID: " + (data.project_uuid || "—") + " · #" + data.selected_seq, "mono tl-hist-meta");
+
+      function member(parent, run) {
+        const seq = run.sequences[run.sequences.length - 1];
+        const display = (run.run_name && run.run_name !== run.batch_id) ? (run.run_name + " (" + run.batch_id + ")") : run.batch_id;
+        const btn = put(parent, "button", (run.had_exception ? "⚠ " : "") + display + " · #" + seq,
           "btn-sm" + (run.had_exception ? " btn-danger" : ""));
         btn.type = "button";
-        btn.title = vEnum("execution_status",run.execution_status) + " · " + vEnum("verification_status",run.verification_status);
+        btn.title = vEnum("execution_status", run.execution_status) + " · " + vEnum("verification_status", run.verification_status);
         btn.onclick = () => openTimelineSequence(seq);
       }
-      put(body,"strong",(IS_EN ? "Candidates" : "候选组") + " · " + data.candidates.length);
-      for (const [i,g] of data.candidates.entries()) {
-        const d = put(body,"details",""); d.open = i === 0;
-        put(d,"summary",g.scope.plan_id + " · " + g.run_count + (IS_EN ? " runs" : " 次运行") +
-          (IS_EN ? " · Exceptions " : " · 曾异常 ") + g.exception_runs + (IS_EN ? " · Pending " : " · 待核验 ") + g.pending_runs);
-        put(d,"div",label(g.reason),"muted");
-        put(d,"div",["dataset_ref","protocol_ref","config_version"].map(k=>k+"="+(g.scope[k] || "—")).join(" · "),"mono muted");
-        for (const run of g.members) member(d,run);
+
+      const scopeLabels = IS_EN
+        ? { plan_id: "Plan", dataset_ref: "Dataset", protocol_ref: "Protocol", config_version: "Config" }
+        : { plan_id: "所属计划", dataset_ref: "数据集", protocol_ref: "协议", config_version: "配置版本" };
+
+      const candidates = data.candidates || [];
+      if (candidates.length) {
+        const headRow = put(body, "div", "", "tl-hist-bar");
+        const countEl = put(headRow, "strong", (IS_EN ? "Candidates" : "候选组") + " · " + candidates.length);
+        const uniqueReasons = [...new Set(candidates.map(g => g.reason).filter(Boolean))];
+        if (uniqueReasons.length === 1) {
+          put(headRow, "span", label(uniqueReasons[0]), "muted");
+        }
+        const bar = put(body, "div", "", "tl-hist-bar");
+        const filterInput = document.createElement("input");
+        filterInput.type = "search";
+        filterInput.placeholder = IS_EN ? "Filter candidates, runs, config or date…" : "搜索候选组、批次、配置或日期…";
+        filterInput.setAttribute("aria-label", filterInput.placeholder);
+        bar.appendChild(filterInput);
+        const excCount = candidates.filter(g => g.exception_runs > 0).length;
+        let onlyExc = false;
+        if (excCount > 0) {
+          const excBtn = put(bar, "button", (IS_EN ? "Exceptions only" : "仅看含异常") + " (" + excCount + ")", "btn-sm btn-toggle");
+          excBtn.type = "button"; excBtn.style.margin = "0";
+          excBtn.onclick = () => { onlyExc = !onlyExc; excBtn.classList.toggle("active", onlyExc); renderCandidates(20); };
+        }
+        const listWrap = put(body, "div", "");
+        function renderCandidates(limit) {
+          listWrap.replaceChildren();
+          const q = filterInput.value.trim().toLowerCase();
+          const filtered = candidates.filter(g => {
+            if (onlyExc && !(g.exception_runs > 0)) return false;
+            if (!q) return true;
+            const hay = [g.display_title, g.date_span, g.plan_title, g.scope.plan_id, g.scope.config_version,
+              g.scope.dataset_ref, g.scope.protocol_ref, ...g.members.map(m => m.batch_id + " " + (m.run_name || ""))]
+              .filter(Boolean).join(" ").toLowerCase();
+            return hay.includes(q);
+          });
+          countEl.textContent = (IS_EN ? "Candidates" : "候选组") + " · " +
+            (filtered.length === candidates.length ? candidates.length : filtered.length + "/" + candidates.length);
+          if (!filtered.length) {
+            put(listWrap, "p", IS_EN ? "No matching candidates." : "没有匹配的候选组。", "muted");
+            return;
+          }
+          const slice = filtered.slice(0, limit);
+          for (const [i, g] of slice.entries()) {
+            const d = put(listWrap, "details", "");
+            d.open = i === 0 && !q;
+            const sum = put(d, "summary", "");
+            const titleText = g.display_title || g.scope.config_version || g.scope.plan_id || ("#" + (g.candidate_index || i + 1));
+            put(sum, "span", titleText);
+            if (g.date_span && !titleText.includes(g.date_span)) {
+              put(sum, "span", g.date_span, "muted");
+            }
+            put(sum, "span", g.run_count + (IS_EN ? " runs" : " 次运行"), "muted");
+            if (g.exception_runs > 0) {
+              put(sum, "span", (IS_EN ? "⚠ " + g.exception_runs + " exc" : "⚠ 异常 " + g.exception_runs), "tl-hist-badge exc");
+            }
+            if (g.pending_runs > 0) {
+              put(sum, "span", (IS_EN ? g.pending_runs + " pending" : "待核验 " + g.pending_runs), "tl-hist-badge pend");
+            }
+            if (uniqueReasons.length > 1 && g.reason) {
+              put(d, "div", label(g.reason), "tl-hist-meta");
+            }
+            const filled = ["plan_id", "dataset_ref", "protocol_ref", "config_version"]
+              .filter(k => g.scope[k])
+              .map(k => scopeLabels[k] + "：" + g.scope[k]);
+            if (filled.length) {
+              put(d, "div", filled.join(" · "), "tl-hist-meta");
+            }
+            const missing = ["dataset_ref", "protocol_ref", "config_version"].filter(k => !g.scope[k]);
+            if (missing.length) {
+              put(d, "div", (IS_EN ? "Unrecorded: " : "未记录：") + missing.map(k => scopeLabels[k]).join("、"), "tl-hist-meta");
+            }
+            const runsWrap = put(d, "div", "");
+            for (const run of g.members) member(runsWrap, run);
+            const actRow = put(d, "div", "");
+            makeCopyBtn(actRow, buildLinkCmd(g.members.map(m => m.batch_id)), IS_EN ? "Copy confirm command" : "复制本地确认命令");
+          }
+          if (filtered.length > limit) {
+            const more = put(listWrap, "button", (IS_EN ? "Show more (" : "展开更多（剩余 ") + (filtered.length - limit) + (IS_EN ? ")" : " 组）"), "btn-sm");
+            more.type = "button";
+            more.onclick = () => renderCandidates(limit + 30);
+          }
+        }
+        filterInput.oninput = () => renderCandidates(20);
+        renderCandidates(20);
+      } else {
+        put(body, "p", IS_EN ? "No unlinked candidate groups right now." : "当前没有待整理的候选分组。", "muted");
       }
-      const other = put(body,"details","");
-      put(other,"summary",(IS_EN ? "Unclassified" : "未归类") + " · " + data.unclassified.length);
-      for (const run of data.unclassified) {
-        const line = put(other,"div",""); member(line,run); put(line,"span",label(run.reason),"muted");
+
+      if ((data.unclassified || []).length) {
+        const other = put(body, "details", "");
+        put(other, "summary", (IS_EN ? "Unclassified" : "未归类") + " · " + data.unclassified.length);
+        for (const run of data.unclassified) {
+          const line = put(other, "div", ""); member(line, run); put(line, "span", label(run.reason), "muted");
+        }
       }
-      const active = put(body,"details","");
-      put(active,"summary",(IS_EN ? "Active links" : "生效中的关联") + " · " + data.active_links.length);
-      for (const link of data.active_links) {
-        const action = link.edit ? label(link.edit.operation) + " · " : "";
-        put(active,"p",action + link.timeline_group.task_title + " / " + link.timeline_group.group_title);
-        put(active,"div",link.batch_ids.slice(0,8).join(" · ") + (link.batch_ids.length > 8 ? " … (" + link.batch_ids.length + ")" : ""));
-        put(active,"div",link.link_event_id,"mono muted");
+      if ((data.active_links || []).length) {
+        const active = put(body, "details", "");
+        put(active, "summary", (IS_EN ? "Active links" : "生效中的关联") + " · " + data.active_links.length);
+        for (const link of data.active_links) {
+          const row = put(active, "div", "");
+          row.style.marginTop = "8px";
+          const action = link.edit ? label(link.edit.operation) + " · " : "";
+          const titleEl = put(row, "div", action + link.timeline_group.task_title + " / " + link.timeline_group.group_title);
+          titleEl.style.fontWeight = "600";
+          titleEl.title = link.link_event_id;
+          put(row, "div", link.batch_ids.slice(0, 8).join(" · ") + (link.batch_ids.length > 8 ? " … (" + link.batch_ids.length + ")" : ""), "tl-hist-meta");
+          makeCopyBtn(row, buildUndoCmd(link.link_event_id), IS_EN ? "Copy undo command" : "复制撤销命令");
+        }
       }
     } catch (e) {
       if (request === historyRequest) body.textContent = reviewError();
@@ -3750,7 +3899,7 @@ __PANEL_THEME__
       : tlQuery ? (IS_EN ? tlMatches.length + " matching events · totals cover full groups" :
                  "匹配 " + tlMatches.length + " 条记录 · 统计保留全组口径")
       : tlMode === "all" ? (IS_EN ? "Original event order" : "按原始事件序号排列")
-      : !(timelineData.navigation_tasks || []).length ? (IS_EN ? "No explicit groups. Showing original events." : "尚无明确分组，按原始记录展示。")
+      : !(timelineData.navigation_tasks || []).length ? (IS_EN ? "No groups yet. Showing original events; see \"History preview\" for past runs." : "尚无分组，按原始记录展示；历史批次可在「历史整理预览」查看建议。")
       : (IS_EN ? "Latest activity · select an event to replay" : "按最近活动排列 · 选择记录回放当时状态");
 
     // Initialize collapsed state: if many nodes (> 24), collapse segments other than the selected node's segment
