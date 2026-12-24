@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from .db import ResearchLedger
+from .env_snapshot import capture_environment_snapshot, compact_environment_summary
 from .evidence_store import EvidenceStore
-from .hashing import ensure_within_root, file_sha256
+from .hashing import bytes_sha256, ensure_within_root, file_sha256
 from .profiles import Profile, load_profile
 from .remote import RemoteMCPClient
 from .render import INDEX_END, INDEX_START, decision_label, render_all_readonly_views, validation_cells
@@ -345,6 +346,7 @@ def reconcile_workspace(
     auth_token: str | None = None,
     source_host: str | None = None,
     upload_artifacts: bool = True,
+    capture_env: bool = True,
 ) -> dict[str, Any]:
     """Zero-LLM-call task-end reconciliation: scan evidence/runs/**/run_manifest.json.
 
@@ -372,12 +374,24 @@ def reconcile_workspace(
                 "local_only_evidence": [],
             }
         with RemoteMCPClient(remote_url, bearer_token=auth_token) as client:
+            env_summary_cached: dict[str, Any] | None = None
             for manifest_path in sorted(runs_dir.rglob("run_manifest.json")):
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 batch_id = manifest["batch_id"]
                 digest = manifest.get("manifest_sha256") or file_sha256(manifest_path)
                 batch_summary = dict(manifest.get("summary") or {})
                 batch_uris: list[str] = []
+
+                if capture_env and "environment_snapshot" not in batch_summary:
+                    if env_summary_cached is None:
+                        snap = capture_environment_snapshot(ledger.root)
+                        env_dir = ledger.sys_dir / "environments"
+                        env_dir.mkdir(parents=True, exist_ok=True)
+                        env_file = env_dir / f"{snap['env_id']}.json"
+                        if not env_file.exists():
+                            env_file.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                        env_summary_cached = compact_environment_summary(snap)
+                    batch_summary["environment_snapshot"] = dict(env_summary_cached)
 
                 if upload_artifacts:
                     artifacts = _discover_batch_artifacts(ledger.root, manifest_path.parent, batch_id, manifest)
@@ -477,6 +491,7 @@ def reconcile_workspace(
         state = ledger.fetch_all_state()
         known_batches = {b["batch_id"]: b["manifest_sha256"] for b in state["batches"]}
         store = EvidenceStore(ledger)
+        env_summary_cached: dict[str, Any] | None = None
         for manifest_path in sorted(runs_dir.rglob("run_manifest.json")):
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             batch_id = manifest["batch_id"]
@@ -485,6 +500,16 @@ def reconcile_workspace(
                 continue
 
             batch_summary = dict(manifest.get("summary") or {})
+            if capture_env and "environment_snapshot" not in batch_summary:
+                if env_summary_cached is None:
+                    snap = capture_environment_snapshot(ledger.root)
+                    env_dir = ledger.sys_dir / "environments"
+                    env_dir.mkdir(parents=True, exist_ok=True)
+                    env_file = env_dir / f"{snap['env_id']}.json"
+                    if not env_file.exists():
+                        env_file.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    env_summary_cached = compact_environment_summary(snap)
+                batch_summary["environment_snapshot"] = dict(env_summary_cached)
             if upload_artifacts and isinstance(manifest.get("artifacts"), list):
                 batch_uris = []
                 for art in _discover_batch_artifacts(ledger.root, manifest_path.parent, batch_id, manifest):

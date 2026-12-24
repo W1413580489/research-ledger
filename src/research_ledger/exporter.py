@@ -19,6 +19,211 @@ _MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 _EV_URI_RE = re.compile(r"ev://([A-Za-z0-9._@-]+(?::[0-9a-f]{8,64})?)")
 _SAFE_DIR_RE = re.compile(r"[^A-Za-z0-9._@-]")
 
+_VERIFY_PY_SOURCE = """# Static integrity verifier for Research Ledger review packs. Never executes analysis code.
+import hashlib
+import json
+import sys
+from pathlib import Path, PurePosixPath
+
+if not sys.flags.isolated:
+    raise SystemExit("Run as: python3 -I verify.py (isolated mode required)")
+
+root = Path(__file__).resolve().parent
+manifest_path = root / "REVIEW_PACK_MANIFEST.json"
+if not manifest_path.is_file() or manifest_path.is_symlink():
+    raise SystemExit("Missing or unsafe REVIEW_PACK_MANIFEST.json")
+
+manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+expected = manifest.get("files")
+if not isinstance(expected, dict) or not expected:
+    raise SystemExit("Invalid REVIEW_PACK_MANIFEST.json: missing files mapping")
+
+for name, digest in expected.items():
+    rel = PurePosixPath(str(name))
+    if (
+        not isinstance(name, str)
+        or not isinstance(digest, str)
+        or len(digest) != 64
+        or any(c not in "0123456789abcdef" for c in digest)
+        or rel.is_absolute()
+        or ".." in rel.parts
+        or "\\\\" in name
+    ):
+        raise SystemExit(f"Invalid manifest entry: {name!r}")
+
+actual = {
+    p.relative_to(root).as_posix()
+    for p in root.rglob("*")
+    if p.is_file() or p.is_symlink()
+}
+allowed_set = set(expected.keys()) | {"REVIEW_PACK_MANIFEST.json"}
+if actual != allowed_set:
+    missing = sorted(allowed_set - actual)
+    extra = sorted(actual - allowed_set)
+    raise SystemExit(f"File inventory mismatch (missing={missing[:5]}, extra={extra[:5]})")
+
+for name, digest in sorted(expected.items()):
+    target = root / name
+    if target.is_symlink() or root not in target.resolve().parents:
+        raise SystemExit(f"Unsafe file path: {name}")
+    h = hashlib.sha256()
+    with target.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1048576), b""):
+            h.update(chunk)
+    if h.hexdigest() != digest:
+        raise SystemExit(f"Checksum mismatch: {name}")
+
+print(f"Verified {len(expected)} file hashes. Integrity only: not reproduced or scientifically validated.")
+"""
+
+
+def _build_missing_information_md(
+    *,
+    state: dict[str, Any],
+    evidence_manifest: list[dict[str, Any]],
+    in_scope_batch_ids: set[str],
+    in_scope_conflicts: list[dict[str, Any]],
+    is_scoped: bool,
+) -> str:
+    lines: list[str] = [
+        "# Missing and Unverified Information / 已知缺口与待核验清单",
+        "",
+        "> 本清单由 `research-ledger` 确定性生成，如实列出导出范围内的未复核原件、待校验批次、口径偏离与未闭环异常。",
+        "> 哈希校验仅证明文件字节完整，不代表结果已被独立复现或具备科学有效性。",
+        "",
+    ]
+    gaps = 0
+
+    local_only = [e for e in evidence_manifest if not e.get("verified")]
+    lines.append("## 1. 仅收录摘要的大体积/源机本地证据（未在包内复核原件字节）")
+    if local_only:
+        for e in local_only:
+            gaps += 1
+            lines.append(
+                f"- `{e['evidence_id']}` (`{e['uri']}`): `local_only`, sha256=`{str(e['sha256'])[:12]}`, "
+                f"source_host=`{e.get('source_host', 'unknown')}`"
+            )
+    else:
+        lines.append("- （无）")
+    lines.append("")
+
+    batches = [
+        b for b in state["batches"]
+        if (not is_scoped) or (b["batch_id"] in in_scope_batch_ids)
+    ]
+    unverified_batches = [b for b in batches if b["verification_status"] != "verified"]
+    lines.append("## 2. 尚未校验通过的实验批次")
+    if unverified_batches:
+        for b in unverified_batches:
+            gaps += 1
+            lines.append(
+                f"- `{b['batch_id']}` (plan=`{b['plan_id']}`): execution=`{b['execution_status']}`, "
+                f"verification=`{b['verification_status']}`"
+            )
+    else:
+        lines.append("- （无）")
+    lines.append("")
+
+    drifted_batches: list[tuple[str, list[str]]] = []
+    for b in batches:
+        b_sum = json.loads(b.get("summary_json") or "{}")
+        flags = b_sum.get("drift_flags") if isinstance(b_sum, dict) else None
+        if isinstance(flags, list) and flags:
+            drifted_batches.append((b["batch_id"], [str(x) for x in flags]))
+    lines.append("## 3. 存在口径/版本偏离标记的批次")
+    if drifted_batches:
+        for bid, flags in drifted_batches:
+            gaps += 1
+            lines.append(f"- `{bid}`: {', '.join(flags)}")
+    else:
+        lines.append("- （无）")
+    lines.append("")
+
+    open_failures = [
+        f for f in state["failures"]
+        if f["attribution_status"] == "uninvestigated"
+        and ((not is_scoped) or (f.get("batch_id") in in_scope_batch_ids))
+    ]
+    lines.append("## 4. 尚未归因的失败或未达门槛记录")
+    if open_failures:
+        for f in open_failures:
+            gaps += 1
+            lines.append(
+                f"- `{f['failure_id']}` (batch=`{f.get('batch_id') or '-'}`): "
+                f"kind=`{f['failure_kind']}`, status=`{f['attribution_status']}` — {f['summary']}"
+            )
+    else:
+        lines.append("- （无）")
+    lines.append("")
+
+    lines.append("## 5. 范围内未决冲突")
+    if in_scope_conflicts:
+        for c in in_scope_conflicts:
+            gaps += 1
+            lines.append(f"- `{c['conflict_id']}` (scope=`{c['scope_key']}`, target=`{c['target_id']}`)")
+    else:
+        lines.append("- （无）")
+    lines.append("")
+
+    if gaps == 0:
+        lines.append("当前导出范围内未检测到上述结构化缺口（仍须人工核验科学假设与方法细节）。")
+    return "\n".join(lines) + "\n"
+
+
+def _build_ro_crate_metadata(
+    *,
+    project_name: str,
+    ledger_seq: int,
+    export_mode: str,
+    file_entries: list[tuple[str, int, str]],
+) -> dict[str, Any]:
+    """Build a lightweight, zero-dependency RO-Crate 1.1 JSON-LD descriptor."""
+    has_part = [{"@id": rel} for rel, _, _ in file_entries] + [{"@id": "REVIEW_PACK_MANIFEST.json"}]
+    graph: list[dict[str, Any]] = [
+        {
+            "@id": "ro-crate-metadata.json",
+            "@type": "CreativeWork",
+            "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"},
+            "about": {"@id": "./"},
+        },
+        {
+            "@id": "./",
+            "@type": "Dataset",
+            "name": project_name or "Research Ledger Review Pack",
+            "description": (
+                f"Research Ledger review package (seq={ledger_seq}, mode={export_mode}). "
+                "See REVIEW_PACK_MANIFEST.json and missing-information.md. "
+                "Checksums prove byte integrity only, not scientific validation or reproduction."
+            ),
+            "hasPart": has_part,
+        },
+    ]
+    for rel, size_bytes, sha in file_entries:
+        graph.append(
+            {
+                "@id": rel,
+                "@type": "File",
+                "name": rel,
+                "contentSize": str(size_bytes),
+                "sha256": sha,
+            }
+        )
+    graph.append(
+        {
+            "@id": "REVIEW_PACK_MANIFEST.json",
+            "@type": "File",
+            "name": "REVIEW_PACK_MANIFEST.json",
+            "description": "Integrity inventory covering all files in this package, including ro-crate-metadata.json and verify.py.",
+        }
+    )
+    return {
+        "@context": [
+            "https://w3id.org/ro/crate/1.1/context",
+            {"sha256": "urn:research-ledger:sha256"},
+        ],
+        "@graph": graph,
+    }
+
 
 def _parse_ev_uri(uri_or_ref: str) -> tuple[str, str | None]:
     raw = uri_or_ref.strip()
@@ -398,6 +603,17 @@ def export_review_pack(
             readme_text = banner + readme_text
         readme_path.write_text(readme_text, encoding="utf-8")
 
+        # 5b. Write deterministic reviewer deliverables (missing-information.md, verify.py, ro-crate-metadata.json)
+        missing_info_md = _build_missing_information_md(
+            state=state,
+            evidence_manifest=evidence_manifest,
+            in_scope_batch_ids=in_scope_batch_ids,
+            in_scope_conflicts=in_scope_conflicts,
+            is_scoped=is_scoped,
+        )
+        (staging / "missing-information.md").write_text(missing_info_md, encoding="utf-8")
+        (staging / "verify.py").write_text(_VERIFY_PY_SOURCE, encoding="utf-8")
+
         # 6. Validate zero absolute paths, zero broken relative links, and resolved ev:// links across staging
         abs_path_violations: list[dict[str, Any]] = []
         for md_file in sorted(staging.rglob("*.md")):
@@ -438,6 +654,21 @@ def export_review_pack(
             raise LedgerError(f"导出校验失败：检测到禁止的本机绝对路径：{abs_path_violations}")
         if broken_links:
             raise LedgerError(f"导出校验失败：检测到断链或未登记 ev:// 引用：{broken_links}")
+
+        pre_crate_files = [
+            (f.relative_to(staging).as_posix(), f.stat().st_size, file_sha256(f))
+            for f in sorted(staging.rglob("*"))
+            if f.is_file()
+        ]
+        ro_crate = _build_ro_crate_metadata(
+            project_name=str(state["meta"].get("project_name", "")),
+            ledger_seq=int(state["meta"]["ledger_seq"]),
+            export_mode=mode,
+            file_entries=pre_crate_files,
+        )
+        (staging / "ro-crate-metadata.json").write_text(
+            json.dumps(ro_crate, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
 
         unverified_local_only = [e["evidence_id"] for e in evidence_manifest if not e["verified"]]
         manifest = {

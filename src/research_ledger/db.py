@@ -1180,7 +1180,7 @@ class ResearchLedger:
         conn.execute(
             "INSERT INTO claims(claim_id, pool_id, comparison_id, metric_name, evidence_version, batch_id, "
             "value_text, numeric_value, status, boundary_note, derived_from_json, superseded_by, updated_at) "
-            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'unapproved', ?, ?, NULL, ?) "
             "ON CONFLICT(pool_id, comparison_id, metric_name, evidence_version, batch_id) DO UPDATE SET "
             "value_text=excluded.value_text, numeric_value=excluded.numeric_value, updated_at=excluded.updated_at",
             (
@@ -1192,7 +1192,6 @@ class ResearchLedger:
                 p["batch_id"],
                 p["value_text"],
                 p.get("numeric_value"),
-                p.get("status", "unapproved"),
                 p.get("boundary_note", ""),
                 canonical_json(p.get("derived_from_claim_ids", [])),
                 now,
@@ -2045,6 +2044,22 @@ class ResearchLedger:
             )
         return {"status": "dismissed", "proposal_id": proposal_id}
 
+    @staticmethod
+    def _resolve_registered_evidence_id(ref: str, ev_ids: set[str], logical_keys: set[str]) -> str | None:
+        raw = (ref or "").strip()
+        if not raw:
+            return None
+        if raw.startswith("ev://"):
+            raw = raw[len("ev://"):]
+        base = raw.split("@sha256:", 1)[0]
+        if base in ev_ids or base in logical_keys:
+            return base
+        if "@v" in base:
+            stem = base.rsplit("@v", 1)[0]
+            if stem in ev_ids or stem in logical_keys:
+                return stem
+        return None
+
     def _check_claim_adjudication_prerequisites(
         self, payload: dict[str, Any], *, conn: sqlite3.Connection | None = None
     ) -> None:
@@ -2052,15 +2067,28 @@ class ResearchLedger:
         if new_status in ("citable", "citable_restricted"):
             claim_id = payload["claim_id"]
             query = (
-                "SELECT c.claim_id, b.verification_status "
+                "SELECT c.claim_id, c.evidence_version, b.verification_status, b.dataset_ref, b.protocol_ref, "
+                "b.summary_json, b.plan_id "
                 "FROM claims c JOIN batches b ON c.batch_id = b.batch_id "
                 "WHERE c.claim_id = ?"
             )
             if conn is not None:
                 row = conn.execute(query, (claim_id,)).fetchone()
+                ev_rows = conn.execute("SELECT evidence_id, logical_key FROM evidence").fetchall()
+                meta = {str(r["key"]): str(r["value"]) for r in conn.execute("SELECT key, value FROM meta").fetchall()}
+                plan_row = conn.execute(
+                    "SELECT is_exploratory, dataset_ref, protocol_ref FROM plans WHERE plan_id = ?",
+                    (row["plan_id"],),
+                ).fetchone() if row else None
             else:
                 with self._tx() as tx_conn:
                     row = tx_conn.execute(query, (claim_id,)).fetchone()
+                    ev_rows = tx_conn.execute("SELECT evidence_id, logical_key FROM evidence").fetchall()
+                    meta = {str(r["key"]): str(r["value"]) for r in tx_conn.execute("SELECT key, value FROM meta").fetchall()}
+                    plan_row = tx_conn.execute(
+                        "SELECT is_exploratory, dataset_ref, protocol_ref FROM plans WHERE plan_id = ?",
+                        (row["plan_id"],),
+                    ).fetchone() if row else None
             if row is None:
                 raise PrerequisiteError(f"未找到待核准结论：{claim_id}", missing=["claim_exists"])
             if row["verification_status"] != "verified":
@@ -2068,6 +2096,46 @@ class ResearchLedger:
                     f"结论 {claim_id} 所属批次工件尚未「校验通过」（当前：{row['verification_status']}），禁止晋升为可引用",
                     missing=["batch_verified"],
                 )
+            ev_ids = {str(r["evidence_id"]) for r in ev_rows}
+            logical_keys = {str(r["logical_key"]) for r in ev_rows if r["logical_key"]}
+            ev_ver = str(row["evidence_version"] or "")
+            summary = json.loads(row["summary_json"] or "{}")
+            requires_ev = bool(ev_ids)
+            if requires_ev:
+                has_ev = self._resolve_registered_evidence_id(ev_ver, ev_ids, logical_keys) is not None
+                if not has_ev and isinstance(summary, dict):
+                    for key in ("evidence_uris", "evidence_refs", "evidence"):
+                        vals = summary.get(key)
+                        if isinstance(vals, list):
+                            for u in vals:
+                                if isinstance(u, str) and self._resolve_registered_evidence_id(u, ev_ids, logical_keys) is not None:
+                                    has_ev = True
+                                    break
+                        if has_ev:
+                            break
+                if not has_ev:
+                    raise PrerequisiteError(
+                        f"结论 {claim_id} 未关联任何已登记的真实证据（evidence_version={ev_ver!r}），禁止晋升为可引用",
+                        missing=["registered_evidence"],
+                    )
+            if new_status == "citable":
+                is_exp = bool(plan_row and int(plan_row["is_exploratory"]) == 1)
+                if not is_exp:
+                    active_ds = meta.get("active_dataset", "")
+                    active_proto = meta.get("active_protocol", "")
+                    b_ds = row["dataset_ref"] or ""
+                    b_proto = row["protocol_ref"] or ""
+                    unresolved_drifts: list[str] = []
+                    if active_ds and b_ds != active_ds:
+                        unresolved_drifts.append(f"dataset_ref({b_ds or '缺失'} != {active_ds})")
+                    if active_proto and b_proto != active_proto:
+                        unresolved_drifts.append(f"protocol_ref({b_proto or '缺失'} != {active_proto})")
+                    if unresolved_drifts:
+                        raise PrerequisiteError(
+                            "该批次存在未批准口径漂移（" + "；".join(unresolved_drifts)
+                            + "），禁止直接晋升为无限制正式口径 citable；请先批准版本切换，或改用 citable_restricted 并填写 boundary_note",
+                            missing=["drift_resolved_or_restricted"],
+                        )
             if new_status == "citable_restricted" and not payload.get("boundary_note"):
                 raise PrerequisiteError(
                     "受限可引用结论必须填写强制解释边界说明（boundary_note）",
@@ -2103,7 +2171,33 @@ class ResearchLedger:
         if check_prerun:
             self.check_prerun_gate(dataset_ref=dataset_ref, protocol_ref=protocol_ref)
 
-        return self.commit_event(
+        drift_flags: list[str] = []
+        with self._tx() as conn:
+            plan_row = conn.execute(
+                "SELECT is_exploratory, dataset_ref, protocol_ref FROM plans WHERE plan_id = ?",
+                (plan_id,),
+            ).fetchone()
+            meta_rows = {str(r["key"]): str(r["value"]) for r in conn.execute("SELECT key, value FROM meta").fetchall()}
+        is_exp = bool(plan_row and int(plan_row["is_exploratory"]) == 1)
+        if not is_exp:
+            expected_ds = (plan_row["dataset_ref"] if plan_row and plan_row["dataset_ref"] else None) or meta_rows.get("active_dataset") or ""
+            expected_proto = (plan_row["protocol_ref"] if plan_row and plan_row["protocol_ref"] else None) or meta_rows.get("active_protocol") or ""
+            if expected_ds:
+                if not dataset_ref:
+                    drift_flags.append(f"dataset_ref_missing(expected:{expected_ds})")
+                elif dataset_ref != expected_ds:
+                    drift_flags.append(f"dataset_ref_mismatch({dataset_ref}!={expected_ds})")
+            if expected_proto:
+                if not protocol_ref:
+                    drift_flags.append(f"protocol_ref_missing(expected:{expected_proto})")
+                elif protocol_ref != expected_proto:
+                    drift_flags.append(f"protocol_ref_mismatch({protocol_ref}!={expected_proto})")
+
+        merged_summary = dict(summary or {})
+        if drift_flags:
+            merged_summary["drift_flags"] = drift_flags
+
+        res = self.commit_event(
             event_type="batch_recorded",
             actor=actor,
             payload={
@@ -2115,10 +2209,13 @@ class ResearchLedger:
                 "dataset_ref": dataset_ref,
                 "protocol_ref": protocol_ref,
                 "manifest_sha256": clean_digest.lower(),
-                "summary": summary or {},
+                "summary": merged_summary,
             },
             idempotency_key=f"batch:{batch_id}:{execution_status}:{verification_status}:{clean_digest.lower()}",
         )
+        if drift_flags:
+            res["drift_flags"] = drift_flags
+        return res
 
     def record_claim(
         self,
@@ -2134,6 +2231,7 @@ class ResearchLedger:
         claim_id: str | None = None,
         base_ledger_seq: int | None = None,
         actor: str = "verifier",
+        verify_evidence_exists: bool = False,
     ) -> dict[str, Any]:
         """Record a concrete Claim (always starts as 'unapproved').
         Detects scoped conflicts if another value exists for the same (pool, comparison, metric, batch)
@@ -2145,6 +2243,19 @@ class ResearchLedger:
             batch_row = conn.execute("SELECT batch_id, plan_id FROM batches WHERE batch_id = ?", (batch_id,)).fetchone()
             if batch_row is None:
                 raise PrerequisiteError(f"登记结论前置缺失：批次 {batch_id} 尚未入账", missing=["batch_recorded"])
+            if verify_evidence_exists and evidence_version.startswith(("ev://", "ev-")):
+                ev_rows = conn.execute("SELECT evidence_id, logical_key FROM evidence").fetchall()
+                ev_ids = {str(r["evidence_id"]) for r in ev_rows}
+                logical_keys = {str(r["logical_key"]) for r in ev_rows if r["logical_key"]}
+                if self._resolve_registered_evidence_id(evidence_version, ev_ids, logical_keys) is None:
+                    raise PrerequisiteError(
+                        f"登记结论前置缺失：证据引用 {evidence_version!r} 尚未在账本登记（请先 upload_evidence）",
+                        missing=["evidence_registered"],
+                    )
+            plan_for_metric = conn.execute(
+                "SELECT is_exploratory, thresholds_json FROM plans WHERE plan_id = ?",
+                (batch_row["plan_id"],),
+            ).fetchone()
 
             # Check scoped conflict on same (pool, comparison, metric, batch) with differing value
             existing = conn.execute(
@@ -2203,7 +2314,15 @@ class ResearchLedger:
 
         # Deterministic threshold check (NEVER labels 'method invalid' — neutral pending review only)
         threshold_notices = self._check_claim_threshold(cid, batch_id, metric_name, numeric_value)
-        return {**res, "claim_id": cid, "threshold_notices": threshold_notices}
+        metric_drift: list[str] = []
+        if plan_for_metric is not None and int(plan_for_metric["is_exploratory"]) == 0:
+            th_dict = json.loads(plan_for_metric["thresholds_json"] or "{}")
+            if th_dict and metric_name not in th_dict:
+                metric_drift.append(f"unregistered_metric({metric_name} not in {sorted(th_dict.keys())})")
+        out = {**res, "claim_id": cid, "threshold_notices": threshold_notices}
+        if metric_drift:
+            out["drift_flags"] = metric_drift
+        return out
 
     def _check_claim_threshold(
         self,

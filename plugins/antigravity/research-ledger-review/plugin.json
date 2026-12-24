@@ -1,7 +1,7 @@
 {
   "name": "research-ledger-review",
   "displayName": "Research Review (Optional Read-Only Extension)",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Optional read-only Research Review extension for Research Ledger: inspect roadmap evolution, compare experiments across 03-06 without synthetic ranking, and replay decisions by ledger_seq.",
   "suggestedPrompts": [
     "Open the Research Review panel to trace the research roadmap and unlinked branches",

@@ -3,7 +3,7 @@ name: field-notes
 description: 在 Research Ledger 科研现场笔记中按用户原话保存摘录、检索与整理分桶。适用于“原文记下”“找回笔记”，不负责正式结果登记。
 ---
 
-<!-- research-ledger-version: 0.6.0 -->
+<!-- research-ledger-version: 0.6.1 -->
 
 # 科研现场笔记
 

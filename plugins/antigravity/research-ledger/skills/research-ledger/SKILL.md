@@ -3,7 +3,7 @@ name: research-ledger
 description: 使用 Research Ledger 研究账本接续档案、查进度、设计或派生实验、登记批次和证据、提交待审决策、对账与交接。适用于已启用账本的科研与工程项目，纯笔记和只读复盘优先使用对应技能。
 ---
 
-<!-- research-ledger-version: 0.6.0 -->
+<!-- research-ledger-version: 0.6.1 -->
 
 # 研究账本
 

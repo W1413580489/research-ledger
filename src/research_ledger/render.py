@@ -237,8 +237,11 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                     "| --- | --- | --- | --- | --- | --- |",
                 ])
                 for b in state["batches"]:
+                    b_sum = json.loads(b.get("summary_json") or "{}")
+                    d_flags = b_sum.get("drift_flags") if isinstance(b_sum, dict) else None
+                    drift_tag = " ⚠ Drift" if d_flags else ""
                     lines.append(
-                        f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'], lang='en')} "
+                        f"| `{b['batch_id']}`{drift_tag} | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'], lang='en')} "
                         f"| {vocab.label('verification_status', b['verification_status'], lang='en')} | {b['config_version']} "
                         f"| `{b['manifest_sha256'][:12]}` |"
                     )
@@ -344,8 +347,11 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                 "| --- | --- | --- | --- | --- | --- |",
             ])
             for b in state["batches"]:
+                b_sum = json.loads(b.get("summary_json") or "{}")
+                d_flags = b_sum.get("drift_flags") if isinstance(b_sum, dict) else None
+                drift_tag = " ⚠ 口径偏离" if d_flags else ""
                 lines.append(
-                    f"| `{b['batch_id']}` | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'])} "
+                    f"| `{b['batch_id']}`{drift_tag} | `{b['plan_id']}` | {vocab.label('execution_status', b['execution_status'])} "
                     f"| {vocab.label('verification_status', b['verification_status'])} | {b['config_version']} "
                     f"| `{b['manifest_sha256'][:12]}` |"
                 )

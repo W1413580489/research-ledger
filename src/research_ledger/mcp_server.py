@@ -1626,6 +1626,7 @@ class LedgerMCPServer:
                 derived_from_claim_ids=args.get("derived_from_claim_ids"),
                 base_ledger_seq=args.get("base_ledger_seq"),
                 actor=role,
+                verify_evidence_exists=True,
             )
             sync_append_only_projections(active_ledger)
             return res
@@ -1638,15 +1639,37 @@ class LedgerMCPServer:
                 raise PermissionDeniedError("Use save_discussion with version checks")
             if etype in active_ledger.vocab.allowed_values("gated_event_type"):
                 raise PermissionDeniedError("需人工批准事件不得绕过审批直接通过 outbox 提交（403 Forbidden）")
+            payload = dict(args["payload"])
+            downgrade_notices: list[str] = []
+            if etype == "batch_recorded" and role not in ("evaluator", "human_approver"):
+                if payload.get("verification_status") == "verified":
+                    payload["verification_status"] = "pending_verify"
+                    summary = dict(payload.get("summary") or {})
+                    summary["client_claimed_verification_status"] = "verified"
+                    summary["downgraded_from_outbox"] = True
+                    payload["summary"] = summary
+                    downgrade_notices.append("verification_status downgraded from verified to pending_verify")
+            elif etype == "claim_recorded":
+                claimed_st = payload.get("status")
+                if claimed_st and claimed_st != "unapproved":
+                    downgrade_notices.append(f"claim status {claimed_st!r} forced to unapproved")
+                payload["status"] = "unapproved"
+            elif etype == "failure_recorded" and role not in ("evaluator", "human_approver"):
+                claimed_attr = payload.get("attribution_status")
+                if claimed_attr and claimed_attr != "uninvestigated":
+                    payload["attribution_status"] = "uninvestigated"
+                    downgrade_notices.append(f"failure attribution_status {claimed_attr!r} forced to uninvestigated")
             res = active_ledger.commit_event(
                 event_type=etype,
-                actor=str(args.get("actor") or role),
-                payload=dict(args["payload"]),
+                actor=role,
+                payload=payload,
                 idempotency_key=str(args["idempotency_key"]),
                 occurred_at=args.get("occurred_at"),
                 event_id=args.get("event_id"),
             )
             sync_append_only_projections(active_ledger)
+            if downgrade_notices:
+                res["downgrade_notices"] = downgrade_notices
             return res
 
         if name == "propose_gated_change":

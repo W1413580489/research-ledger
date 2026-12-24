@@ -263,6 +263,16 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 ---
 
+## `0.6.1` 更新说明
+
+- **离线同步降级留痕与越权防线闭环**：`submit_outbox_event` 强制绑定认证角色 `actor`；普通角色上报的 `verified` 批次自动降级为 `pending_verify` 并留存 `client_claimed_verification_status`（不卡死离线队列）；`claim_recorded` 强制落库 `unapproved`；`failure_recorded` 在 `agent` 角色下强制 `uninvestigated`。
+- **证据引用归一化与存在性核验**：MCP `record_claim` 兼容 `ev://id`、裸 `id@sha256:...` 与 `id@vN` 写法并拦截未登记的幻觉证据；晋升 `citable` / `citable_restricted` 终门对已登记证据档案核验真实证据关联。
+- **非阻断口径漂移标红 + 晋升严卡**：正式方案下 `record_batch` / `record_claim` 不阻断探索与入账，自动标记 `drift_flags`（数据集/协议偏离或缺失、计划外指标）并在 `08` 表格轻提示；人工晋升无限制 `citable` 时阻断未决漂移（可先批版本切换，或改用 `citable_restricted` 写明边界）。
+- **`lab reconcile` 零子进程轻量环境快照**：本地与远程对账自动无子进程读取 OS、Python/`.venv/*.dist-info`、根 lockfile SHA-256 与 `.git/HEAD`，内容寻址去重存入 `.research-lab/environments/` 并在批次 `summary.environment_snapshot` 挂接紧凑摘要。
+- **`lab export` 审稿人交付三件套**：导出审阅包自动附带离线静态校验脚本 `verify.py`（强制 `python3 -I verify.py` 隔离校验）、透明缺口清单 `missing-information.md` 与轻量 `ro-crate-metadata.json`（RO-Crate 1.1），全部纳入 `REVIEW_PACK_MANIFEST.json` 哈希清单。
+
+---
+
 ## 运行全套自动化验收测试
 
 ```bash

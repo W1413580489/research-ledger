@@ -263,6 +263,16 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 ---
 
+## What's New in `0.6.1`
+
+- **Offline Outbox Downgrade-with-Trace & Privilege Hardening**: `submit_outbox_event` enforces `actor=role`; agent-submitted `verified` batches automatically downgrade to `pending_verify` while preserving `client_claimed_verification_status` (without stalling offline sync queues); `claim_recorded` always projects as `unapproved`; `failure_recorded` defaults to `uninvestigated` for agent roles.
+- **Evidence ID Normalization & Registration Checks**: MCP `record_claim` normalizes `ev://id`, bare `id@sha256:...`, and `id@vN` references while blocking unregistered/hallucinated evidence IDs; claim adjudication verifies registered evidence linkage on archives with registered evidence.
+- **Non-Blocking Drift Flags + Unrestricted `citable` Gate**: Under formal plans, `record_batch` and `record_claim` never block exploration or ingestion—instead emitting deterministic `drift_flags` (dataset/protocol mismatch or omission, unregistered metrics) with a compact indicator in `08`. Promoting a drifted batch to unrestricted `citable` is blocked until either a version switch is approved or `citable_restricted` with `boundary_note` is used.
+- **Zero-Subprocess Environment Snapshots in `lab reconcile`**: Reconciliation captures OS, Python/`.venv/*.dist-info`, root lockfile SHA-256s, and `.git/HEAD` directly from files with zero subprocesses, deduplicated under `.research-lab/environments/` and linked via compact `summary.environment_snapshot`.
+- **Reviewer Deliverables in `lab export`**: Exported review packs now bundle an isolated static integrity verifier `verify.py` (`python3 -I verify.py`), a transparent gap report `missing-information.md`, and lightweight RO-Crate 1.1 `ro-crate-metadata.json`, all hashed in `REVIEW_PACK_MANIFEST.json`.
+
+---
+
 ## Run the Automated Acceptance Suite
 
 ```bash
