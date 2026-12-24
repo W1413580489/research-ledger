@@ -9,6 +9,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/运行时依赖-零外部依赖-10B981)](#快速开始)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
+[![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
+[![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
 **核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [存量项目迁移指南](docs/MIGRATION.md) · [中英双语术语词典](docs/GLOSSARY.md)
@@ -44,12 +46,17 @@
 
 ### 安装与接入
 
-Python 3.11+。在源码目录执行 `python -m pip install -U .`。发布到 PyPI 后可直接执行 `python -m pip install -U research-ledger`。选择一个客户端执行下方对应命令。
+已安装 [uv](https://docs.astral.sh/uv/) 时，按客户端选择一行执行。
 
 ```bash
-lab install codex
-# OR
-lab install antigravity
+uvx --from research-ledger lab install codex --uv --lang zh
+uvx --from research-ledger lab install antigravity --uv --lang zh
+```
+
+只需命令行工具和 MCP 服务时，使用 Python 3.11+ 从 [PyPI](https://pypi.org/project/research-ledger/) 安装。
+
+```bash
+python -m pip install -U research-ledger
 ```
 
 安装器会备份受管配置并检查插件。Codex 需要可用的 Codex CLI。重启客户端后再建档。[一行安装、升级、卸载与诊断](docs/INSTALL.md) · [正式发布包](https://github.com/W1413580489/research-ledger/releases/latest)

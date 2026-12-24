@@ -9,6 +9,8 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-zero-10B981)](#quick-start)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
+[![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
+[![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
 **Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
@@ -44,12 +46,17 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ### Install and connect
 
-With Python 3.11+, run `python -m pip install -U .` from the checkout. Once published on PyPI, use `python -m pip install -U research-ledger`. Choose one client below.
+With [uv](https://docs.astral.sh/uv/) installed, run the line for your client.
 
 ```bash
-lab install codex
-# OR
-lab install antigravity
+uvx --from research-ledger lab install codex --uv
+uvx --from research-ledger lab install antigravity --uv
+```
+
+For the CLI and MCP server alone, install from [PyPI](https://pypi.org/project/research-ledger/) with Python 3.11+.
+
+```bash
+python -m pip install -U research-ledger
 ```
 
 The installer backs up managed files and checks the plugin. Codex requires its CLI. Restart the client before creating an archive. [One-line setup, upgrades, removal and diagnostics](docs/INSTALL.md) · [Stable releases](https://github.com/W1413580489/research-ledger/releases/latest)

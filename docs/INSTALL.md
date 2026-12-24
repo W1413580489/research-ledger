@@ -13,9 +13,9 @@ lab install antigravity --lang zh
 
 Use a persistent environment. The plugin references that interpreter. From source, replace the first command with `python -m pip install -U .`.
 
-## One command with uv · PyPI 上架后可用
+## One command with uv · 从 PyPI 一行安装
 
-Check [PyPI](https://pypi.org/project/research-ledger/) for the release first. Choose one line.
+Choose one line to install from [PyPI](https://pypi.org/project/research-ledger/).
 
 ```sh
 uvx --from research-ledger lab install codex --uv --lang zh
