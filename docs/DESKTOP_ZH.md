@@ -1,6 +1,20 @@
 # WorkBuddy 与 TraeWork 客户端适配
 
-桌面客户端仍待实机验证。源码接入方式见[多客户端接入指南](CLIENT_SETUP.md#desktop-client-compatibility)。
+桌面客户端支持通过自上传适配包快速接入（不改写客户端私有数据库）。源码接入方式见[多客户端接入指南](CLIENT_SETUP.md#desktop-client-compatibility)。
+
+## 一键生成用户自上传适配包（推荐）
+
+一行命令输出完整目录（含原生插件目录与压缩包、可直接导入的 `mcp-config.json`、以及 3 个独立可上传 Skill ZIP）：
+
+```bash
+# TraeWork（含 .trae-plugin/plugin.json、.mcp.json、skills-zip/ 与 mcp-config.json）
+lab bundle traework --out ./traework-bundle --lang zh --uv
+
+# WorkBuddy / CodeBuddy（含 marketplace.json、.codebuddy-plugin/plugin.json、rules/、skills-zip/ 与 mcp-config.json）
+lab bundle workbuddy --out ./workbuddy-bundle --lang zh --uv
+```
+
+未安装 `uv` 时省略 `--uv`，将自动绑定当前 Python 环境。如需锁定单个已有档案，追加 `--root /path/to/ledger --fixed-root`。
 
 ## 开发者参考
 

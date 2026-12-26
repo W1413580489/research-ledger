@@ -204,8 +204,8 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 | --- | --- | --- | --- |
 | **Antigravity** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install antigravity --uv --lang zh`（进阶/自定义：`lab setup-client antigravity ...`，或模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 只读；独立 `human_approver` HTTP 可审批）+ `lab review --gui` / `lab review` |
 | **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install codex --uv --lang zh`（进阶/离线：[本地插件](plugins/codex/README.md) `plugins/codex/build_local.py` 或 `lab setup-client codex`） | 插件支持 MCP Apps 只读查看待审卡；服务端 `403` 防护 + `lab review --gui` / `lab review` / Git PR |
-| **CodeBuddy Code Web UI** | `stdio` / Streamable HTTP | `lab setup-client codebuddy --mode full --with-review` | MCP Apps 面板（Agent 只读）+ `lab review --gui` / `lab review` |
-| **TRAE IDE** | `stdio` / Streamable HTTP | `lab setup-client trae`（`.trae/mcp.json`） | `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang zh --uv`（生成 `.codebuddy-plugin`、`marketplace.json`、`mcp-config.json` 与 Skill ZIP；CodeBuddy Web UI：`lab setup-client codebuddy --mode full --with-review`） | MCP Apps / 本机回环窗口 + `lab review --gui` / `lab review` |
+| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang zh --uv`（生成 `.trae-plugin`、`mcp-config.json` 与 Skill ZIP；TRAE IDE：`lab setup-client trae`） | 本机回环窗口 / MCP + `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness`（`cordis.patch.yml`） | `lab review --gui` / `lab review` / Git PR |
 | **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `uvx research-ledger`（见上方 `mcpServers` JSON）或 `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
@@ -270,6 +270,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 - **非阻断口径漂移标红 + 晋升严卡**：正式方案下 `record_batch` / `record_claim` 不阻断探索与入账，自动标记 `drift_flags`（数据集/协议偏离或缺失、计划外指标）并在 `08` 表格轻提示；人工晋升无限制 `citable` 时阻断未决漂移（可先批版本切换，或改用 `citable_restricted` 写明边界）。
 - **`lab reconcile` 零子进程轻量环境快照**：本地与远程对账自动无子进程读取 OS、Python/`.venv/*.dist-info`、根 lockfile SHA-256 与 `.git/HEAD`，内容寻址去重存入 `.research-lab/environments/` 并在批次 `summary.environment_snapshot` 挂接紧凑摘要。
 - **`lab export` 审稿人交付三件套**：导出审阅包自动附带离线静态校验脚本 `verify.py`（强制 `python3 -I verify.py` 隔离校验）、透明缺口清单 `missing-information.md` 与轻量 `ro-crate-metadata.json`（RO-Crate 1.1），全部纳入 `REVIEW_PACK_MANIFEST.json` 哈希清单。
+- **多客户端自上传适配包（`lab bundle`）**：新增 `lab bundle traework` 与 `lab bundle workbuddy` / `codebuddy`，一键输出原生插件目录/压缩包（`.trae-plugin` / `.codebuddy-plugin` + `marketplace.json`）、独立 `mcp-config.json` 与 3 个可上传 Skill ZIP，不改写任何客户端私有配置。
 
 ---
 

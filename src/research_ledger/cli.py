@@ -414,6 +414,13 @@ def build_parser() -> argparse.ArgumentParser:
     s_setup.add_argument("--out-dir", default=None, help="Output dir when generating Antigravity plugin bundle")
     s_setup.add_argument("--multi-project", action="store_true", help="Generate multi-project explicit-binding config (--multi-project) instead of fixed --root")
 
+    s_bundle = sub.add_parser("bundle", help="Build a self-upload plugin, MCP config, and skill ZIP bundle for desktop clients")
+    s_bundle.add_argument("client", choices=["traework", "workbuddy", "codebuddy"])
+    s_bundle.add_argument("--out", required=True, type=Path, help="Output directory for the generated client bundle")
+    s_bundle.add_argument("--lang", default="zh", choices=["zh", "en"])
+    s_bundle.add_argument("--uv", action="store_true", help="Launch MCP via version-pinned uvx instead of current Python")
+    s_bundle.add_argument("--fixed-root", action="store_true", help="Lock MCP to --root instead of multi-project explicit binding")
+
     sub.add_parser("glossary", help="Print bilingual (ZH/EN) <-> Machine Enum glossary")
 
     s_prop = sub.add_parser("propose", help="Submit or update a pending gated proposal by topic_key")
@@ -766,6 +773,22 @@ def main(argv: list[str] | None = None) -> int:
                     multi_project=bool(args.multi_project),
                 )
             )
+        return 0
+
+    if args.command == "bundle":
+        from .client_bundles import build_client_bundle
+
+        _json_out(
+            build_client_bundle(
+                args.client,
+                args.out,
+                lang=args.lang,
+                uv=bool(args.uv),
+                root=Path(args.root) if args.root else None,
+                fixed_root=bool(args.fixed_root),
+                bindings_dir=args.bindings_dir,
+            )
+        )
         return 0
 
     if args.command == "review-ui":
