@@ -185,6 +185,22 @@ __PALETTE__
   @media (max-width: 960px) {
     .roadmap-layout.has-detail { grid-template-columns: 1fr; }
   }
+  .discussion-handoff {
+    max-height: 180px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--color-border-primary, #30363d);
+    background: rgba(139, 148, 158, 0.04);
+    padding: 4px 0 8px;
+  }
+  .discussion-handoff:empty { display: none; }
+  .discussion-handoff details {
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--color-border-secondary, rgba(139, 148, 158, 0.16));
+  }
+  .discussion-handoff details:last-child { border-bottom: none; }
+  .discussion-handoff summary { cursor: pointer; font-size: 13px; line-height: 1.5; }
+  .discussion-handoff p { margin: 6px 0 2px 16px; font-size: 12.5px; line-height: 1.55; color: var(--color-text-secondary); }
   .roadmap-canvas-wrap {
     position: relative;
     overflow: auto;
@@ -736,7 +752,7 @@ __BINDING_CSS__
             <span id="roadmapOpen08Wrap"></span>
           </div>
         </div>
-        <div id="discussionHandoff" style="max-height:160px;overflow:auto;overflow-wrap:anywhere"></div>
+        <div id="discussionHandoff" class="discussion-handoff"></div>
         <div id="roadmapGraph" class="roadmap-canvas-wrap"></div>
         <div id="unlinkedSection" class="unlinked-drawer hidden">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -1833,7 +1849,6 @@ __PANEL_THEME__
       : {pending:"待用户确认", discussing:"讨论中", confirmed:"用户已确认", declined:"未采纳"};
     for (const d of roadmapData.discussions || []) {
       const row = document.createElement("details");
-      row.style.padding = "6px 12px";
       const title = document.createElement("summary");
       const source = d.source === "agent_proposal" ? (IS_EN ? "AI suggestion" : "AI 建议")
                                                     : (IS_EN ? "Joint discussion" : "共同讨论");
