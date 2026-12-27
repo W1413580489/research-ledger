@@ -66,6 +66,24 @@ def _prepare(stage, client, lang, uv, mode):
     (stage / MARKER).write_text(client, "utf8")
 
 
+def _sync_in_place(src: Path, dst: Path) -> None:
+    """Replace directory contents in place when the running client locks target against rename."""
+    src_files = {p.relative_to(src) for p in src.rglob("*") if p.is_file()}
+    for rel in sorted(src_files):
+        dest = dst / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src / rel, dest)
+    for existing in sorted(dst.rglob("*"), reverse=True):
+        rel = existing.relative_to(dst)
+        if existing.is_file() and rel not in src_files:
+            existing.unlink()
+        elif existing.is_dir() and not any(existing.iterdir()):
+            try:
+                existing.rmdir()
+            except OSError:
+                pass
+
+
 def manage(action, client, lang="en", uv=False, *, mode=None):
     codex = client == "codex"
     home = Path.home()
@@ -110,22 +128,35 @@ def manage(action, client, lang="en", uv=False, *, mode=None):
             if any(i["pluginId"] == PLUGIN for i in installed):
                 _codex("remove", PLUGIN)
             _codex("marketplace", "remove", MARKET)
+        in_place = False
         if exists:
-            target.rename(backup / "bundle")
+            try:
+                target.rename(backup / "bundle")
+            except PermissionError:
+                if remove:
+                    raise
+                shutil.copytree(target, backup / "bundle")
+                in_place = True
         added = False
         try:
             if not remove:
-                stage.rename(target)
+                if in_place:
+                    _sync_in_place(stage, target)
+                else:
+                    stage.rename(target)
                 if codex:
                     if not registered:
                         _codex("marketplace", "add", str(target))
                         added = True
                     _codex("add", PLUGIN)
         except Exception:
-            if target.exists():
-                target.rename(backup / "failed")
-            if exists:
-                (backup / "bundle").rename(target)
+            if in_place:
+                _sync_in_place(backup / "bundle", target)
+            else:
+                if target.exists():
+                    target.rename(backup / "failed")
+                if exists:
+                    (backup / "bundle").rename(target)
             if added:
                 _codex("marketplace", "remove", MARKET)
             raise

@@ -72,3 +72,28 @@ def test_mode_roundtrip(isolated, monkeypatch, client):
         from research_ledger.versions import doctor
         issues = doctor([cfg], folder / "skills")["issues"]
         assert not any(x.startswith(("skill_differs:", "review_not_enabled")) for x in issues)
+
+
+def test_locked_directory_upgrade_falls_back_in_place(isolated, monkeypatch):
+    target = Path(inst.manage("install", "antigravity", mode="full")["path"])
+    assert len(list(target.glob("skills/*/SKILL.md"))) == 3
+    stale = target / "stale-old-file.txt"
+    stale.write_text("old", encoding="utf8")
+
+    real_rename = Path.rename
+
+    def locked_rename(self, dest):
+        if self == target:
+            raise PermissionError(13, "locked by running client", str(self))
+        return real_rename(self, dest)
+
+    monkeypatch.setattr(Path, "rename", locked_rename)
+    updated = inst.manage("upgrade", "antigravity", mode="core")
+    assert updated["status"] == "installed"
+    assert updated["restart_client"] is True
+    assert (Path(updated["backup"]) / "bundle/stale-old-file.txt").is_file()
+    assert not stale.exists()
+    assert len(list(target.glob("skills/*/SKILL.md"))) == 1
+    cfg = json.loads((target / "mcp_config.json").read_text("utf8"))
+    args = next(iter(cfg["mcpServers"].values()))["args"]
+    assert args[args.index("--mode") + 1] == "core"
