@@ -9,14 +9,14 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-zero-10B981)](#quick-start)
 [![MCP 2025-03-26](https://img.shields.io/badge/MCP-stdio%20%26%20Streamable%20HTTP-6366F1)](docs/CLIENT_SETUP.md)
-[![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
 [![GitHub Release](https://img.shields.io/github/v/release/W1413580489/research-ledger)](https://github.com/W1413580489/research-ledger/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/research-ledger)](https://pypi.org/project/research-ledger/)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
+**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Install & Diagnostics](docs/INSTALL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
 
-**Extensions & Plugins**: [Research Review](docs/RESEARCH_REVIEW.md) · [Field Notes](docs/FIELD_NOTES.md) · [Groups & Reuse](docs/GROUPS.md) · [Codex Local Plugin](plugins/codex/README.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
+**Extensions & Advanced**: [Research Review](docs/RESEARCH_REVIEW.md) · [Field Notes](docs/FIELD_NOTES.md) · [Groups & Reuse](docs/GROUPS.md) · [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
 
 </div>
 
@@ -28,13 +28,24 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 
 A baseline may use an older test set. A rerun may cover only a subset. Before comparing two scores, check which runs used the same conditions.
 
-- **Trace a claim** to its run, comparison, metric, evidence and citation limits.
-- **Resume a study** from current objectives, discussions and conflicts. Inspect failed runs and plan changes when needed.
-- **Track engineering work** with `personal-dev` to separate run outcomes, artifact checks and human decisions.
-
-### End-to-End Flow: Run Experiment → Auto-Ingest → Next Agent Handoff
+- **Trace every claim** back to its run, comparison, metric, evidence version, and citation limits (`citable`, `citable_restricted`, `citation_hold`, or `unapproved`).
+- **Resume studies with less repetition** from current objectives, discussions, and open conflicts, inspecting failed runs and plan history on demand.
+- **Track engineering validation** with `--profile personal-dev` on the same engine, separating run outcomes, artifact checks, and human decisions.
 
 ![From experiment design to a human citation decision](docs/images/lifecycle-flow-en.svg)
+
+---
+
+## What's New in 0.7.0
+
+- **Lighter default installs**: New Codex and Antigravity installs default to `--mode core`, keeping Field Notes and Research Review opt-in.
+- **Three progress views on demand**: `get_current_status` supports `full` (default), `compact`, and `brief`, letting one response check the UUID, progress, and `discussions` while leaving full history on demand.
+- **Runtime consistency checks (`lab lint`)**: Optionally capture resolved runtime parameters and environment at the point of use, then compare plan vs. manifest vs. observation offline (see [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md)).
+- **Clearer engineering progress (`06`)**: `personal-dev` separates finished runs, artifact verification counts, and pending approvals.
+
+![Three views of four equivalent runs and one interruption](docs/images/progress-views-en.svg)
+
+*The illustration omits fingerprints and other fields. See the [Bilingual Glossary](docs/GLOSSARY.md) for complete definitions.*
 
 ---
 
@@ -42,31 +53,43 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and optional extensions.
 
-### Install and connect
+### Step 1: Install and Connect a Client
 
-Install the [GitHub release](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) in a persistent Python 3.11+ environment. Run the first line, then choose one client.
+Install [research-ledger](https://pypi.org/project/research-ledger/) in a Python 3.11+ environment, then run the installer for your client:
 
 ```bash
-python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.7.0/research_ledger-0.7.0-py3-none-any.whl
+python -m pip install -U research-ledger
 lab install codex
 lab install antigravity
 ```
 
-New Codex and Antigravity installs use core. Add --mode full for Field Notes and Research Review. Managed upgrades keep the installed mode unless explicitly changed. Existing archive rules are preserved. Compare AGENTS.md with a fresh archive of the same profile before merging any changes. Reuse one status response for identity and progress, consult history as needed, and keep custom protections.
+> **Install notes**: New installs default to `--mode core`; add `--mode full` if you want Field Notes and Research Review enabled out of the box. If you use [uv](https://docs.astral.sh/uv/), you can also run `uvx --from research-ledger lab install antigravity --uv` (or `codex`). The installer backs up managed configs and checks plugins—restart your client before creating an archive. See [Install, Upgrades & Diagnostics](docs/INSTALL.md).
 
-This release is available on GitHub. PyPI, uvx and MCP Registry may still serve earlier versions. Other clients can use the full setup below. For core only, use `research-ledger-mcp` with `["--multi-project","--mode","core"]`.
+<details>
+<summary>Other MCP clients / Upgrading from earlier versions</summary>
 
-```json
-{"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
-```
+**Other MCP Clients (Claude Code / Cursor / TRAE / generic)**
 
-The installer backs up managed files and checks the plugin. Codex requires its CLI. Restart the client before creating an archive. [One-line setup, upgrades, removal and diagnostics](docs/INSTALL.md) · [Stable releases](https://github.com/W1413580489/research-ledger/releases/latest)
+- Full mode:
+  ```json
+  {"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
+  ```
+- Core mode only: set `command` to `research-ledger-mcp` and `args` to `["--multi-project", "--mode", "core"]`.
 
-With the multi-project server and Research Ledger skill enabled, open your project folder and ask:
+**Upgrading from Earlier Versions**
 
-> Create a research archive for this project called “Strawberry lesion study.”
+- Managed upgrades keep the previously installed mode unless changed explicitly (for example, `lab upgrade codex --mode core` or `lab upgrade antigravity --mode core`).
+- **Existing archives require no migration.** If an older archive's `AGENTS.md` still mandates reading full timelines or logging every routine check as a separate claim, compare it with a fresh archive of the same profile before merging: reuse one status response for identity and progress, consult history on demand, and keep custom rules, permissions, and citation boundaries.
 
-The assistant asks only for missing details. Use the host’s question cards if available, or reply in text: “Create a `research-archive` subfolder and bind this workspace.” If you already have an archive, ask to resume it instead.
+</details>
+
+### Step 2: Create or Resume an Archive
+
+With the multi-project MCP server and Research Ledger skill enabled, open your project folder and ask:
+
+> Create a research archive for this project called "Strawberry lesion study."
+
+The assistant asks only for missing details. Use the host's question cards if available, or reply in text: "Create a `research-archive` subfolder and bind this workspace." If you already have an archive, ask to resume it instead.
 
 In an MCP Apps host, you can also open a plugin panel and use the **Research Archive Identity Card** (when both paths point to the same folder as shown, the English panel creates a `research-archive` subfolder for research or `project-archive` for engineering):
 
@@ -76,22 +99,16 @@ In an MCP Apps host, you can also open a plugin panel and use the **Research Arc
 
 - **Workspace binding (default)**: Writes `.research-ledger.json` after confirmation. Reopen the original workspace in a new chat to auto-resume and verify the project name and UUID.
 - **Current session only**: Useful for temporary cross-project checks (requires a reliable session ID); leaves workspace associations unchanged while keeping created files on disk.
-- **Handoffs & group reuse**: Start new sessions with [Task Handoff](docs/RESEARCH_REVIEW.md#task-handoff) (text clients can call `review_timeline({"handoff":true})`). Before recording new runs, [look up and reuse groups](docs/GROUPS.md) by plan (the server assigns new stable IDs). Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) to review and locally confirm or undo links for older runs.
+- **Handoffs & group reuse**: For long histories, start with [Task Handoff](docs/RESEARCH_REVIEW.md#task-handoff) (`review_timeline({"handoff":true})`). Before tagging new runs, [look up and reuse groups](docs/GROUPS.md) via `get_plan(include_groups=true)`. Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) to review and locally confirm or undo links for older runs.
 
 [First-time setup and resume](docs/TUTORIAL.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
 
-### Choose a progress view
-
-Use `get_current_status` with `view="brief"` to check the UUID, progress and `discussions` together. The default is `full`. The illustration omits fingerprints and other fields. See the [bilingual glossary](docs/GLOSSARY.md).
-
-![Three views of four equivalent runs and one interruption](docs/images/progress-views-en.svg)
-
-### CLI Initialization & Daily Commands
+### Step 3: CLI Initialization & Daily Commands
 
 > Use a **new empty folder** to avoid overwriting existing `README.md` and `AGENTS.md` files. For an existing archive, verify its identity with `lab --root ./my-study status`; for existing repositories, see the [Migration Guide](docs/MIGRATION.md).
 
 <details>
-<summary>Expand full 7-step CLI workflow (init / auth / setup / review / reconcile / export / HTTP server)</summary>
+<summary>Expand full CLI workflow (init / auth / setup / review / reconcile / lint / export / HTTP server)</summary>
 
 ```bash
 # 1. Initialize a project (use --profile personal-dev for software projects; --lang zh for Chinese)
@@ -108,7 +125,7 @@ lab --root ./my-study auth init
 
 # 3. Interactive setup wizard: choose language (en/zh), optional extensions, and AI client
 lab --root ./my-study setup
-# Or generate a client config directly with flags (defaults to --mode core):
+# Or generate a client config directly (defaults to --mode core):
 # lab --root ./my-study setup-client codex --transport stdio --lang en --mode core
 # lab --root ./my-study setup-client codex --transport stdio --lang en --with-notes --with-review
 
@@ -118,14 +135,16 @@ lab --root ./my-study review --gui
 
 # 5. Reconcile manifests locally or over HTTP (auto-uploads <=20MB, registers >20MB local_only)
 lab --root ./my-study reconcile
-# Cross-machine reporting & >20MB raw artifact streaming push:
 # lab --root ./my-study reconcile --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
 # lab --root ./my-study evidence push <evidence_id> <raw_file> --remote http://127.0.0.1:8765/mcp --token "$RESEARCH_LEDGER_TOKEN"
 
-# 6. Export a scoped, visibility-filtered, atomically published review package (defaults to public only)
+# 6. Optional offline consistency check (compare plan, manifest, and runtime observation)
+lab --root ./my-study --expect-project <UUID> lint --run-dir evidence/runs/trial-01
+
+# 7. Export a scoped, visibility-filtered, atomically published review package (defaults to public only)
 lab --root ./my-study export --out ./review-pack --mode formal --visibility public
 
-# 7. Start the MCP server (HTTP enforces Bearer token auth by default; run `lab auth init` first)
+# 8. Start the HTTP MCP server (enforces Bearer token auth by default; run `lab auth init` first)
 research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8765
 ```
 
@@ -137,13 +156,13 @@ MCP also exposes `get_plan` / `draft_plan`; CLI includes `lab draft-plan`, `lab 
 
 ## Core Interactive Panels & Optional Extensions
 
-> **Note on extensions**: The full Codex and Antigravity bundles include both **Research Review** and **Field Notes** out of the box. The opt-in instructions below apply to standalone `research-ledger-mcp` setups or modular plugin installs. Panel screenshots use synthetic data.
+> **Note on extensions**: `--mode full` Codex and Antigravity installs include both **Research Review** and **Field Notes** out of the box. Default `--mode core` or standalone `research-ledger-mcp` setups can enable them on demand. Panel screenshots use synthetic data.
 
 ### 1. Research Review Workbench (Strictly Read-Only)
 
 > Independent read-only extension: **does not require Field Notes, never reads `notes/`, never modifies `ledger.sqlite` or `00~08`, and never exposes approval or mutation endpoints**.
 
-Explore tasks and verification groups on the timeline, or open Handoff to find exceptions. This example includes an interruption. Artifact checks are counted separately from approval requests.
+Explore tasks and verification groups on the timeline, or open Handoff to spot exceptions. This example includes an interruption; artifact checks are counted separately from approval requests:
 
 ![Research Review showing runs, artifact checks and interruptions by task](docs/images/review-tasks-en.png)
 
@@ -155,7 +174,7 @@ Explore tasks and verification groups on the timeline, or open Handoff to find e
 
 The screenshot above shows the **read-only Proposal Review panel inside an agent session**. To prevent autonomous self-approval, default `stdio` and `agent`-token HTTP sessions hide and reject (`403 Forbidden`) all approval tools; the side-pane card is strictly for inspecting pending proposals and diffs. Human decisions happen through a dedicated human channel:
 
-- **Local Desktop Review & History Grouping Window (Recommended)**: Run `lab --root ./my-study review --gui` (zero-port, no-browser-bridge desktop window) to approve proposals or select/confirm/undo history groups, then refresh the panel.
+- **Local Desktop Review & History Grouping Window (Recommended)**: Run `lab --root ./my-study review --gui` (zero-port, no-browser-bridge desktop window) to approve proposals or confirm/undo history groups, then refresh the panel.
 - **Interactive Terminal Panel**: Run `lab --root ./my-study review` (local or `--remote <url>`).
 - **Dedicated `human_approver` HTTP Channel / Git PR**: Action buttons unlock inside the MCP Apps panel only when connected with a separate `human_approver` Bearer token.
 
@@ -163,7 +182,7 @@ Approved changes automatically propagate to `08` Current Progress and the `07` d
 
 ### 3. Optional Extension: Field Notes (On-Demand)
 
-> **Opt-in by design**: `research-ledger-mcp` runs in `--mode core` by default. Enable **Field Notes** only when you need an informal sidecar for fleeting multi-AI excerpts.
+> **Opt-in by design**: Enable **Field Notes** only when you need an informal sidecar for fleeting multi-AI excerpts.
 
 ![Field Notes buckets with one unclassified note](docs/images/field-notes-preview-en.png)
 
@@ -183,12 +202,12 @@ This repository ships **Local `Skill` + Git Workflow** (`SKILL.md` + `AGENTS.md`
 
 | Client | Transport | Setup Command / Plugin | Panel View & Human Approval Surface |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `lab install antigravity` (advanced / custom: `lab setup-client antigravity ...`, or modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
-| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | `lab install codex` (advanced / offline: [Local plugin](plugins/codex/README.md) `plugins/codex/build_local.py` or `lab setup-client codex`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
-| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang en` (generates `.codebuddy-plugin`, `marketplace.json`, `mcp-config.json`, and skill ZIPs; CodeBuddy Web UI: `lab setup-client codebuddy --mode full --with-review`) | MCP Apps / local browser window + `lab review --gui` / `lab review` |
-| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang en` (generates `.trae-plugin`, `mcp-config.json`, and skill ZIPs; TRAE IDE: `lab setup-client trae`) | Local browser window / MCP + `lab review --gui` / `lab review` / Git PR |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab install antigravity` (custom: `lab setup-client antigravity ...`, or modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
+| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | `lab install codex` (offline / custom: [Local plugin](plugins/codex/README.md) `plugins/codex/build_local.py` or `lab setup-client codex`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang en` (CodeBuddy Web UI: `lab setup-client codebuddy --mode full --with-review`) | MCP Apps / local browser window + `lab review --gui` / `lab review` |
+| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang en` (TRAE IDE: `lab setup-client trae`) | Local browser window / MCP + `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | `lab review --gui` / `lab review` / Git PR |
-| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `research-ledger` (`mcpServers` JSON above) or `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
+| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `mcpServers` JSON above or `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
 See full configuration details, credential variables, and the multi-project session isolation matrix in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
 
@@ -223,10 +242,10 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 `00-vision-and-scope.md` · `01-architecture-and-stack.md` · `02-planned-iterations.md` · `03-completed-iterations.md` · `04-known-issues-and-pitfalls.md` · `05-architecture-decisions-adr.md` · `06-current-progress.md` *(auto-generated)*.
 
-- **Engineering validation records**: Use record_batch or lab reconcile for each run, including failures, summaries and evidence. Use record_claim for key findings.
+- **Engineering validation records**: Use `record_batch` or `lab reconcile` for each run (including failures and interruptions) with summaries and evidence. Use `record_claim` for key findings that need standalone tracking.
 - **Validation scope tagging**: Batch `summary` accepts optional `validation_scope` tags (`automated`, `simulated`, `real_client`, `real_device`, `production`, `manual`) and `validation_note` for coverage and limitations. Both are excluded from parameter comparisons and grant no approval (missing fields display as `Unspecified`). After upgrading, run `lab render` against the verified project to refresh `06`.
 
-Excerpt from the generated `06` progress document with sample data. Eight of nine runs finished, all nine runs still need artifact verification and no proposals await review.
+Excerpt from the generated `06` progress document with sample data: eight of nine runs finished, all nine still need artifact verification, and no proposals await review.
 
 ![Engineering progress excerpt](docs/images/engineering-en.png)
 
@@ -248,19 +267,12 @@ Excerpt from the generated `06` progress document with sample data. Eight of nin
 
 ---
 
-## Release notes
+## Release Notes, Acceptance Suite & License
 
-[0.7.0 Lighter handoffs and engineering progress](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [All releases](https://github.com/W1413580489/research-ledger/releases)
-
-## Run the Automated Acceptance Suite
-
-```bash
-pip install -e ".[dev]"
-python -m pytest -v
-```
-
----
-
-## License
-
-[MIT](LICENSE) from version 0.6.0 onward.
+- **Release notes**: [0.7.0 Lighter handoffs and engineering progress](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [All releases](https://github.com/W1413580489/research-ledger/releases)
+- **Automated acceptance suite**:
+  ```bash
+  pip install -e ".[dev]"
+  python -m pytest -v
+  ```
+- **License**: [MIT](LICENSE) from version 0.6.0 onward.
