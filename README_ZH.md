@@ -28,12 +28,9 @@
 
 比较两个模型时，基线可能使用旧版测试集，重跑可能只覆盖部分样本。即使指标同名，也要先确认比较条件。
 
-**从实验设计到论文写作，围绕三件事组织研究记录。**
-
-- **支撑论文初稿写作**：每条可引用数字精确绑定到「题池、对照组、指标、证据版本、批次」，严格区分 `可引用（正式口径）`、`受限可引用（必带解释边界）`、`暂缓引用` 与 `未核准`，杜绝误引过期或未核准数字；
-- **全链路研究复盘与防踩坑**：自动维护演进时间线，结构化沉淀技术故障、未达预登记门槛的待查项、事后效度降级与放弃路线，避免新接手的 Agent 重复走老路；
-- **辅助下一轮实验设计与零复述交接**：新会话打开唯一现行入口 `08-当前研究进度.md`（或 0.5.0 的任务交接摘要），一眼看清当前主线、冻结基线、待裁决冲突与下一步计划；
-- **同样适用于个人项目开发**：一键切换 `--profile personal-dev`，用同一套引擎沉淀项目愿景、架构决策（ADR）、迭代测试验证与避坑录。
+- **追溯结论**。从论文数字回查对应批次、对照、指标、证据和引用限制。
+- **接续研究**。读取当前目标、讨论与冲突，按需追查失败记录和方案变化。
+- **跟踪工程验证**。用 `personal-dev` 区分运行结果、工件校验和需要人工决定的事项。
 
 ### 端到端全流程：跑实验 → 自动入账 → 换 Agent 接手
 
@@ -57,7 +54,7 @@ lab install antigravity --lang zh
 
 Codex 和 Antigravity 新装默认 core，需笔记和复盘时追加 --mode full。已有托管安装保留原模式，可用 lab upgrade codex --mode core 切换，Antigravity 替换客户端名即可。旧档案无需迁移。若 AGENTS.md 仍强制读完整时间线或逐项登记普通结果，可对照同模板新档案手动合并：复用一次状态响应核对身份和进度，历史按需查，普通回归保留批次、摘要与证据。保留自定义约束、权限和引用边界。
 
-本次仅在 GitHub 发布。PyPI、uvx 与 MCP Registry 可能仍提供旧版。其他客户端使用已安装环境中的 research-ledger 命令，必要时指定完整路径。
+本次仅在 GitHub 发布。PyPI、uvx 与 MCP Registry 可能仍提供旧版。其他客户端可用下方完整模式配置。仅需核心功能时，改用 `research-ledger-mcp`，参数为 `["--multi-project","--mode","core"]`。
 
 ```json
 {"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
@@ -82,6 +79,12 @@ AI 只补问缺少的信息；宿主提供问答卡片时可直接点选，也�
 - **跨会话接手与分组登记**：新会话优先查看 [任务交接摘要](docs/RESEARCH_REVIEW.md#task-handoff)（文本客户端可调用 `review_timeline({"handoff":true})`）；登记新运行前先按计划 [查询和复用分组](docs/GROUPS.md)（新建由服务端分配稳定 ID）；旧批次可在 [历史整理预览](docs/RESEARCH_REVIEW.md#history-preview) 中核对候选并由用户本地确认关联或撤销。
 
 [首次建档和接续教程](docs/TUTORIAL_ZH.md) · [客户端兼容性](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [参数说明](src/research_ledger/data/templates/references/tools.md) · [示例](src/research_ledger/data/templates/references/examples.md)
+
+### 选择进度视图
+
+调用 `get_current_status` 时可选 `view="brief"`，同一次响应即可核对 UUID、进度与 `discussions`。默认 `full`。下图省略指纹等字段，完整含义见[双语词典](docs/GLOSSARY.md)。
+
+![四次同类运行与一次中断在三种视图中的展示差异](docs/images/progress-views-zh.svg)
 
 ### CLI 初始化与日常命令
 
@@ -140,21 +143,9 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 > 独立只读扩展：**不依赖 Field Notes，绝不读取 `notes/`，不修改台账或文档，也不暴露任何审批或写入接口**。
 
-#### 路线演进与实验全景对比（`#roadmap` / `#experiments`）
+在时间线查看任务和验证组，或打开交接摘要定位异常。示例中有一次中断，工件待校验数量与需要审批的事项分别统计。
 
-已批准方案及其明确派生方案进入主线，独立草稿保留在「未关联」中，相关批次均可在「实验全景与横向对比」查看。下图中两批实验已结束，但工件待校验、指标尚未核准，因此不可直接引用：
-
-![研究复盘的实验表格，两次运行都结束，工件待校验，指标未核准](docs/images/experiments-zh.png)
-
-#### 0.5.0 分组时间线与任务交接（`#timeline`）
-
-时间线提供 **项目历程、实验与验收、全部记录** 三种视图。点击 **交接摘要** 查看进展和异常。未标注的历史记录默认逐条展示，用户可以确认或撤销分组关联，原事件和证据保持不变。
-
-| 项目历程（按任务展开与异常计数） | 实验与验收（按验证组核查运行） |
-| --- | --- |
-| ![项目历程与验证组概览](docs/images/review-050-tasks-zh.png) | ![实验与验收验证组视图](docs/images/review-050-groups-zh.png) |
-| **全部记录（按序号历史回放）** | **交接摘要（任务跨度、未决风险与证据入口）** |
-| ![全部记录与时间线回放](docs/images/review-050-replay-zh.png) | ![任务交接摘要视图](docs/images/review-050-handoff-zh.png) |
+![真实研究复盘界面，按任务查看独立运行、工件校验和中断情况](docs/images/review-tasks-zh.png)
 
 **按需启用**：MCP 服务附加 `--with-review` 或独立启动 `--mode review-only`；本机大窗运行 `lab --root ./my-study review-ui --open`（仅监听 `127.0.0.1`，闲置自动退出）；Antigravity 独立插件见 [plugins/antigravity/research-ledger-review](plugins/antigravity/research-ledger-review)。详见 [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md)。
 
@@ -235,11 +226,15 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 - **工程验证登记**：每次运行用 record_batch 或 lab reconcile 保存批次、结果摘要和证据，含失败与中断。需要单列的重要结论用 record_claim。
 - **验证范围标注**：批次 `summary` 可附 `validation_scope`（多选：`automated`、`simulated`、`real_client`、`real_device`、`production`、`manual`）与 `validation_note`（覆盖范围与未测条件），两者不参与参数比较，也不代替工件校验或发布许可（缺失显示“未标注”）。旧工程档案升级后在已核对身份的账本运行 `lab render` 即可刷新 `06`。
 
+以下是程序生成的 `06` 进度文档节选（演示数据）。9 次运行中 8 次结束，全部 9 次运行均待校验工件，没有待审提案。
+
+![工程进度文档节选](docs/images/engineering-zh.png)
+
 ---
 
 ## 系统架构与核心设计保障
 
-![Codex、Antigravity 和 CLI 访问同一档案及其进度、复盘与提案](docs/images/architecture-overview-zh.svg)
+![核心账本、独立笔记、只读复盘与运行时核查](docs/images/architecture-overview-zh.svg)
 
 | 核心能力 | 工程与验收保障 |
 | --- | --- |
@@ -253,22 +248,9 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 ---
 
-## 0.7.0 · 轻量接续与工程进度
+## 版本说明
 
-- 日常交接可用 get_current_status(view="brief")。一次响应即可核对项目身份、进度和讨论。同类已结束批次显示总数和最近编号，异常单列。默认 full 保留原顺序，compact 保留所有编号。
-- Codex 和 Antigravity 新装默认 core，笔记和复盘可用 --mode full 启用。托管升级沿用原模式，已有档案规则保持原样。
-- 工程任务展示最近验证说明，工件待校验与人工审批分开。普通回归保留批次、摘要和证据，关键结论单列。测试通过不授权发布。
-- 支持按需核查运行参数与证据变化，安装 Git 钩子时保护已有脚本。新增 TraeWork 和 WorkBuddy / CodeBuddy 自上传包生成入口。
-
-## `0.6.1` 更新说明
-
-- **离线同步降级留痕与越权防线闭环**：`submit_outbox_event` 强制绑定认证角色 `actor`；普通角色上报的 `verified` 批次自动降级为 `pending_verify` 并留存 `client_claimed_verification_status`（不卡死离线队列）；`claim_recorded` 强制落库 `unapproved`；`failure_recorded` 在 `agent` 角色下强制 `uninvestigated`。
-- **证据引用归一化与存在性核验**：MCP `record_claim` 兼容 `ev://id`、裸 `id@sha256:...` 与 `id@vN` 写法并拦截未登记的幻觉证据；晋升 `citable` / `citable_restricted` 终门对已登记证据档案核验真实证据关联。
-- **非阻断口径漂移标红 + 晋升严卡**：正式方案下 `record_batch` / `record_claim` 不阻断探索与入账，自动标记 `drift_flags`（数据集/协议偏离或缺失、计划外指标）并在 `08` 表格轻提示；人工晋升无限制 `citable` 时阻断未决漂移（可先批版本切换，或改用 `citable_restricted` 写明边界）。
-- **`lab reconcile` 零子进程轻量环境快照**：本地与远程对账自动无子进程读取 OS、Python/`.venv/*.dist-info`、根 lockfile SHA-256 与 `.git/HEAD`，内容寻址去重存入 `.research-lab/environments/` 并在批次 `summary.environment_snapshot` 挂接紧凑摘要。
-- **`lab export` 审稿人交付三件套**：导出审阅包自动附带离线静态校验脚本 `verify.py`（强制 `python3 -I verify.py` 隔离校验）、透明缺口清单 `missing-information.md` 与轻量 `ro-crate-metadata.json`（RO-Crate 1.1），全部纳入 `REVIEW_PACK_MANIFEST.json` 哈希清单。
-
----
+[0.7.0 轻量接续与工程进度](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [历史版本](https://github.com/W1413580489/research-ledger/releases)
 
 ## 运行全套自动化验收测试
 

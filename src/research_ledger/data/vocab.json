@@ -1,6 +1,9 @@
 {
   "version": "2.1.0",
-  "languages": ["zh", "en"],
+  "languages": [
+    "zh",
+    "en"
+  ],
   "enums": {
     "authority_mode": {
       "git_main_authority": {
@@ -277,9 +280,9 @@
         "note": "以每批次最后一次状态为准。"
       },
       "pending_verify": {
-        "zh": "待核验",
-        "en": "Pending verification",
-        "note": "待核验的独立运行。"
+        "zh": "工件待校验",
+        "en": "Artifacts pending verification",
+        "note": "只统计待校验运行，不表示有审批请求。 / Run count, independent of approval requests."
       },
       "running": {
         "zh": "运行中",
@@ -692,7 +695,6 @@
         "en": "History Backfill",
         "note": "补录背景，不改变现行研究主线。"
       },
-
       "project_initialized": {
         "zh": "项目立项初始化",
         "en": "Project Initialized",
@@ -912,6 +914,74 @@
         "zh": "接续方案与共识",
         "en": "Continue discussion",
         "note": "不代替测试批次和证据。"
+      }
+    },
+    "progress_view": {
+      "brief": {
+        "zh": "轻量视图",
+        "en": "Brief view",
+        "note": "同类已结束批次仅列最近编号，讨论见 discussions。 / Latest ID per eligible group. Discussions appear separately."
+      },
+      "compact": {
+        "zh": "紧凑视图",
+        "en": "Compact view",
+        "note": "可合并重复行，保留所有编号。 / Groups repeated rows and keeps all IDs."
+      },
+      "full": {
+        "zh": "完整视图",
+        "en": "Full view",
+        "note": "默认按原顺序列出批次。 / Default view in original order."
+      }
+    },
+    "managed_install": {
+      "core": {
+        "zh": "核心模式",
+        "en": "Core mode",
+        "note": "托管新装默认。 / Default for new managed installs."
+      },
+      "full": {
+        "zh": "完整模式",
+        "en": "Full mode",
+        "note": "核心、现场笔记和研究复盘。 / Core, Field Notes and Research Review."
+      }
+    },
+    "engineering_progress": {
+      "overview": {
+        "zh": "工程进度",
+        "en": "Engineering progress",
+        "note": "运行结束不代表任务完成。 / Finished runs do not establish acceptance."
+      },
+      "latest": {
+        "zh": "各任务最近一次运行",
+        "en": "Latest run by task",
+        "note": "按已有任务分组。 / Uses recorded task groups."
+      },
+      "decisions": {
+        "zh": "需要人工决定",
+        "en": "Human decisions",
+        "note": "待审提案和未决冲突。 / Pending proposals and open conflicts."
+      }
+    },
+    "runtime_checks": {
+      "observation": {
+        "zh": "运行时观测",
+        "en": "Runtime observation",
+        "note": "记录实际参数。 / Captures effective parameters."
+      },
+      "audit": {
+        "zh": "运行时核查",
+        "en": "Runtime audit",
+        "note": "仅核对可观测字段。 / Checks observable fields only."
+      },
+      "configuration_drift": {
+        "zh": "配置偏离",
+        "en": "Configuration drift",
+        "note": "实际配置与声明不一致。 / Observed settings differ from declarations."
+      },
+      "evidence_drift": {
+        "zh": "证据变化",
+        "en": "Evidence drift",
+        "note": "登记后证据内容变化。 / Content changed after registration."
       }
     }
   }

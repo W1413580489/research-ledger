@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import ResearchLedger
+from .vocab import DEFAULT_VOCAB
 from .group_directory import directory as group_directory
 from .group_directory import scope as group_scope
 from .group_directory import valid as valid_label
@@ -25,7 +26,7 @@ def _format_candidate_label(cand: dict[str, Any]) -> str:
     if cand.get("exception_runs", 0) > 0:
         parts.append(f"⚠ 异常 {cand['exception_runs']}")
     if cand.get("pending_runs", 0) > 0:
-        parts.append(f"待核验 {cand['pending_runs']}")
+        parts.append(DEFAULT_VOCAB.display_label("timeline_handoff", "pending_verify") + f" {cand['pending_runs']}")
     return "  ·  ".join(parts)
 
 

@@ -153,7 +153,7 @@
 | `evidence` | 可见证据 | Visible evidence | 仅列当前角色在截止序号可见的已登记证据。 |
 | `exceptions` | 曾异常 | Past or current issues | 曾中断、技术失败或核验异常的独立运行，包括后来恢复的运行。 |
 | `current_exceptions` | 当前异常 | Current exceptions | 以每批次最后一次状态为准。 |
-| `pending_verify` | 待核验 | Pending verification | 待核验的独立运行。 |
+| `pending_verify` | 工件待校验 | Artifacts pending verification | 只统计待校验运行，不表示有审批请求。 / Run count, independent of approval requests. |
 | `running` | 运行中 | Running | 截至指定序号仍在运行。 |
 | `open_failures` | 待查或已定位未修补 | Failures awaiting investigation or mitigation | 待查和已定位的失败记录数，不等于异常批次数。 |
 | `open_conflicts` | 未解决冲突 | Open conflicts | 通过批次或结论确定归属的未解决冲突。 |
@@ -363,3 +363,35 @@
 | `record_batch` | 登记测试批次 | Record test run | personal-dev · 工程展示用语。 |
 | `record_claim` | 登记验证结论 | Record validation finding | personal-dev · 工程展示用语。 |
 | `save_discussion` | 接续方案与共识 | Continue discussion | 不代替测试批次和证据。 |
+
+### `progress_view`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `brief` | 轻量视图 | Brief view | 同类已结束批次仅列最近编号，讨论见 discussions。 / Latest ID per eligible group. Discussions appear separately. |
+| `compact` | 紧凑视图 | Compact view | 可合并重复行，保留所有编号。 / Groups repeated rows and keeps all IDs. |
+| `full` | 完整视图 | Full view | 默认按原顺序列出批次。 / Default view in original order. |
+
+### `managed_install`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `core` | 核心模式 | Core mode | 托管新装默认。 / Default for new managed installs. |
+| `full` | 完整模式 | Full mode | 核心、现场笔记和研究复盘。 / Core, Field Notes and Research Review. |
+
+### `engineering_progress`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `overview` | 工程进度 | Engineering progress | 运行结束不代表任务完成。 / Finished runs do not establish acceptance. |
+| `latest` | 各任务最近一次运行 | Latest run by task | 按已有任务分组。 / Uses recorded task groups. |
+| `decisions` | 需要人工决定 | Human decisions | 待审提案和未决冲突。 / Pending proposals and open conflicts. |
+
+### `runtime_checks`
+
+| Display Key | 中文 | English | 适用范围 |
+| --- | --- | --- | --- |
+| `observation` | 运行时观测 | Runtime observation | 记录实际参数。 / Captures effective parameters. |
+| `audit` | 运行时核查 | Runtime audit | 仅核对可观测字段。 / Checks observable fields only. |
+| `configuration_drift` | 配置偏离 | Configuration drift | 实际配置与声明不一致。 / Observed settings differ from declarations. |
+| `evidence_drift` | 证据变化 | Evidence drift | 登记后证据内容变化。 / Content changed after registration. |

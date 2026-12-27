@@ -77,19 +77,23 @@ def _engineering_overview(state, lang):
         if tag:
             scope, task_id, title, _, _ = tag
             tasks[scope, task_id, title] = b
+    def label(key):
+        return DEFAULT_VOCAB.display_label("engineering_progress", key, lang=lang)
+
+    verification = DEFAULT_VOCAB.display_label("timeline_handoff", "pending_verify", lang=lang)
     lines = [
-        "## Engineering progress" if en else "## 工程进度",
+        "## " + label("overview"),
         "",
-        (f"- Runs finished: {done}/{len(batches)}. Artifacts pending verification: {pending}."
-         if en else f"- 运行结束 {done}/{len(batches)}，工件待校验 {pending}。"),
-        (f"- Human decisions: {proposals} pending proposals, {conflicts} open conflicts."
-         if en else f"- 需要人工决定：待审提案 {proposals}，未决冲突 {conflicts}。"),
+        (f"- Runs finished: {done}/{len(batches)}. {verification}: {pending}."
+         if en else f"- 运行结束 {done}/{len(batches)}，{verification} {pending}。"),
+        (f"- {label('decisions')}: {proposals} pending proposals, {conflicts} open conflicts."
+         if en else f"- {label('decisions')}：待审提案 {proposals}，未决冲突 {conflicts}。"),
         ("Task completion is undetermined from runs alone. Pending checks are not approval requests."
          if en else "仅凭运行记录无法判定任务完成。工件待校验不等于待审批。"),
         "",
     ]
     if tasks:
-        lines.append("Latest run by task" if en else "各任务最近一次运行")
+        lines.append(label("latest"))
         for (scope, task_id, title), b in tasks.items():
             status = DEFAULT_VOCAB.label("execution_status", b["execution_status"], lang=lang)
             name = discussion_text(" ".join(title.splitlines()))

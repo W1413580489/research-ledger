@@ -28,12 +28,9 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 
 A baseline may use an older test set. A rerun may cover only a subset. Before comparing two scores, check which runs used the same conditions.
 
-**Follow the evidence from experiment design to manuscript review.**
-
-- **Paper Drafting Support**: Every citable number is indexed by `(pool, comparison, metric, evidence_version, batch)` with explicit citability states (`Citable`, `Citable (Restricted)`, `Citation Hold`, `Unapproved`), so writing agents always cite verified numbers with exact boundaries.
-- **End-to-End Research Retrospective**: Automatically preserves your milestone timeline, structured negative findings, post-hoc validity downgrades, and abandoned routes — preventing new agents from repeating past mistakes.
-- **Next-Round Experiment Design & Zero-Retelling Handoffs**: Any newly joined agent reads a single auto-generated entry page (`08-current-progress.md`, or the `0.5.0` task handoff summary) to immediately see the active objective, frozen baselines, isolated conflicts, and next planned runs.
-- **Works for Personal Software Projects Too**: Pass `--profile personal-dev` to switch the same engine into a lightweight engineering log (vision, architecture, ADRs, completed iterations, known pitfalls, and live progress).
+- **Trace a claim** to its run, comparison, metric, evidence and citation limits.
+- **Resume a study** from current objectives, discussions and conflicts. Inspect failed runs and plan changes when needed.
+- **Track engineering work** with `personal-dev` to separate run outcomes, artifact checks and human decisions.
 
 ### End-to-End Flow: Run Experiment → Auto-Ingest → Next Agent Handoff
 
@@ -57,7 +54,7 @@ lab install antigravity
 
 New Codex and Antigravity installs use core. Add --mode full for Field Notes and Research Review. Managed upgrades keep the installed mode unless explicitly changed. Existing archive rules are preserved. Compare AGENTS.md with a fresh archive of the same profile before merging any changes. Reuse one status response for identity and progress, consult history as needed, and keep custom protections.
 
-This release is available on GitHub. PyPI, uvx and MCP Registry may still serve earlier versions. Other clients can use the installed research-ledger executable by absolute path.
+This release is available on GitHub. PyPI, uvx and MCP Registry may still serve earlier versions. Other clients can use the full setup below. For core only, use `research-ledger-mcp` with `["--multi-project","--mode","core"]`.
 
 ```json
 {"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
@@ -82,6 +79,12 @@ In an MCP Apps host, you can also open a plugin panel and use the **Research Arc
 - **Handoffs & group reuse**: Start new sessions with [Task Handoff](docs/RESEARCH_REVIEW.md#task-handoff) (text clients can call `review_timeline({"handoff":true})`). Before recording new runs, [look up and reuse groups](docs/GROUPS.md) by plan (the server assigns new stable IDs). Use [History preview](docs/RESEARCH_REVIEW.md#history-preview) to review and locally confirm or undo links for older runs.
 
 [First-time setup and resume](docs/TUTORIAL.md) · [Client compatibility](docs/CLIENT_SETUP.md#desktop-client-compatibility) · [Parameters](src/research_ledger/data/templates/references/tools.md) · [Examples](src/research_ledger/data/templates/references/examples.md)
+
+### Choose a progress view
+
+Use `get_current_status` with `view="brief"` to check the UUID, progress and `discussions` together. The default is `full`. The illustration omits fingerprints and other fields. See the [bilingual glossary](docs/GLOSSARY.md).
+
+![Three views of four equivalent runs and one interruption](docs/images/progress-views-en.svg)
 
 ### CLI Initialization & Daily Commands
 
@@ -140,21 +143,9 @@ MCP also exposes `get_plan` / `draft_plan`; CLI includes `lab draft-plan`, `lab 
 
 > Independent read-only extension: **does not require Field Notes, never reads `notes/`, never modifies `ledger.sqlite` or `00~08`, and never exposes approval or mutation endpoints**.
 
-#### Research Roadmap & Experiments Panorama (`#roadmap` / `#experiments`)
+Explore tasks and verification groups on the timeline, or open Handoff to find exceptions. This example includes an interruption. Artifact checks are counted separately from approval requests.
 
-Approved plans and their explicit descendants appear on the roadmap; independent drafts remain under **Unlinked** while their runs stay visible in **Experiments**. In the table below, both runs finished, but their artifacts await verification and claims remain unapproved:
-
-![The experiments table shows two finished runs pending verification, with unapproved claims](docs/images/experiments-en.png)
-
-#### 0.5.0 Grouped Timeline & Task Handoff (`#timeline`)
-
-Switch between **Tasks**, **Groups** and **All events**. Open **Handoff** for progress and exceptions. Untagged runs appear individually until you confirm a reversible history link. Original events and evidence stay intact.
-
-| Tasks (Overview & Exception Counts) | Groups (Verification Group Runs) |
-| --- | --- |
-| ![Task overview and verification groups](docs/images/review-050-tasks-en.png) | ![Verification groups view](docs/images/review-050-groups-en.png) |
-| **All Events (Point-in-Time Replay)** | **Handoff (Task Span, Risks & Evidence)** |
-| ![All events timeline replay](docs/images/review-050-replay-en.png) | ![Task handoff summary view](docs/images/review-050-handoff-en.png) |
+![Research Review showing runs, artifact checks and interruptions by task](docs/images/review-tasks-en.png)
 
 **How to enable**: Pass `--with-review` alongside core or run `--mode review-only`; open the local browser window via `lab --root ./my-study review-ui --open` (binds strictly to `127.0.0.1`, auto-exits when idle); or install the standalone Antigravity plugin [plugins/antigravity/research-ledger-review](plugins/antigravity/research-ledger-review). See [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md).
 
@@ -235,11 +226,15 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 - **Engineering validation records**: Use record_batch or lab reconcile for each run, including failures, summaries and evidence. Use record_claim for key findings.
 - **Validation scope tagging**: Batch `summary` accepts optional `validation_scope` tags (`automated`, `simulated`, `real_client`, `real_device`, `production`, `manual`) and `validation_note` for coverage and limitations. Both are excluded from parameter comparisons and grant no approval (missing fields display as `Unspecified`). After upgrading, run `lab render` against the verified project to refresh `06`.
 
+Excerpt from the generated `06` progress document with sample data. Eight of nine runs finished, all nine runs still need artifact verification and no proposals await review.
+
+![Engineering progress excerpt](docs/images/engineering-en.png)
+
 ---
 
 ## Architecture & Core Design Guarantees
 
-![Codex, Antigravity and the CLI connect to a shared archive](docs/images/architecture-overview-en.svg)
+![Core ledger with optional notes, read-only review and runtime audit](docs/images/architecture-overview-en.svg)
 
 | Capability | Guarantee |
 | --- | --- |
@@ -253,22 +248,9 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 ---
 
-## 0.7.0 · Lighter handoffs and engineering progress
+## Release notes
 
-- Use get_current_status(view="brief") to check identity, progress and discussions in one response. Equivalent finished runs show a count and latest ID. Exceptions stay visible. The default full preserves order and compact retains every ID.
-- New Codex and Antigravity installs default to core. Choose --mode full for Field Notes and Research Review. Managed upgrades retain the current mode and existing archive rules stay intact.
-- Engineering progress shows recent validation notes and separates artifact checks from approval requests. Keep routine results with runs and evidence, and record key claims separately. Passing tests do not authorize release.
-- Check runtime parameters and evidence changes on demand. Hook installation preserves existing scripts. Generate self-upload bundles for TraeWork and WorkBuddy / CodeBuddy.
-
-## What's New in `0.6.1`
-
-- **Offline Outbox Downgrade-with-Trace & Privilege Hardening**: `submit_outbox_event` enforces `actor=role`; agent-submitted `verified` batches automatically downgrade to `pending_verify` while preserving `client_claimed_verification_status` (without stalling offline sync queues); `claim_recorded` always projects as `unapproved`; `failure_recorded` defaults to `uninvestigated` for agent roles.
-- **Evidence ID Normalization & Registration Checks**: MCP `record_claim` normalizes `ev://id`, bare `id@sha256:...`, and `id@vN` references while blocking unregistered/hallucinated evidence IDs; claim adjudication verifies registered evidence linkage on archives with registered evidence.
-- **Non-Blocking Drift Flags + Unrestricted `citable` Gate**: Under formal plans, `record_batch` and `record_claim` never block exploration or ingestion—instead emitting deterministic `drift_flags` (dataset/protocol mismatch or omission, unregistered metrics) with a compact indicator in `08`. Promoting a drifted batch to unrestricted `citable` is blocked until either a version switch is approved or `citable_restricted` with `boundary_note` is used.
-- **Zero-Subprocess Environment Snapshots in `lab reconcile`**: Reconciliation captures OS, Python/`.venv/*.dist-info`, root lockfile SHA-256s, and `.git/HEAD` directly from files with zero subprocesses, deduplicated under `.research-lab/environments/` and linked via compact `summary.environment_snapshot`.
-- **Reviewer Deliverables in `lab export`**: Exported review packs now bundle an isolated static integrity verifier `verify.py` (`python3 -I verify.py`), a transparent gap report `missing-information.md`, and lightweight RO-Crate 1.1 `ro-crate-metadata.json`, all hashed in `REVIEW_PACK_MANIFEST.json`.
-
----
+[0.7.0 Lighter handoffs and engineering progress](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [All releases](https://github.com/W1413580489/research-ledger/releases)
 
 ## Run the Automated Acceptance Suite
 

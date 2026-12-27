@@ -2,6 +2,10 @@
 
 > **Independent Optional Extension / 独立只读扩展**: **Research Review** installs independently on top of Research Ledger Core without requiring Field Notes. It is strictly read-only: it never reads `notes/`, never modifies `ledger.sqlite` or `00~08`, and never exposes approval or mutation endpoints.
 
+| Live UI with sample data · 实际界面（演示数据） | 中文 | English |
+| --- | --- | --- |
+| Timeline · 时间线 | [任务](images/review-tasks-zh.png) · [验证组](images/review-groups-zh.png) · [交接](images/review-handoff-zh.png) | [Tasks](images/review-tasks-en.png) · [Groups](images/review-groups-en.png) · [Handoff](images/review-handoff-en.png) |
+
 ## Three Direct-Entry Views
 
 Opening Research Review enters one of three views directly (no dashboard home page, file manager, editor, or chat window):
@@ -116,7 +120,7 @@ Check the UUID, batch IDs, source event IDs, counts and labels before typing `LI
 
 ### 历史整理与撤销
 
-在时间线点击「历史整理预览」，查看当前档案的候选、成员、曾异常次数、待核验数量、未归类原因和生效中的关联。点击批次可回看原事件。按历史序号查询时单独使用上面的 history_preview 参数。候选至少含两次未标注运行，仅比较计划、数据、协议和配置字段。两边都缺失也可能相同，仍须人工核对实际目标与版本。
+在时间线点击「历史整理预览」，查看当前档案的候选、成员、曾异常次数、工件待校验数量、未归类原因和生效中的关联。点击批次可回看原事件。按历史序号查询时单独使用上面的 history_preview 参数。候选至少含两次未标注运行，仅比较计划、数据、协议和配置字段。两边都缺失也可能相同，仍须人工核对实际目标与版本。
 
 面板和 MCP 只读。`0.5.1` 起支持两种本地确认方式：① 运行 `lab --root ./my-study review --gui`，切到「历史分组整理」页签直接勾选运行、选择或新建任务与验证组并确认/撤销；② 点击预览卡片中的「复制本地确认命令」或「复制撤销命令」在交互终端执行（省略 `--tag` 时终端会引导选择已有任务/验证组或输入新名称并自动生成稳定 ID，也可继续传 `--tag tag.json`）。核对成员、事件 ID、数量与标签后输入 `LINK`（或撤销时输入 `UNLINK`），直接回车取消。出现并发变化时重新预览。
 
@@ -147,7 +151,7 @@ The unfiltered response includes ungrouped runs separately. Exact task and plan 
 
 面板默认查看当前档案，点击序号回放，点击证据链接查看授权内容。新会话若只需摘要，先确认工具声明支持 handoff，再单独使用上方第一个请求。查看未归组运行和未能关联至批次的提醒后，可按第二个示例筛选。省略 at_seq 读取最新事件，显式截止序号不会带入后来的关联、撤销或证据。旧服务沿用普通回放。
 
-时间范围是批次登记和状态更新的时间。曾异常包含后来恢复的运行，当前异常取最后一次状态。待核验、失败、冲突和引用限制可能重叠，不能相加当作失败批次数。每类最多三个序号，结论序号指向原记录，核准情况须复查后续裁决。可见证据按 URI 排序，最多返回三个入口。没有可见链接不能证明没有证据。交接摘要不覆盖自由文本中的所有风险，不改变核准、引用或发布权限。
+时间范围是批次登记和状态更新的时间。曾异常包含后来恢复的运行，当前异常取最后一次状态。工件待校验、失败、冲突和引用限制可能重叠，不能相加当作失败批次数。每类最多三个序号，结论序号指向原记录，核准情况须复查后续裁决。可见证据按 URI 排序，最多返回三个入口。没有可见链接不能证明没有证据。交接摘要不覆盖自由文本中的所有风险，不改变核准、引用或发布权限。
 
 ### Timeline navigation / 时间线导航
 
