@@ -17,33 +17,23 @@ from .profiles import Profile, load_profile
 from .remote import RemoteMCPClient
 from .render import INDEX_END, INDEX_START, decision_label, render_all_readonly_views, validation_cells
 
-_AGENTS_MD_TEMPLATE = """# AGENTS.md · 多 Agent 协同操作规程
+_AGENTS_MD_TEMPLATE = """# Research Ledger
 
-本工作区由 `research-ledger`（V2.1）治理，所有接入本项目的 Agent 必须遵守以下规则：
-
-1. **接手必读**：开始任务前先读 `{doc08}`（唯一现行入口）与 `TIMELINE.md`（演进脉络），记住当前台账版本号 `seq`。
-2. **严禁手改只读视图**：`{doc08}`、`README.md`、`TIMELINE.md` 与 `{doc07}` 顶部状态索引表由台账自动生成并带校验签名，严禁直接编辑。
-3. **只追加留痕红线**：不得删除或篡改 `{doc00}`、`{doc01}`、`{doc05}`、`{doc06}` 与 `{doc07}` 已有历史条目；更正必须通过新记录替代旧项。
-4. **写作引用红线**：只有结论引用状态为「可引用（正式口径）」或「受限可引用（必须带解释边界）」的指标才允许写入论文/正式交付；严禁引用「未核准」或「暂缓引用」的数字；严禁把「低于预登记门槛（待复盘归因）」直接解读为“方法无效”。
-5. **无打扰提议**：仅当形成具体可执行变更提议时提交/更新候选决策卡（同事项复用同一 `topic_key`），不打断用户讨论思路；审批必须由人类通过独立审批通道完成。
-6. **路径红线**：严禁在文档或台账中写入本机绝对路径，一律使用 `ev://` 逻辑索引或相对路径。
-7. **任务收尾对账**：子任务结束前执行 `lab reconcile`（零额外模型调用）检查是否有未入账清单。
-8. **讨论接续**：接手先查 get_current_status 的 discussions 和设计文档草稿区。获授权维护项目时，收尾主动用 save_discussion 暂存可跨会话复用的完整方案、优先级或分歧，注明来源、理由和待决项。同主题复用 topic_key，更新传最新 expected_event_id。AI 建议默认待用户确认，分歧标讨论中。沉默、要求记录或方案完整都不代表同意。讨论不授权执行，不替代正式审批。普通闲聊、个人笔记和只读任务不自动保存。
+1. 核对项目身份和 seq，查当前进度 {doc08} 或 get_current_status，按需回查 TIMELINE.md。
+2. 不手改 {doc08}、README.md、TIMELINE.md 或 {doc07} 顶部索引。{doc00}、{doc01}、{doc05}、{doc06}、{doc07} 历史只追加。用相对路径或 ev://。
+3. 禁止自批。账本只引用 citable 或带边界的 citable_restricted。仅需人裁决的正式变更提交提案。
+4. 新运行有清单用 lab reconcile，否则用 record_batch，保留失败及证据。
+5. 获授权维护时，按需用 save_discussion 接续重要共识、进展变化或难重建发现。讨论不授权执行。
 """
 
 
-_AGENTS_MD_TEMPLATE_EN = """# AGENTS.md · Multi-Agent Workspace Protocol
+_AGENTS_MD_TEMPLATE_EN = """# Research Ledger
 
-This workspace is governed by `research-ledger` (V2.1). All connected agents must follow these rules:
-
-1. **Read Active Entry Point First**: Always read `{doc08}` and `TIMELINE.md` before starting a task, noting the current ledger version `seq`.
-2. **Never Hand-Edit Read-Only Views**: `{doc08}`, `README.md`, `TIMELINE.md`, and the top status index of `{doc07}` are auto-rendered with SHA-256 checksums. Refresh via `lab render`.
-3. **Append-Only History**: Never delete or mutate existing entries in `{doc00}`, `{doc01}`, `{doc05}`, `{doc06}`, or `{doc07}`. Corrections must append a superseding entry.
-4. **Citation Whitelist**: Only cite claims with status `Citable (Primary)` or `Citable (Restricted)` (with boundary note). Never cite `Unapproved` or `Citation Hold` numbers, and never interpret `Below Pre-Registered Threshold (Pending Review)` as "method invalid".
-5. **Non-Intrusive Proposals**: Only submit/update a proposal card when a concrete executable change is formed (reuse `topic_key` for the same topic). Human approval happens through an independent approval channel (`lab review`).
-6. **Path Hygiene**: Never write host-specific absolute paths; always use `ev://` logical URIs or relative paths.
-7. **Zero-LLM Reconciliation**: Run `lab reconcile` at task boundaries to ingest new run manifests cleanly.
-8. **Discussion handoff**: Check get_current_status.discussions and the design draft on resume. When authorized to maintain the archive, use save_discussion for substantial plans, priorities or unresolved alternatives before handoff. Include source, reasons and open questions. Reuse topic_key with the latest expected_event_id. AI suggestions default to pending. Silence, a request to save or a complete proposal never implies agreement. Discussions grant no execution or approval. Skip casual chat, personal notes and read-only tasks.
+1. Check project identity, seq and {doc08} or get_current_status. Consult TIMELINE.md as needed.
+2. Never edit generated {doc08}, README.md, TIMELINE.md or the {doc07} index. Append only to {doc00}, {doc01}, {doc05}, {doc06}, {doc07}. Use relative paths or ev://.
+3. Never self-approve. Cite only citable or citable_restricted with its boundary. Propose formal decisions for human review.
+4. Use lab reconcile for new manifests or record_batch otherwise. Preserve failures and evidence.
+5. Authorized maintainers may use save_discussion for agreements, changed progress or hard-to-recover findings. Discussion never grants authority.
 """
 
 
@@ -142,21 +132,17 @@ def init_project(
     tpl = _AGENTS_MD_TEMPLATE_EN if is_en else _AGENTS_MD_TEMPLATE
     if profile.profile_name == "personal-dev":
         rule = (
-            "4. **Test evidence**: Use save_discussion only for plans and consensus. Every test, regression "
-            "or real-device run needs record_batch (or reconcile) and record_claim for each observed result. "
-            "Include summary.validation_scope and summary.validation_note when known. Use pending_verify. "
-            "Neither a passing test nor an approved finding authorizes release."
+            "4. Log each run with record_batch or reconcile, including failures and evidence. "
+            "Use pending_verify and reserve record_claim for key findings. Tests never authorize release."
             if is_en else
-            "4. **工程验证入账**：save_discussion 仅接续方案与共识。凡运行测试、回归或实机验证，"
-            "必须 record_batch（或通过 reconcile 登记批次），并对每项实际结果 record_claim。"
-            "如实填写 summary.validation_scope 与 summary.validation_note，缺证据不得编造。"
-            "Agent 只报 pending_verify，受限结论须带边界。测试通过和结论核准均不授权发布。"
+            "4. 每次运行用 record_batch 或 reconcile 登记，含失败、结果摘要与证据。"
+            "Agent 仅报 pending_verify，重要结论另用 record_claim。测试通过不授权发布。"
         )
         tpl = re.sub(r"^4\. .*", rule, tpl, flags=re.MULTILINE)
     tpl += "\n- " + (
-        "Call list_timeline_groups with plan_id before tagging a new run in summary.timeline_group. Reuse task_id and group_id in the same dataset and protocol. For new entries supply titles and let the server assign IDs. Keep each run separate. Omit tags on same-manifest status changes, unknown membership or unsupported servers. Never confirm merges for the user."
+        "Optional summary.timeline_group: check matching scope before tagging. Omit uncertain tags. Only users confirm merges."
         if is_en else
-        "新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。"
+        "可选 summary.timeline_group 仅在核对归属后填写。不确定则省略，合并须用户确认。"
     ) + "\n"
     (root / "AGENTS.md").write_text(
         tpl.format(
@@ -390,7 +376,7 @@ def reconcile_workspace(
                         env_file = env_dir / f"{snap['env_id']}.json"
                         if not env_file.exists():
                             env_file.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                        env_summary_cached = compact_environment_summary(snap)
+                        env_summary_cached = dict(compact_environment_summary(snap), capture_stage="reconcile")
                     batch_summary["environment_snapshot"] = dict(env_summary_cached)
 
                 if upload_artifacts:
@@ -508,7 +494,7 @@ def reconcile_workspace(
                     env_file = env_dir / f"{snap['env_id']}.json"
                     if not env_file.exists():
                         env_file.write_text(json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                    env_summary_cached = compact_environment_summary(snap)
+                    env_summary_cached = dict(compact_environment_summary(snap), capture_stage="reconcile")
                 batch_summary["environment_snapshot"] = dict(env_summary_cached)
             if upload_artifacts and isinstance(manifest.get("artifacts"), list):
                 batch_uris = []

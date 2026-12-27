@@ -18,9 +18,12 @@ def build(
     root: Path | None = None,
     lang: str | None = None,
     fixed_root: bool = False,
+    mode: str = "core",
     executable: str | None = None,
     bindings_dir: Path | None = None,
 ) -> None:
+    if mode not in ("core", "full"):
+        raise ValueError("Use core or full")
     if fixed_root and root is None:
         raise ValueError("--fixed-root requires --root")
     resolved_root: Path | None = None
@@ -51,17 +54,19 @@ def build(
         mcp_args = [
             "--root", str(resolved_root),
             "--transport", "stdio", "--lang", lang,
-            "--mode", "full", "--with-review",
+            "--mode", mode,
         ]
     else:
         mcp_args = [
             "--multi-project",
             "--transport", "stdio", "--lang", lang,
-            "--mode", "full", "--with-review",
+            "--mode", mode,
         ]
         if bindings_dir is not None:
             mcp_args.extend(["--bindings-dir", str(bindings_dir.resolve())])
 
+    if mode == "full":
+        mcp_args.append("--with-review")
     from research_ledger.adapters import PLUGIN_VERSION, bundle_skill
 
     name = "research-ledger"
@@ -102,9 +107,21 @@ def build(
             }},
         },
     }
+    skills = ["research-ledger"]
+    if mode == "full":
+        skills.extend(["field-notes", "research-review"])
+    else:
+        manifest = files[plugin / ".codex-plugin/plugin.json"]
+        manifest["description"] = "Research Ledger core: project identity, runs, evidence and proposals."
+        manifest["interface"].update(
+            shortDescription="Progress and evidence" if en else "项目进度与证据",
+            defaultPrompt=["Show current progress"] if en else ["查看当前进度"],
+        )
+        if any((plugin / "skills" / n).exists() for n in ("field-notes", "research-review")):
+            raise ValueError("Use a fresh output directory for a core bundle")
     for path, data in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    for skill in ("research-ledger", "field-notes", "research-review"):
+    for skill in skills:
         bundle_skill(plugin, skill)

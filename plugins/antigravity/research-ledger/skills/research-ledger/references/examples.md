@@ -32,7 +32,7 @@
 
 ## 可选分组示例
 
-先查 list_timeline_groups。以下两行仅供确认需要新建时合入 summary。旧服务省略。
+目录查询与复用见 tools.md。以下两行仅供确认需要新建时合入 summary。旧服务省略。
 
 ```jsonl
 {"timeline_group":{"task_title":"分词对匹配的影响","group_title":"规则 A 重复实验"}}

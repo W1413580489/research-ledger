@@ -339,6 +339,15 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--service-report", type=Path, help="Offline initialize and tools/list responses")
     update = sub.add_parser("update", help="Check official stable release, never install")
     update.add_argument("--check", action="store_true", required=True)
+    lint = sub.add_parser("lint", help="Check declarations or runtime observations without recording or approving")
+    target = lint.add_mutually_exclusive_group(required=True)
+    target.add_argument("--plan-id")
+    target.add_argument("--run-dir", help="Use run_manifest.json and observation.json in this directory")
+    target.add_argument("--manifest", help="Run manifest JSON for offline comparison")
+    lint.add_argument("--observed", help="Runtime observation JSON, requires --manifest")
+    lint.add_argument("--dataset-ref")
+    lint.add_argument("--protocol-ref")
+    lint.add_argument("--metric-name")
     sub.add_parser("status", help="Show current ledger metadata snapshot")
     history = sub.add_parser("history-link", help="Preview history or interactively confirm a link or undo")
     history.add_argument("--edit", help="UTF-8 JSON scoped rename or merge; requires human confirmation")
@@ -401,6 +410,8 @@ def build_parser() -> argparse.ArgumentParser:
         client_parser = sub.add_parser(action, help=f"{action.capitalize()} a managed client plugin")
         client_parser.add_argument("client", choices=["codex", "antigravity"])
         client_parser.add_argument("--lang", choices=["zh", "en"], default="en")
+        if action != "uninstall":
+            client_parser.add_argument("--mode", choices=["core", "full"], help="New: core. Upgrade: retain current mode.")
         client_parser.add_argument("--uv", action="store_true", help="Launch MCP via a version-pinned uv tool")
 
     s_setup = sub.add_parser("setup-client", help="Generate verified MCP config for a target client")
@@ -645,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
         import subprocess
         from .installer import manage
         try:
-            _json_out(manage(args.command, args.client, args.lang, args.uv))
+            _json_out(manage(args.command, args.client, args.lang, args.uv, mode=getattr(args, "mode", None)))
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             parser.error(str(exc))
         return 0
@@ -653,7 +664,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("version", "doctor", "update"):
         from .versions import version_info, doctor, check_update
         if args.command == "doctor":
-            _json_out(doctor(args.config, args.skills_dir, args.plugin, args.service_report))
+            report = doctor(args.config, args.skills_dir, args.plugin, args.service_report)
+            git_dir = Path(args.root or ".") / ".git"
+            if git_dir.is_dir():
+                hook = git_dir / "hooks" / "pre-commit"
+                report["local_pre_commit"] = (
+                    "present (contents and activation not checked)" if hook.exists()
+                    else "absent (optional: lab install-hooks)"
+                )
+            _json_out(report)
         elif args.command == "update":
             _json_out(check_update())
         else:
@@ -1019,6 +1038,38 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         _json_out(ledger.get_meta_snapshot())
+    elif args.command == "lint":
+        if any(v is not None and not v.strip() for v in
+               (args.plan_id, args.dataset_ref, args.protocol_ref, args.metric_name)):
+            _json_out({"error": "Blank reference or plan ID"})
+            return 1
+        if args.run_dir is not None:
+            if args.observed is not None or not args.run_dir.strip():
+                _json_out({"error": "Use --run-dir alone or --manifest with --observed"})
+                return 1
+            root = Path(args.run_dir)
+            args.manifest = root / "run_manifest.json"
+            observation = root / "observation.json"
+            args.observed = observation if observation.is_file() else None
+        if args.manifest:
+            from .runtime_audit import lint_files
+            if args.dataset_ref or args.protocol_ref:
+                _json_out({"error": "Use dataset_ref and protocol_ref from the manifest"})
+                return 1
+            try:
+                report = lint_files(ledger, args.manifest, args.observed, args.metric_name)
+            except (ValueError, OSError, RecursionError) as exc:
+                _json_out({"error": type(exc).__name__, "message": "Check manifest and observation inputs"})
+                return 1
+        elif args.observed:
+            _json_out({"error": "--observed requires --manifest"})
+            return 1
+        else:
+            report = ledger.check_run_refs(args.plan_id, args.dataset_ref, args.protocol_ref, args.metric_name)
+        states = {item["status"] for item in report["checks"].values()}
+        code = 2 if "fail" in states else 3 if "unknown" in states or not report["plan_status"] else 0
+        _json_out(dict(report, exit_code=code))
+        return code
     elif args.command == "history-link":
         import uuid as _uuid
 
@@ -1173,7 +1224,10 @@ def main(argv: list[str] | None = None) -> int:
         _json_out(rep)
         return 0 if rep["ok"] else 1
     elif args.command == "install-hooks":
-        hp = install_pre_commit_hook(ledger)
+        try:
+            hp = install_pre_commit_hook(ledger)
+        except FileExistsError:
+            parser.error("Existing pre-commit hook preserved. Integrate lab hook-pre-commit manually.")
         _json_out({"installed_hook": str(hp)})
     elif args.command == "hook-pre-commit":
         return _cmd_hook_pre_commit(ledger)

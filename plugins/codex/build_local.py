@@ -10,5 +10,6 @@ if __name__ == "__main__":
     parser.add_argument("--fixed-root", action="store_true", help="Lock the plugin to --root instead of multi-project explicit binding")
     parser.add_argument("--lang", choices=["zh", "en"], help="Override the plugin UI language")
     parser.add_argument("--bindings-dir", default=None, type=Path, help="Optional override directory for user-local bindings.json")
+    parser.add_argument("--mode", choices=["core", "full"], default="core")
     args = parser.parse_args()
-    build(args.output, root=args.root, lang=args.lang, fixed_root=args.fixed_root, bindings_dir=args.bindings_dir)
+    build(args.output, mode=args.mode, root=args.root, lang=args.lang, fixed_root=args.fixed_root, bindings_dir=args.bindings_dir)

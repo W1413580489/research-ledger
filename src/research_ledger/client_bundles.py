@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from .adapters import PLUGIN_VERSION, bundle_skill
+from .adapters import PLUGIN_RULES, PLUGIN_VERSION, bundle_skill
 from .versions import VERSION
 
 BUNDLE_CLIENTS = ("traework", "workbuddy", "codebuddy")
@@ -25,17 +25,6 @@ _ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill=
   <path d="M40.3 41l1.8 1.9 3.6-3.7" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 """
-
-_PLUGIN_RULES_AGENTS_MD = """# Research Ledger Workspace Guardrails
-
-- At the start of a new conversation in a project workspace, call `binding_resume(workspace_path="<current workspace>")` to resume a user-approved archive. Never guess, initialize over existing files, or switch projects silently.
-- Always read `08` (or `06` in `personal-dev`) and `TIMELINE.md` before starting work.
-- Never hand-edit generated read-only views (`08`, `README.md`, `TIMELINE.md`, `07` top index) and never mutate historical entries in append-only documents (`00`, `01`, `03`, `05`, `06`, `07`).
-- Only cite claims whose status is `citable` or `citable_restricted` (with boundary note). Never cite `unapproved` or `citation_hold` claims.
-- Autonomous agent sessions never self-approve proposals; human approval happens via `lab review --gui`, `lab review`, dedicated `human_approver` HTTP channel, or Git PR.
-- Never write host-specific absolute paths into project documents or ledger metadata.
-"""
-
 
 def _zip_directory(src_dir: Path, dst_zip: Path) -> None:
     dst_zip.parent.mkdir(parents=True, exist_ok=True)
@@ -244,7 +233,7 @@ def build_client_bundle(
     (plugin_dir / ".mcp.json").write_text(
         json.dumps(mcp_config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    (plugin_dir / "rules" / "AGENTS.md").write_text(_PLUGIN_RULES_AGENTS_MD, encoding="utf-8")
+    (plugin_dir / "rules" / "AGENTS.md").write_text(PLUGIN_RULES, encoding="utf-8")
 
     for skill in ("research-ledger", "field-notes", "research-review"):
         bundle_skill(plugin_dir, skill)

@@ -226,3 +226,24 @@ def test_academic_requires_known_seed(tmp_path, seed):
     for bid, title in [("a", "Regression"), ("b", "回归")]:
         run(l, bid, dict(task_title="Test", group_title=title), seed=seed)
     assert bool(list_groups(l, "demo")["possible_duplicates"]) is (type(seed) is int)
+
+@pytest.mark.parametrize("count", [0, 1, 2, 11])
+def test_plan_with_groups(tmp_path, count):
+    ledger = init(tmp_path, academic=True)
+    for i in range(count):
+        run(ledger, f"run-{i}", {"task_title": f"Goal {i}", "group_title": "Trial"})
+    server = LedgerMCPServer(ledger)
+    seq = ledger.get_ledger_seq()
+    query = {"plan_id": "demo"}
+    request = dict(query, include_groups=True)
+    result = server.call_tool("get_plan", request)
+    assert result == {**server.call_tool("get_plan", query),
+                      "timeline_groups": server.call_tool("list_timeline_groups", query)}
+    assert result["timeline_groups"]["selected_seq"] == seq
+    assert result["timeline_groups"]["has_more"] == (count > 10)
+    assert len(result["timeline_groups"]["groups"]) == min(count, 10)
+    with pytest.raises(PermissionDeniedError):
+        LedgerMCPServer(ledger, default_role="blind_reviewer").call_tool("get_plan", request)
+    with pytest.raises(ValidationError):
+        server.call_tool("get_plan", dict(query, include_groups="true"))
+    assert ledger.get_ledger_seq() == seq

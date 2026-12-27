@@ -10,6 +10,7 @@ from typing import Any
 from .db import ResearchLedger
 from .engineering import CLAIM_LABELS, DECISION_LABELS, scope_fields
 from .hashing import bytes_sha256
+from .timeline_groups import _membership
 from .vocab import DEFAULT_VOCAB
 
 GENERATED_SIG_RE = re.compile(r"<!-- GENERATED:LEDGER_SEQ=(\d+):SHA256=([0-9a-f]{64}) -->\s*$")
@@ -61,6 +62,45 @@ def validation_cells(batch: dict[str, Any], lang: str) -> tuple[str, str]:
     return discussion_text(" ".join(scope.splitlines())), discussion_text(" ".join(note.splitlines()))
 
 
+def _engineering_overview(state, lang):
+    """Summarize recorded work without promoting a run to a completed task."""
+    en = lang == "en"
+    batches = state["batches"]
+    pending = sum(b["verification_status"] == "pending_verify" for b in batches)
+    done = sum(b["execution_status"] == "finished" for b in batches)
+    proposals = sum(p["status"] == "pending" for p in state["proposals"])
+    conflicts = sum(c["status"] == "open" for c in state["conflicts"])
+    tasks = {}
+    for b in batches:
+        summary = json.loads(b.get("summary_json") or "{}")
+        tag = _membership({**b, "summary": summary})
+        if tag:
+            scope, task_id, title, _, _ = tag
+            tasks[scope, task_id, title] = b
+    lines = [
+        "## Engineering progress" if en else "## 工程进度",
+        "",
+        (f"- Runs finished: {done}/{len(batches)}. Artifacts pending verification: {pending}."
+         if en else f"- 运行结束 {done}/{len(batches)}，工件待校验 {pending}。"),
+        (f"- Human decisions: {proposals} pending proposals, {conflicts} open conflicts."
+         if en else f"- 需要人工决定：待审提案 {proposals}，未决冲突 {conflicts}。"),
+        ("Task completion is undetermined from runs alone. Pending checks are not approval requests."
+         if en else "仅凭运行记录无法判定任务完成。工件待校验不等于待审批。"),
+        "",
+    ]
+    if tasks:
+        lines.append("Latest run by task" if en else "各任务最近一次运行")
+        for (scope, task_id, title), b in tasks.items():
+            status = DEFAULT_VOCAB.label("execution_status", b["execution_status"], lang=lang)
+            name = discussion_text(" ".join(title.splitlines()))
+            summary = json.loads(b["summary_json"])
+            note = validation_cells(b, lang)[1] if summary.get("validation_note") else ""
+            detail = f" · {note}" if note else ""
+            lines.append(f"- {name} · {discussion_text(scope[0])} · {status} · {discussion_text(b['batch_id'])}{detail}")
+        lines.append("")
+    return lines
+
+
 def _engineering_results(ledger, state, approved, held, conflicts, pending):
     """Sections 3–5 of the engineering progress view, with no changes to claim eligibility."""
     lang = ledger.profile.lang
@@ -69,7 +109,7 @@ def _engineering_results(ledger, state, approved, held, conflicts, pending):
     def label(zh: str, english: str) -> str:
         return english if en else zh
 
-    lines = [label("## 三、已核准的验证结论", "## 3. Approved Validation Findings"), "",
+    lines = state["overview"] + [label("## 三、已核准的验证结论", "## 3. Approved Validation Findings"), "",
              label("核准仅适用于所列结论和范围，不代表发布授权。",
                    "Approval covers only the stated findings and scope. Release requires separate authorization."), ""]
     if not approved:
@@ -102,11 +142,14 @@ def _engineering_results(ledger, state, approved, held, conflicts, pending):
                       "| --- | --- | --- | --- | --- | --- | --- | --- |"])
         for b in state["batches"]:
             scope, note = validation_cells(b, lang)
+            summary = json.loads(b.get("summary_json") or "{}")
+            if isinstance(summary, dict) and summary.get("drift_flags"):
+                note = ("⚠ Drift · " if en else "⚠ 口径偏离 · ") + note
             run = ledger.vocab.label("execution_status", b["execution_status"], lang=lang)
             check = ledger.vocab.label("verification_status", b["verification_status"], lang=lang)
             lines.append(f"| `{b['batch_id']}` | `{b['plan_id']}` | {run} | {check} | {scope} | {note} "
                          f"| {b['config_version']} | `{b['manifest_sha256'][:12]}` |")
-    else:
+    elif not state.get("grouped_batches"):
         lines.append(label("尚无已入账的测试批次。", "No test runs recorded yet."))
     if pending:
         lines.extend(["", label(f"另有 **{len(pending)}** 条验证结论待核准。",
@@ -118,7 +161,71 @@ def _engineering_results(ledger, state, approved, held, conflicts, pending):
 
 def render_08_current_status(ledger: ResearchLedger, *, include_discussions: bool = True) -> str:
     """Deterministically render 08 (Current Progress) from SQLite state. Never blocked by local conflicts."""
-    state = ledger.fetch_all_state()
+    state = ledger.fetch_progress_state(include_discussions=include_discussions)
+    return render_progress_snapshot(ledger, state)
+
+
+def _compact_batches(state, lang, dev, *, brief=False):
+    """Group equivalent finished runs. Only brief may elide older IDs."""
+    groups = {}
+    for b in state["batches"]:
+        summary = json.loads(b["summary_json"] or "{}")
+        if (b["execution_status"] != "finished"
+                or b["verification_status"] not in ("verified", "pending_verify")
+                or not isinstance(summary, dict) or summary.get("drift_flags")):
+            continue
+        # Only omit per-run identifiers absent from both progress tables.
+        # Keep results, limitations, timeline membership and unknown fields distinct.
+        metadata = {k: v for k, v in summary.items() if k not in ("run_name", "evidence_uris")}
+        key = (b["plan_id"], b["config_version"], b["dataset_ref"], b["protocol_ref"],
+               b["verification_status"], json.dumps(metadata, sort_keys=True, ensure_ascii=False))
+        groups.setdefault(key, []).append(b)
+
+    lines = []
+    grouped = set()
+    en = lang == "en"
+    for rows in groups.values():
+        if len(rows) < 4:
+            continue
+        b = rows[0]
+        scope, note = validation_cells(b, lang)
+        detail = f" · {scope} · {note}" if dev else ""
+        status = DEFAULT_VOCAB.label("verification_status", b["verification_status"], lang=lang)
+        ids = " ".join(f"`{r['batch_id']}:{r['manifest_sha256'][:12]}`" for r in (rows[-1:] if brief else rows))
+        grouped.update(r["batch_id"] for r in rows)
+        lines.append(f"- `{b['plan_id']}` / `{b['config_version']}` · "
+                     f"{'Finished' if en else '运行结束'} × {len(rows)} · {status}{detail} — {ids}")
+    if not grouped:
+        return state, []
+    header = ("Compact groups (batch:hash). Use get_current_status(view=full) for original order."
+              if en else "紧凑分组（批次:指纹）。原顺序见 get_current_status(view=full)。")
+    if brief:
+        header = ("Repeated finished runs, latest ID per group. All IDs: get_current_status(view=full)."
+                  if en else "同类已结束批次仅展示最近一个编号。全部编号见 get_current_status(view=full)。")
+    remaining = [b for b in state["batches"] if b["batch_id"] not in grouped]
+    return dict(state, batches=remaining, grouped_batches=True), [header, "", *lines, ""]
+
+
+def render_progress_snapshot(ledger: ResearchLedger, state: dict[str, Any], *, compact: bool = False, brief: bool = False) -> str:
+    """Render the same role-filtered snapshot returned to the caller."""
+    if ledger.profile.profile_name == "personal-dev":
+        state = dict(state, overview=_engineering_overview(state, ledger.profile.lang))
+    if brief:
+        # The caller already returns role-filtered discussions in a separate field.
+        reduced, groups = _compact_batches(dict(state, discussions=[]), ledger.profile.lang,
+                                           ledger.profile.profile_name == "personal-dev", brief=True)
+        return _render_progress(ledger, reduced, groups)
+    full = _render_progress(ledger, state, [])
+    if not compact:
+        return full
+    reduced, groups = _compact_batches(state, ledger.profile.lang, ledger.profile.profile_name == "personal-dev")
+    if not groups:
+        return full
+    candidate = _render_progress(ledger, reduced, groups)
+    return candidate if len(candidate.encode()) < len(full.encode()) else full
+
+
+def _render_progress(ledger, state, grouped):
     meta = state["meta"]
     vocab = ledger.vocab
     lang = ledger.profile.lang
@@ -129,7 +236,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
     title = doc08.title if doc08 else ("Current Research Progress" if is_en else "当前研究进度")
 
     discussions = []
-    if include_discussions:
+    if state["discussions"]:
         for resolved in (False, True):
             items = [d for d in state["discussions"]
                      if (d["confirmation"] in ("confirmed", "declined")) == resolved]
@@ -198,7 +305,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
         if dev:
             lines.extend(_engineering_results(ledger, state, citable_claims, hold_claims, conflict_by_target, unapproved_claims))
         else:
-            lines.extend(["## 3. Citable Claims (Sole Whitelist for Paper / Formal Writing)", ""])
+            lines.extend(["## 3. Citable Claims in This Ledger", "", "Formal ledger reports may cite only approved claims here. Artifact verification tracks evidence checks. Separately authorized external deliverables follow their own original authorization and scope. Neither approval grants or revokes the other.", ""])
             if citable_claims:
                 lines.extend([
                     "| Pool / Suite | Comparison | Metric | Value | Evidence | Citability | Boundary |",
@@ -208,7 +315,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                     boundary = c["boundary_note"] or "Primary citable scope"
                     lines.append(
                         f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
-                        f"| `{c['evidence_version']}` | {vocab.label('claim_status', c['status'], lang='en')} | {boundary} |"
+                        f"| `{c['evidence_version']}` | {vocab.label('claim_status', c['status'], lang='en')} (`{c['status']}`) | {boundary} |"
                     )
             else:
                 lines.append("No approved citable claims yet (new claims default to Unapproved until adjudicated).")
@@ -226,7 +333,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                     reason = f"Open conflict `{conf['conflict_id']}`" if conf else "Cascaded from upstream revision/conflict"
                     lines.append(
                         f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
-                        f"| **{vocab.label('claim_status', c['status'], lang='en')}** | {reason} |"
+                        f"| **{vocab.label('claim_status', c['status'], lang='en')}** (`{c['status']}`) | {reason} |"
                     )
                 lines.append("")
 
@@ -245,12 +352,13 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                         f"| {vocab.label('verification_status', b['verification_status'], lang='en')} | {b['config_version']} "
                         f"| `{b['manifest_sha256'][:12]}` |"
                     )
-            else:
+            elif not state.get("grouped_batches"):
                 lines.append("No recorded batches yet.")
             if unapproved_claims:
                 lines.append(f"\n> Note: **{len(unapproved_claims)}** recorded claim(s) remain Unapproved and are excluded from Section 3.")
             lines.append("")
 
+        lines.extend(grouped)
         lines.extend(["## 6. Planned Work & Pending Proposals", ""])
         if active_plans:
             for p in active_plans:
@@ -263,7 +371,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                          else "- No active or planned specs.")
         if pending_props:
             lines.append("")
-            lines.append(f"**{len(pending_props)}** pending proposal(s) awaiting human review (`lab review`):")
+            lines.append(f"**{len(pending_props)}** pending or deferred proposal(s) (`lab review`):")
             for pr in pending_props:
                 lines.append(
                     f"- `{pr['proposal_id']}` (v{pr['proposal_revision']} · {vocab.label('proposal_status', pr['status'], lang='en')}): "
@@ -307,14 +415,14 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
     if dev:
         lines.extend(_engineering_results(ledger, state, citable_claims, hold_claims, conflict_by_target, unapproved_claims))
     else:
-        lines.extend(["## 三、正式可引用结论（写作唯一准入区）", ""])
+        lines.extend(["## 三、正式可引用结论（本账本）", "", "本账本正式写作只可引用本区已核准结论。工件校验反映材料核验进度。另有独立授权的外部交付按其授权原件和范围判断，两者互不授予或撤销资格。", ""])
         if citable_claims:
             lines.extend([
                 "| 题池 | 对照/臂 | 指标 | 数值 | 证据版本 | 引用状态 | 解释边界 |",
                 "| --- | --- | --- | --- | --- | --- | --- |",
             ])
             for c in citable_claims:
-                status_zh = vocab.label("claim_status", c["status"])
+                status_zh = vocab.label("claim_status", c["status"]) + f" (`{c['status']}`)"
                 boundary = c["boundary_note"] or "正式主口径"
                 lines.append(
                     f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | **{c['value_text']}** "
@@ -336,7 +444,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                 reason = f"存在待裁决冲突 `{conf['conflict_id']}`" if conf else "受上游更正或争议级联影响，待终裁"
                 lines.append(
                     f"| {c['pool_id']} | {c['comparison_id']} | {c['metric_name']} | {c['value_text']} "
-                    f"| **{vocab.label('claim_status', c['status'])}** | {reason} |"
+                    f"| **{vocab.label('claim_status', c['status'])}** (`{c['status']}`) | {reason} |"
                 )
             lines.append("")
 
@@ -355,12 +463,13 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
                     f"| {vocab.label('verification_status', b['verification_status'])} | {b['config_version']} "
                     f"| `{b['manifest_sha256'][:12]}` |"
                 )
-        else:
+        elif not state.get("grouped_batches"):
             lines.append("尚无已入账实验批次。")
         if unapproved_claims:
             lines.append(f"\n> 提示：当前另有 **{len(unapproved_claims)}** 条已登记但处于「未核准」的指标，未进入上方正式可引用表。")
         lines.append("")
 
+    lines.extend(grouped)
     lines.extend(["## 六、待开展计划与待审事项", ""])
     if active_plans:
         for p in active_plans:
@@ -377,7 +486,7 @@ def render_08_current_status(ledger: ResearchLedger, *, include_discussions: boo
 
     if pending_props:
         lines.append("")
-        lines.append(f"当前待审队列有 **{len(pending_props)}** 条候选决策卡（使用 `lab review` 或审阅面板集中批复）：")
+        lines.append(f"待审或暂缓的提案共 **{len(pending_props)}** 条候选决策卡（使用 `lab review` 或审阅面板集中批复）：")
         for pr in pending_props:
             lines.append(
                 f"- `{pr['proposal_id']}`（v{pr['proposal_revision']} · {vocab.label('proposal_status', pr['status'])}）："

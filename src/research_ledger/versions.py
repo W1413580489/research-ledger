@@ -10,7 +10,7 @@ import urllib.request
 from importlib import metadata
 from pathlib import Path
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 PLUGIN_VERSION = VERSION.replace(".dev", "-dev.")
 REPO = "W1413580489/research-ledger"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -114,7 +114,7 @@ def doctor(configs=None, skills_dir=None, plugins=None, service_report=None):
         if info["skills"][name] != VERSION:
             issues.append("template_version:" + name)
         folder = (skills_dir or home / "skills") / name
-        if (folder / "SKILL.md").exists() or skills_dir:
+        if (folder / "SKILL.md").exists() or (skills_dir and name == "research-ledger"):
             item = _skill(folder / "SKILL.md", TEMPLATES / file)
             if name == "research-ledger":
                 item["references_match"] = all(
@@ -167,8 +167,10 @@ def doctor(configs=None, skills_dir=None, plugins=None, service_report=None):
                 flags = " ".join(args).replace("--mode=", "--mode ").split()
                 review = "--with-review" in flags or "review-only" in flags
                 entries.append({"transport": "stdio", "review": review})
-                if not review and "notes-only" not in flags:
-                    issues.append("review_not_enabled")
+                if "full" in flags and skills_dir:
+                    for skill in ("field-notes", "research-review"):
+                        if (skill == "field-notes" or review) and skill not in copies:
+                            issues.append("skill_differs:" + skill)
         except (OSError, ValueError):
             issues.append("configuration_unreadable")
     if not entries:
@@ -192,7 +194,7 @@ def doctor(configs=None, skills_dir=None, plugins=None, service_report=None):
                 (t["inputSchema"]["properties"] for t in tools if t["name"] == "review_timeline"), {}
             )
             for flag in ("grouped", "navigation", "history_preview", "handoff"):
-                if flag not in fields:
+                if flag not in fields and (not tools or fields or any(e["review"] is not False for e in entries)):
                     issues.append("missing_capability:" + flag)
         except (KeyError, TypeError, OSError, ValueError):
             issues.append("service_report_unreadable")

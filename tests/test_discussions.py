@@ -76,3 +76,35 @@ def test_no_agent_resolution_or_execution(ledger):
     state = ledger.fetch_all_state()
     assert state["discussions"][0]["confirmation"] == "confirmed"
     assert not any(state[k] for k in ("plans", "batches", "proposals", "decisions"))
+
+@pytest.mark.parametrize("profile", ["academic-research", "personal-dev"])
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_status_uses_one_filtered_snapshot(tmp_path, monkeypatch, profile, lang):
+    ledger = init_project(tmp_path / "archive", project_name="Snapshot", objective_summary="test",
+                          plan_summary="Original", profile_name=profile, lang=lang)
+    server = LedgerMCPServer(ledger, role_tokens={"blind": "blind_reviewer"})
+    server.call_tool("save_discussion", DATA)
+    full = ledger.fetch_all_state()
+    md = (ledger.root / ledger.profile.doc_by_id("08").filename).read_text("utf8")
+    queries = []
+    connect = ledger._connect
+
+    def traced_connection():
+        conn = connect()
+        conn.set_trace_callback(queries.append)
+        return conn
+
+    monkeypatch.setattr(ledger, "_connect", traced_connection)
+    status = server.call_tool("get_current_status")
+    assert status == {"meta": full["meta"], "ledger_seq": full["meta"]["ledger_seq"],
+                      "markdown_08": md, "discussions": full["discussions"]}
+    assert sum("FROM meta" in sql for sql in queries) == 1
+    assert sum("discussion_saved" in sql for sql in queries) == 1
+    for table in ("events", "failures", "decisions", "evidence", "history_entries"):
+        assert not any(f"SELECT * FROM {table} " in sql for sql in queries)
+    queries.clear()
+    blind = server.call_tool("get_current_status", auth_token="blind")
+    assert blind["discussions"] == []
+    assert DATA["summary"] not in blind["markdown_08"]
+    assert verify_generated_signature(blind["markdown_08"])[0]
+    assert not any("discussion_saved" in sql for sql in queries)

@@ -13,7 +13,7 @@ def timeline_group_schema() -> dict:
             "Optional for new runs with known membership. Use stable public labels, no paths or secrets. "
             "Group builds, regressions and device checks separately under a development goal, or group "
             "replicates by design under a research question. Give each run, retry and seed a distinct "
-            "batch_id. Call list_timeline_groups first. Reuse task_id + group_id, or pass task_title "
+            "batch_id. Use get_plan(include_groups=true) or list_timeline_groups. Reuse task_id + group_id, or pass task_title "
             "and optional group_title for server creation. For a new group under a task pass task_id and group_title. "
             "Omit the tag on same-manifest status updates. Legacy four-field inputs remain supported."
         ),

@@ -168,7 +168,15 @@ def install_pre_commit_hook(ledger: ResearchLedger) -> Path:
         "# Note: hard enforcement boundary is protected remote main branch CI (`lab merge-check`).\n"
         "python -m research_ledger.cli hook-pre-commit\n"
     )
-    hook_path.write_text(script, encoding="utf-8")
+    try:
+        with hook_path.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(script)
+    except FileExistsError:
+        if hook_path.is_symlink() or not hook_path.is_file() or hook_path.read_bytes() not in (
+            script.encode(), script.replace("\n", "\r\n").encode()
+        ):
+            raise
+        return hook_path
     try:
         hook_path.chmod(hook_path.stat().st_mode | stat.S_IEXEC)
     except OSError:

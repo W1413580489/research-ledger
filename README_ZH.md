@@ -14,7 +14,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [存量项目迁移指南](docs/MIGRATION.md) · [中英双语术语词典](docs/GLOSSARY.md)
+**核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [多客户端接入指南](docs/CLIENT_SETUP.md) · [存量项目迁移指南](docs/MIGRATION.md) · [中英双语术语词典](docs/GLOSSARY.md) · [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md)
 
 **扩展与插件**：[研究复盘](docs/RESEARCH_REVIEW.md) · [科研现场笔记](docs/FIELD_NOTES.md) · [分组与复用规则](docs/GROUPS.md) · [Codex 本地插件](plugins/codex/README.md) · [Agent 科研工作流](src/research_ledger/data/templates/references/workflow.md)
 
@@ -47,30 +47,20 @@
 
 ### 安装与接入
 
-已安装 [uv](https://docs.astral.sh/uv/) 时，按客户端选择一行执行。
+使用 Python 3.11+ 安装 [GitHub 发行版](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0)。在持久 Python 环境中执行第一行，再任选一条客户端命令。
 
 ```bash
-uvx --from research-ledger lab install codex --uv --lang zh
-uvx --from research-ledger lab install antigravity --uv --lang zh
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.7.0/research_ledger-0.7.0-py3-none-any.whl
+lab install codex --lang zh
+lab install antigravity --lang zh
 ```
 
-只需命令行工具和 MCP 服务时，使用 Python 3.11+ 从 [PyPI](https://pypi.org/project/research-ledger/) 安装。
+Codex 和 Antigravity 新装默认 core，需笔记和复盘时追加 --mode full。已有托管安装保留原模式，可用 lab upgrade codex --mode core 切换，Antigravity 替换客户端名即可。旧档案无需迁移。若 AGENTS.md 仍强制读完整时间线或逐项登记普通结果，可对照同模板新档案手动合并：复用一次状态响应核对身份和进度，历史按需查，普通回归保留批次、摘要与证据。保留自定义约束、权限和引用边界。
 
-```bash
-python -m pip install -U research-ledger
-```
-
-Claude Code、Cursor、TRAE 或任意通用 MCP 客户端可直接复制以下配置（`stdio` 多项目模式）：
+本次仅在 GitHub 发布。PyPI、uvx 与 MCP Registry 可能仍提供旧版。其他客户端使用已安装环境中的 research-ledger 命令，必要时指定完整路径。
 
 ```json
-{
-  "mcpServers": {
-    "research-ledger": {
-      "command": "uvx",
-      "args": ["research-ledger"]
-    }
-  }
-}
+{"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
 ```
 
 安装器会备份受管配置并检查插件。Codex 需要可用的 Codex CLI。重启客户端后再建档。[一行安装、升级、卸载与诊断](docs/INSTALL.md) · [正式发布包](https://github.com/W1413580489/research-ledger/releases/latest)
@@ -144,7 +134,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 ## 核心交互面板与可选扩展
 
-> **关于以下扩展**：Codex 本地插件与 Antigravity 全功能包默认已包含「研究复盘」与「科研现场笔记」；按需启用说明适用于单独配置 `research-ledger-mcp` 或模块化安装插件的用户。本文所有面板截图均使用合成数据。
+> **关于以下扩展**：Codex 与 Antigravity 的 full 安装默认已包含「研究复盘」与「科研现场笔记」；按需启用说明适用于单独配置 `research-ledger-mcp` 或模块化安装插件的用户。本文所有面板截图均使用合成数据。
 
 ### 1. 研究复盘工作台（Research Review · 严格只读）
 
@@ -202,12 +192,12 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 | 客户端 | 传输协议 | 一键配置 / 插件接入 | 面板查看与人工审批方式 |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install antigravity --uv --lang zh`（进阶/自定义：`lab setup-client antigravity ...`，或模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 只读；独立 `human_approver` HTTP 可审批）+ `lab review --gui` / `lab review` |
-| **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install codex --uv --lang zh`（进阶/离线：[本地插件](plugins/codex/README.md) `plugins/codex/build_local.py` 或 `lab setup-client codex`） | 插件支持 MCP Apps 只读查看待审卡；服务端 `403` 防护 + `lab review --gui` / `lab review` / Git PR |
-| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang zh --uv`（生成 `.codebuddy-plugin`、`marketplace.json`、`mcp-config.json` 与 Skill ZIP；CodeBuddy Web UI：`lab setup-client codebuddy --mode full --with-review`） | MCP Apps / 本机回环窗口 + `lab review --gui` / `lab review` |
-| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang zh --uv`（生成 `.trae-plugin`、`mcp-config.json` 与 Skill ZIP；TRAE IDE：`lab setup-client trae`） | 本机回环窗口 / MCP + `lab review --gui` / `lab review` / Git PR |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab install antigravity --uv --lang zh`（进阶/自定义：`lab setup-client antigravity ...`，或模块化插件：[核心](plugins/antigravity/research-ledger) / [现场笔记](plugins/antigravity/research-ledger-field-notes) / [研究复盘](plugins/antigravity/research-ledger-review)） | MCP Apps 侧边面板（Agent 只读；独立 `human_approver` HTTP 可审批）+ `lab review --gui` / `lab review` |
+| **OpenAI Codex（本地插件 / CLI）** | `stdio` / Streamable HTTP | `lab install codex --uv --lang zh`（进阶/离线：[本地插件](plugins/codex/README.md) `plugins/codex/build_local.py` 或 `lab setup-client codex`） | 插件支持 MCP Apps 只读查看待审卡；服务端 `403` 防护 + `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang zh`（生成 `.codebuddy-plugin`、`marketplace.json`、`mcp-config.json` 与 Skill ZIP；CodeBuddy Web UI：`lab setup-client codebuddy --mode full --with-review`） | MCP Apps / 本机回环窗口 + `lab review --gui` / `lab review` |
+| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang zh`（生成 `.trae-plugin`、`mcp-config.json` 与 Skill ZIP；TRAE IDE：`lab setup-client trae`） | 本机回环窗口 / MCP + `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness`（`cordis.patch.yml`） | `lab review --gui` / `lab review` / Git PR |
-| **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `uvx research-ledger`（见上方 `mcpServers` JSON）或 `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
+| **Claude Code / Cursor / 通用 MCP** | `stdio` / Streamable HTTP | `research-ledger`（见上方 `mcpServers` JSON）或 `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
 详细配置、凭据变量与多项目会话隔离矩阵见 [多客户端接入指南](docs/CLIENT_SETUP.md)。
 
@@ -242,7 +232,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 `00-项目愿景与范围.md` · `01-架构与技术选型.md` · `02-待开发迭代与设计.md` · `03-已完成迭代与测试验证.md` · `04-已知缺陷与避坑录.md` · `05-重要架构决策ADR.md` · `06-当前项目进度.md`（自动生成）。
 
-- **工程验证登记（`0.4.1+`）**：方案讨论用 `save_discussion` 接续；实际测试、回归与实机验证必须通过 `record_batch`（或本地清单配合 `lab reconcile`）登记批次，再用 `record_claim` 记录实测结果（含失败），无实测结果时记录中断与证据、绝不编造数值。
+- **工程验证登记**：每次运行用 record_batch 或 lab reconcile 保存批次、结果摘要和证据，含失败与中断。需要单列的重要结论用 record_claim。
 - **验证范围标注**：批次 `summary` 可附 `validation_scope`（多选：`automated`、`simulated`、`real_client`、`real_device`、`production`、`manual`）与 `validation_note`（覆盖范围与未测条件），两者不参与参数比较，也不代替工件校验或发布许可（缺失显示“未标注”）。旧工程档案升级后在已核对身份的账本运行 `lab render` 即可刷新 `06`。
 
 ---
@@ -263,6 +253,13 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 ---
 
+## 0.7.0 · 轻量接续与工程进度
+
+- 日常交接可用 get_current_status(view="brief")。一次响应即可核对项目身份、进度和讨论。同类已结束批次显示总数和最近编号，异常单列。默认 full 保留原顺序，compact 保留所有编号。
+- Codex 和 Antigravity 新装默认 core，笔记和复盘可用 --mode full 启用。托管升级沿用原模式，已有档案规则保持原样。
+- 工程任务展示最近验证说明，工件待校验与人工审批分开。普通回归保留批次、摘要和证据，关键结论单列。测试通过不授权发布。
+- 支持按需核查运行参数与证据变化，安装 Git 钩子时保护已有脚本。新增 TraeWork 和 WorkBuddy / CodeBuddy 自上传包生成入口。
+
 ## `0.6.1` 更新说明
 
 - **离线同步降级留痕与越权防线闭环**：`submit_outbox_event` 强制绑定认证角色 `actor`；普通角色上报的 `verified` 批次自动降级为 `pending_verify` 并留存 `client_claimed_verification_status`（不卡死离线队列）；`claim_recorded` 强制落库 `unapproved`；`failure_recorded` 在 `agent` 角色下强制 `uninvestigated`。
@@ -270,7 +267,6 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 - **非阻断口径漂移标红 + 晋升严卡**：正式方案下 `record_batch` / `record_claim` 不阻断探索与入账，自动标记 `drift_flags`（数据集/协议偏离或缺失、计划外指标）并在 `08` 表格轻提示；人工晋升无限制 `citable` 时阻断未决漂移（可先批版本切换，或改用 `citable_restricted` 写明边界）。
 - **`lab reconcile` 零子进程轻量环境快照**：本地与远程对账自动无子进程读取 OS、Python/`.venv/*.dist-info`、根 lockfile SHA-256 与 `.git/HEAD`，内容寻址去重存入 `.research-lab/environments/` 并在批次 `summary.environment_snapshot` 挂接紧凑摘要。
 - **`lab export` 审稿人交付三件套**：导出审阅包自动附带离线静态校验脚本 `verify.py`（强制 `python3 -I verify.py` 隔离校验）、透明缺口清单 `missing-information.md` 与轻量 `ro-crate-metadata.json`（RO-Crate 1.1），全部纳入 `REVIEW_PACK_MANIFEST.json` 哈希清单。
-- **多客户端自上传适配包（`lab bundle`）**：新增 `lab bundle traework` 与 `lab bundle workbuddy` / `codebuddy`，一键输出原生插件目录/压缩包（`.trae-plugin` / `.codebuddy-plugin` + `marketplace.json`）、独立 `mcp-config.json` 与 3 个可上传 Skill ZIP，不改写任何客户端私有配置。
 
 ---
 

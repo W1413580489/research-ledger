@@ -2,16 +2,22 @@
 
 Python 3.11+. Use one client command per host. Codex requires a CLI that supports `codex plugin`. Antigravity uses the standard user plugin directory.
 
+New Codex and Antigravity installs use core. Add --mode full for Field Notes and Research Review. Managed upgrades keep the installed mode unless explicitly changed. Existing archive rules are preserved. Compare AGENTS.md with a fresh archive of the same profile before merging any changes. Reuse one status response for identity and progress, consult history as needed, and keep custom protections.
+
+Codex 和 Antigravity 新装默认 core，需笔记和复盘时追加 --mode full。已有托管安装保留原模式，可用 lab upgrade codex --mode core 切换，Antigravity 替换客户端名即可。旧档案无需迁移。若 AGENTS.md 仍强制读完整时间线或逐项登记普通结果，可对照同模板新档案手动合并：复用一次状态响应核对身份和进度，历史按需查，普通回归保留批次、摘要与证据。保留自定义约束、权限和引用边界。
+
+Desktop kits and self-upload bundles retain all three skills. For a minimal manual configuration use lab setup-client with --mode core.
+
 ## GitHub release
 
 ```sh
-python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.6.0/research_ledger-0.6.0-py3-none-any.whl
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.7.0/research_ledger-0.7.0-py3-none-any.whl
 lab install codex --lang zh
 # or
 lab install antigravity --lang zh
 ```
 
-Use a persistent environment. The plugin references that interpreter. From source, replace the first command with `python -m pip install -U .`.
+Use a persistent environment. For 0.7.0 use the GitHub wheel above without --uv. PyPI and uvx may still serve a previous version. The plugin references that interpreter. From source, replace the first command with `python -m pip install -U .`.
 
 ## One command with uv · 从 PyPI 一行安装
 

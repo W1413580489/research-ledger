@@ -129,13 +129,15 @@ def group_events(conn):
     ).fetchall()
 
 
-def list_groups(ledger, plan_id, limit=10):
+def list_groups(ledger, plan_id, limit=10, *, include_plan=False):
     if not valid(plan_id) or type(limit) is not int or not 1 <= limit <= 50:
         raise ValidationError("Supply plan_id and limit 1..50")
     with ledger._tx() as conn:
         uuid = ledger._get_meta(conn, "project_uuid")
         cutoff = conn.execute("SELECT COALESCE(MAX(ledger_seq),0) FROM events").fetchone()[0]
         events = group_events(conn)
+        if include_plan:
+            plan = ledger._read_plan(conn, plan_id)
     rows, conflicts = directory(events, uuid, cutoff, plan_id)
     page = rows[:limit]
     academic = ledger.profile.profile_name == "academic-research"
@@ -151,7 +153,7 @@ def list_groups(ledger, plan_id, limit=10):
             hints.append([i, j])
             if len(hints) >= limit:
                 break
-    return dict(
+    result = dict(
         plan_id=plan_id,
         selected_seq=cutoff,
         has_more=len(rows) > limit,
@@ -160,6 +162,7 @@ def list_groups(ledger, plan_id, limit=10):
         conflict_count=len(conflicts),
         conflicts=conflicts[::-1][:limit],
     )
+    return dict(plan=plan, timeline_groups=result) if include_plan else result
 
 
 def _select(rows, tag, kind, now, generate):

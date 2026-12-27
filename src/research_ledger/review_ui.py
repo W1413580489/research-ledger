@@ -3481,14 +3481,14 @@ __PANEL_THEME__
     ].filter(Boolean).join("  ·  "), "muted");
     const stats = put(panel, "div", "", "tl-totals");
     for (const [label,count] of [[IS_EN ? "Runs" : "独立运行",info.run_count],
-      [IS_EN ? "Pending verification" : "待核验",info.pending_runs],
+      [IS_EN ? "Artifacts pending verification" : "工件待核验",info.pending_runs],
       [IS_EN ? "Ever failed or interrupted" : "曾异常或中断",info.exception_runs]]) {
       const cell = put(stats,"div","","tl-stat");
       put(cell,"span",label,"muted");
       put(cell,"b",count,count && stats.children.length === 3 ? "pill-danger" : "");
     }
-    put(panel,"div",IS_EN ? "Select a run to replay its latest record. Counts include the entire group." :
-      "选择运行可回放该次运行的最后一条记录。统计包含整组，历史异常保留。","muted");
+    put(panel,"div",IS_EN ? "Select a run to replay its latest record. Verification counts are not approval requests." :
+      "选择运行可回放该次运行的最后一条记录。工件待核验不等于待审批，运行结束不代表任务完成。","muted");
     timelinePage(panel,groups,(group,groupContainer) => {
       const section = put(groupContainer, "div", "", "tl-section");
       put(section, "strong", group.title);
@@ -3530,7 +3530,7 @@ __PANEL_THEME__
     const stats = [];
     if (!row.parent) stats.push(IS_EN ? data.groups.length + " groups" : data.groups.length + " 组");
     stats.push(IS_EN ? data.run_count + " runs" : data.run_count + " 次运行");
-    if (data.pending_runs) stats.push(IS_EN ? data.pending_runs + " pending" : data.pending_runs + " 待核验");
+    if (data.pending_runs) stats.push(IS_EN ? data.pending_runs + " awaiting verification" : data.pending_runs + " 工件待核验");
     line(stats.join(" · "));
     if (data.exception_runs) line(IS_EN ? data.exception_runs + " runs with exceptions" :
       data.exception_runs + " 次运行曾异常或中断", "tl-warning");
@@ -3773,7 +3773,7 @@ __PANEL_THEME__
               put(sum, "span", (IS_EN ? "⚠ " + g.exception_runs + " exc" : "⚠ 异常 " + g.exception_runs), "tl-hist-badge exc");
             }
             if (g.pending_runs > 0) {
-              put(sum, "span", (IS_EN ? g.pending_runs + " pending" : "待核验 " + g.pending_runs), "tl-hist-badge pend");
+              put(sum, "span", (IS_EN ? g.pending_runs + " awaiting verification" : "工件待核验 " + g.pending_runs), "tl-hist-badge");
             }
             if (uniqueReasons.length > 1 && g.reason) {
               put(d, "div", label(g.reason), "tl-hist-meta");

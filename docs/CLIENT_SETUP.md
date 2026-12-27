@@ -79,7 +79,7 @@ Antigravity automatically discovers native plugins placed under `~/.gemini/confi
 
 ## 2. OpenAI Codex CLI (`~/.codex/config.toml` or `.codex/config.toml`)
 
-For the [Codex local plugin](../plugins/codex/README.md), build from the same Python environment as the installed package. The plugin includes all three skills and the five workflow references. Use the full Antigravity bundle with `--multi-project --mode full --with-review` for the same tools. Avoid registering the same server twice.
+For the [Codex local plugin](../plugins/codex/README.md), build from the same Python environment as the installed package. Core includes the main skill and five references. To include all three skills use --mode full with the local builder. Use the full Antigravity bundle with `--multi-project --mode full --with-review` for the same tools. Avoid registering the same server twice.
 
 For a direct MCP connection, Codex natively reads `AGENTS.md` at the repository root. Generate the TOML snippet:
 

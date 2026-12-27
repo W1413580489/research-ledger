@@ -19,7 +19,7 @@ def test_antigravity_backup_and_unmanaged(isolated):
     cfg = json.loads((target / "mcp_config.json").read_text("utf8"))
     server = next(iter(cfg["mcpServers"].values()))
     assert "--multi-project" in server["args"] and "--root" not in server["args"]
-    assert len(list(target.glob("skills/*/SKILL.md"))) == 3
+    assert len(list(target.glob("skills/*/SKILL.md"))) == 1
     updated = inst.manage("upgrade", "antigravity")
     assert (Path(updated["backup"]) / "bundle/plugin.json").is_file()
     inst.manage("uninstall", "antigravity")
@@ -51,3 +51,24 @@ def test_codex_existing_market(isolated, monkeypatch):
         {"marketplaces": [{"name": "ledger-local", "root": str(isolated)}]}))
     with pytest.raises(RuntimeError, match="elsewhere"):
         inst.manage("install", "codex")
+
+
+@pytest.mark.parametrize("client", ["codex", "antigravity"])
+def test_mode_roundtrip(isolated, monkeypatch, client):
+    monkeypatch.setattr(inst, "_codex", lambda *a: '{"marketplaces":[]}')
+    for action, mode, expected in [
+        ("install", None, "core"), ("upgrade", "full", "full"),
+        ("upgrade", None, "full"), ("upgrade", "core", "core"),
+    ]:
+        folder = Path(inst.manage(action, client, mode=mode)["path"])
+        if client == "codex":
+            folder = folder / "plugins/research-ledger"
+        cfg = folder / (".mcp.json" if client == "codex" else "mcp_config.json")
+        entry, = json.loads(cfg.read_text("utf8"))["mcpServers"].values()
+        args = entry["args"]
+        assert args[args.index("--mode") + 1] == expected
+        assert ("--with-review" in args) == (expected == "full")
+        assert len(list(folder.glob("skills/*/SKILL.md"))) == (3 if expected == "full" else 1)
+        from research_ledger.versions import doctor
+        issues = doctor([cfg], folder / "skills")["issues"]
+        assert not any(x.startswith(("skill_differs:", "review_not_enabled")) for x in issues)

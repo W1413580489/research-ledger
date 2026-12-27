@@ -47,30 +47,20 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ### Install and connect
 
-With [uv](https://docs.astral.sh/uv/) installed, run the line for your client.
+Install the [GitHub release](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) in a persistent Python 3.11+ environment. Run the first line, then choose one client.
 
 ```bash
-uvx --from research-ledger lab install codex --uv
-uvx --from research-ledger lab install antigravity --uv
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.7.0/research_ledger-0.7.0-py3-none-any.whl
+lab install codex
+lab install antigravity
 ```
 
-For the CLI and MCP server alone, install from [PyPI](https://pypi.org/project/research-ledger/) with Python 3.11+.
+New Codex and Antigravity installs use core. Add --mode full for Field Notes and Research Review. Managed upgrades keep the installed mode unless explicitly changed. Existing archive rules are preserved. Compare AGENTS.md with a fresh archive of the same profile before merging any changes. Reuse one status response for identity and progress, consult history as needed, and keep custom protections.
 
-```bash
-python -m pip install -U research-ledger
-```
-
-For Claude Code, Cursor, TRAE, or any generic MCP client (`stdio`, multi-project):
+This release is available on GitHub. PyPI, uvx and MCP Registry may still serve earlier versions. Other clients can use the installed research-ledger executable by absolute path.
 
 ```json
-{
-  "mcpServers": {
-    "research-ledger": {
-      "command": "uvx",
-      "args": ["research-ledger"]
-    }
-  }
-}
+{"mcpServers":{"research-ledger":{"command":"research-ledger","args":[]}}}
 ```
 
 The installer backs up managed files and checks the plugin. Codex requires its CLI. Restart the client before creating an archive. [One-line setup, upgrades, removal and diagnostics](docs/INSTALL.md) · [Stable releases](https://github.com/W1413580489/research-ledger/releases/latest)
@@ -144,7 +134,7 @@ MCP also exposes `get_plan` / `draft_plan`; CLI includes `lab draft-plan`, `lab 
 
 ## Core Interactive Panels & Optional Extensions
 
-> **Note on extensions**: The Codex local plugin and full Antigravity bundle include both **Research Review** and **Field Notes** out of the box. The opt-in instructions below apply to standalone `research-ledger-mcp` setups or modular plugin installs. Panel screenshots use synthetic data.
+> **Note on extensions**: The full Codex and Antigravity bundles include both **Research Review** and **Field Notes** out of the box. The opt-in instructions below apply to standalone `research-ledger-mcp` setups or modular plugin installs. Panel screenshots use synthetic data.
 
 ### 1. Research Review Workbench (Strictly Read-Only)
 
@@ -202,12 +192,12 @@ This repository ships **Local `Skill` + Git Workflow** (`SKILL.md` + `AGENTS.md`
 
 | Client | Transport | Setup Command / Plugin | Panel View & Human Approval Surface |
 | --- | --- | --- | --- |
-| **Antigravity** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install antigravity --uv` (advanced / custom: `lab setup-client antigravity ...`, or modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
-| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | `uvx --from research-ledger lab install codex --uv` (advanced / offline: [Local plugin](plugins/codex/README.md) `plugins/codex/build_local.py` or `lab setup-client codex`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
-| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang en --uv` (generates `.codebuddy-plugin`, `marketplace.json`, `mcp-config.json`, and skill ZIPs; CodeBuddy Web UI: `lab setup-client codebuddy --mode full --with-review`) | MCP Apps / local browser window + `lab review --gui` / `lab review` |
-| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang en --uv` (generates `.trae-plugin`, `mcp-config.json`, and skill ZIPs; TRAE IDE: `lab setup-client trae`) | Local browser window / MCP + `lab review --gui` / `lab review` / Git PR |
+| **Antigravity** | `stdio` / Streamable HTTP | `lab install antigravity` (advanced / custom: `lab setup-client antigravity ...`, or modular plugins: [Core](plugins/antigravity/research-ledger) / [Field Notes](plugins/antigravity/research-ledger-field-notes) / [Research Review](plugins/antigravity/research-ledger-review)) | MCP Apps side-pane (read-only in agent sessions; approval unlocked only on `human_approver` HTTP channel) + `lab review --gui` / `lab review` |
+| **OpenAI Codex (Local Plugin / CLI)** | `stdio` / Streamable HTTP | `lab install codex` (advanced / offline: [Local plugin](plugins/codex/README.md) `plugins/codex/build_local.py` or `lab setup-client codex`) | Plugin renders read-only MCP Apps proposal cards; server-side `403` + `lab review --gui` / `lab review` / Git PR |
+| **WorkBuddy / CodeBuddy** | `stdio` / Streamable HTTP | `lab bundle workbuddy --out ./workbuddy-bundle --lang en` (generates `.codebuddy-plugin`, `marketplace.json`, `mcp-config.json`, and skill ZIPs; CodeBuddy Web UI: `lab setup-client codebuddy --mode full --with-review`) | MCP Apps / local browser window + `lab review --gui` / `lab review` |
+| **TraeWork / TRAE IDE** | `stdio` / Streamable HTTP | `lab bundle traework --out ./traework-bundle --lang en` (generates `.trae-plugin`, `mcp-config.json`, and skill ZIPs; TRAE IDE: `lab setup-client trae`) | Local browser window / MCP + `lab review --gui` / `lab review` / Git PR |
 | **DeepSeek Harness (`dsh`)** | `stdio` / Streamable HTTP | `lab setup-client deepseek-harness` (`cordis.patch.yml`) | `lab review --gui` / `lab review` / Git PR |
-| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `uvx research-ledger` (`mcpServers` JSON above) or `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
+| **Claude Code / Cursor / Any MCP** | `stdio` / Streamable HTTP | `research-ledger` (`mcpServers` JSON above) or `lab setup-client claude-code` / `cursor` / `generic` | `lab review --gui` / `lab review` / Git PR |
 
 See full configuration details, credential variables, and the multi-project session isolation matrix in [docs/CLIENT_SETUP.md](docs/CLIENT_SETUP.md).
 
@@ -242,7 +232,7 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 `00-vision-and-scope.md` · `01-architecture-and-stack.md` · `02-planned-iterations.md` · `03-completed-iterations.md` · `04-known-issues-and-pitfalls.md` · `05-architecture-decisions-adr.md` · `06-current-progress.md` *(auto-generated)*.
 
-- **Engineering validation records (`0.4.1+`)**: Reserve `save_discussion` for plans and consensus; record each actual test, regression, or device run via `record_batch` (or manifest + `lab reconcile`) and record observed outcomes (including failures) via `record_claim`. Preserve interruption evidence without inventing metrics.
+- **Engineering validation records**: Use record_batch or lab reconcile for each run, including failures, summaries and evidence. Use record_claim for key findings.
 - **Validation scope tagging**: Batch `summary` accepts optional `validation_scope` tags (`automated`, `simulated`, `real_client`, `real_device`, `production`, `manual`) and `validation_note` for coverage and limitations. Both are excluded from parameter comparisons and grant no approval (missing fields display as `Unspecified`). After upgrading, run `lab render` against the verified project to refresh `06`.
 
 ---
@@ -263,6 +253,13 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 
 ---
 
+## 0.7.0 · Lighter handoffs and engineering progress
+
+- Use get_current_status(view="brief") to check identity, progress and discussions in one response. Equivalent finished runs show a count and latest ID. Exceptions stay visible. The default full preserves order and compact retains every ID.
+- New Codex and Antigravity installs default to core. Choose --mode full for Field Notes and Research Review. Managed upgrades retain the current mode and existing archive rules stay intact.
+- Engineering progress shows recent validation notes and separates artifact checks from approval requests. Keep routine results with runs and evidence, and record key claims separately. Passing tests do not authorize release.
+- Check runtime parameters and evidence changes on demand. Hook installation preserves existing scripts. Generate self-upload bundles for TraeWork and WorkBuddy / CodeBuddy.
+
 ## What's New in `0.6.1`
 
 - **Offline Outbox Downgrade-with-Trace & Privilege Hardening**: `submit_outbox_event` enforces `actor=role`; agent-submitted `verified` batches automatically downgrade to `pending_verify` while preserving `client_claimed_verification_status` (without stalling offline sync queues); `claim_recorded` always projects as `unapproved`; `failure_recorded` defaults to `uninvestigated` for agent roles.
@@ -270,7 +267,6 @@ Switch with `--profile personal-dev --lang en` for a lightweight engineering ske
 - **Non-Blocking Drift Flags + Unrestricted `citable` Gate**: Under formal plans, `record_batch` and `record_claim` never block exploration or ingestion—instead emitting deterministic `drift_flags` (dataset/protocol mismatch or omission, unregistered metrics) with a compact indicator in `08`. Promoting a drifted batch to unrestricted `citable` is blocked until either a version switch is approved or `citable_restricted` with `boundary_note` is used.
 - **Zero-Subprocess Environment Snapshots in `lab reconcile`**: Reconciliation captures OS, Python/`.venv/*.dist-info`, root lockfile SHA-256s, and `.git/HEAD` directly from files with zero subprocesses, deduplicated under `.research-lab/environments/` and linked via compact `summary.environment_snapshot`.
 - **Reviewer Deliverables in `lab export`**: Exported review packs now bundle an isolated static integrity verifier `verify.py` (`python3 -I verify.py`), a transparent gap report `missing-information.md`, and lightweight RO-Crate 1.1 `ro-crate-metadata.json`, all hashed in `REVIEW_PACK_MANIFEST.json`.
-- **Self-Upload Desktop Bundles (`lab bundle`)**: Added `lab bundle traework` and `lab bundle workbuddy` / `codebuddy` to generate native plugin directories/ZIPs (`.trae-plugin` / `.codebuddy-plugin` + `marketplace.json`), standalone `mcp-config.json`, and three uploadable skill ZIPs without touching private client configs.
 
 ---
 

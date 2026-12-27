@@ -2,11 +2,11 @@
 
 ## 初始化或接续
 
-确认项目名、模板和空目标目录（或尚不存在的新目录），核实原工作区和绑定意愿。用户同意持久化后，用与本机 MCP 共用登记目录的配套 CLI 执行：
+仅补问缺失的项目名、科研或工程模板、空目录（可新建）及绑定范围。展示完整路径，非空工作区建议独立子目录。说明持久绑定会写 .research-ledger.json，沉默不代表同意。用户同意持久化后，用与本机 MCP 共用登记目录的配套 CLI 执行：
 
 `lab bind create --workspace "原工作区绝对路径" --ledger "目标目录绝对路径" --name "项目名" --profile academic-research --lang zh`
 
-工程版改用 personal-dev。自定义登记目录时把 --bindings-dir 放在 bind 后、create 前。目标和计划可用 --objective、--plan 提供，缺省为待补充占位，不代表用户已确定。随后从**原工作区**调用 binding_resume，核对返回的名称、ledger_id 与建档结果和 get_current_status 的 meta.project_uuid，再读科研 08 或工程 06 及 TIMELINE.md。已建档但绑定失败时保留目录，提示在面板关联已有档案，禁止重复初始化。远程服务、旧 CLI 或登记目录不一致时改由用户在面板完成。无会话和窗口且无匹配宿主工作区时不能声称 MCP 已接续。
+工程版改用 personal-dev。自定义登记目录时把 --bindings-dir 放在 bind 后、create 前。目标和计划可用 --objective、--plan 提供，缺省为待补充占位，不代表用户已确定。随后从**原工作区**调用 binding_resume，核对返回的名称、ledger_id 与建档结果和 get_current_status 的 meta.project_uuid，复用同一响应读取进度，按需查 TIMELINE.md。已建档但绑定失败时保留目录，提示在面板关联已有档案，禁止重复初始化。远程服务、旧 CLI 或登记目录不一致时改由用户在面板完成。无会话和窗口且无匹配宿主工作区时不能声称 MCP 已接续。
 
 用户明确要求独立本地建档时，先核查空目录，再用 `lab --root "新目录" init --name "名称" --objective "目标" --plan "初始计划" --profile academic-research --lang zh`，不绑定父工作区。仅当前会话不会写工作区关联，但档案本身仍保存在磁盘，同目录账本可被再次发现。
 
@@ -29,9 +29,9 @@
 ## 结论、对账和复盘
 
 - 仅登记可追溯的指标。每条结论对应一个已登记的批次，明确单位、分子分母与版本，读回 claim_id、threshold_notices 和冲突情况。没有可用指标的中断批次只记录状态及日志。
-- 本地写入后在授权范围内 lab reconcile，再 lab render。检查 get_current_status、review_experiments、list_evidence、review_timeline 和必要的 review_source。远程只有 MCP 时按接口读回，不声称已扫描本地文件。
+- 新清单在授权范围内对账，视图过期时再 lab render。核对批次、结论和证据，按缺项查 review_experiments、list_evidence 或 review_source。交接时核对当前进度，按需回查历史。远程只有 MCP 时按接口读回，不声称已扫描本地文件。
 - 用 list_pending_proposals 核对待审卡。用户要求正式交付时查看 lab export --help，按授权范围导出并核对内容，禁止自行外发。交接列出下一步及其前置条件。
 
 ## 首次登记前检查
 
-新运行登记前必须先查 list_timeline_groups(plan_id)。同数据和协议下优先在 summary.timeline_group 复用 task_id 和 group_id。新建只给标题，由服务端分配 ID。每次运行单独登记。同批次同清单更新状态、归属不明或旧服务不支持时省略标签。不得代替用户确认合并。 在计算清单摘要前合入标签，保留证据引用。没有执行就不登记批次，不为整理历史重传清单或伪造状态变化。
+可选分组规则见 tools.md。 在计算清单摘要前合入标签，保留证据引用。没有执行就不登记批次，不为整理历史重传清单或伪造状态变化。

@@ -144,7 +144,7 @@ def test_codex_and_antigravity_full_bundle_parity(tmp_path, monkeypatch):
     version = tomllib.loads((repo / "pyproject.toml").read_text("utf8"))["project"]["version"]
     builder = runpy.run_path(str(repo / "plugins/codex/build_local.py"))["build"]
     monkeypatch.setattr("shutil.which", lambda name: str(tmp_path / name))
-    builder(tmp_path / "market", lang="zh")
+    builder(tmp_path / "market", lang="zh", mode="full")
     codex = tmp_path / "market/plugins/research-ledger"
     ag = build_antigravity_plugin_bundle(tmp_path / "ag", mode="full", with_review=True, multi_project=True)
     manifests = [codex / ".codex-plugin/plugin.json", ag / "plugin.json",
@@ -164,3 +164,47 @@ def test_codex_and_antigravity_full_bundle_parity(tmp_path, monkeypatch):
         assert "--multi-project" in args and "--with-review" in args and "--root" not in args
         for flag, value in (("--transport", "stdio"), ("--mode", "full"), ("--lang", "zh")):
             assert args[args.index(flag) + 1] == value
+
+
+@pytest.mark.parametrize("dataset,protocol,metric,code", [
+    ("d", "p", "accuracy", 0), ("d", "p", None, 0), ("d2", "p", None, 2),
+    ("d", "p2", None, 2), ("d", "p", "unexpected", 2), ("d", None, None, 3),
+])
+def test_lint_declarations(archive, capsys, dataset, protocol, metric, code):
+    archive.upsert_draft_plan(plan_id="demo", title="Demo", dataset_ref="d",
+                              protocol_ref="p", thresholds={"accuracy": {"min": 0.5}})
+    before = archive.fetch_all_state()
+    args = ["--root", str(archive.root), "lint", "--plan-id", "demo", "--dataset-ref", dataset]
+    if protocol:
+        args += ["--protocol-ref", protocol]
+    if metric:
+        args += ["--metric-name", metric]
+    capsys.readouterr()
+    assert main(args) == code
+    report = json.loads(capsys.readouterr().out)
+    assert report["scope"] == "declared_inputs_only" and report["plan_status"] == "draft"
+    assert report["ledger_seq"] == before["meta"]["ledger_seq"] and report["checked_at"]
+    assert report["checks"]["metric_name"]["status"] == (
+        "not_applicable" if metric is None else "pass" if metric == "accuracy" else "fail")
+    assert report["checks"]["protocol_ref"]["status"] == (
+        "unknown" if protocol is None else "pass" if protocol == "p" else "fail")
+    assert archive.fetch_all_state() == before
+    if metric is None:
+        result = archive.record_batch(batch_id="sample", plan_id="demo", manifest_sha256="a" * 64,
+                                      execution_status="finished", verification_status="pending_verify",
+                                      dataset_ref=dataset, protocol_ref=protocol)
+        assert result.get("drift_flags", []) == report["drift_flags"]
+
+
+def test_lint_exploration_and_unknown(archive, capsys):
+    target = ["--root", str(archive.root), "lint", "--plan-id", "demo", "--dataset-ref", "new"]
+    assert main(target) == 3
+    assert archive.get_plan("demo") is None
+    archive.upsert_draft_plan(plan_id="demo", title="Demo", dataset_ref="old", is_exploratory=True)
+    capsys.readouterr()
+    assert main(target) == 2
+    assert json.loads(capsys.readouterr().out)["exploratory"] is True
+    result = archive.record_batch(batch_id="pilot", plan_id="demo", dataset_ref="new",
+                                  execution_status="finished", verification_status="pending_verify",
+                                  manifest_sha256="b" * 64)
+    assert "drift_flags" not in result

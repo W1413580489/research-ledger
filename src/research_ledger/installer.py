@@ -37,14 +37,14 @@ def _market(target):
     return False
 
 
-def _prepare(stage, client, lang, uv):
+def _prepare(stage, client, lang, uv, mode):
     codex = client == "codex"
     if codex:
-        build(stage, lang=lang, executable=sys.executable)
+        build(stage, mode=mode, lang=lang, executable=sys.executable)
         folder = stage / "plugins/research-ledger"
         config, manifest = folder / ".mcp.json", folder / ".codex-plugin/plugin.json"
     else:
-        folder = build_antigravity_plugin_bundle(stage, mode="full", with_review=True,
+        folder = build_antigravity_plugin_bundle(stage, mode=mode, with_review=mode == "full",
                                                  lang=lang, multi_project=True)
         config, manifest = folder / "mcp_config.json", folder / "plugin.json"
     doc = json.loads(config.read_text("utf8"))
@@ -66,7 +66,7 @@ def _prepare(stage, client, lang, uv):
     (stage / MARKER).write_text(client, "utf8")
 
 
-def manage(action, client, lang="en", uv=False):
+def manage(action, client, lang="en", uv=False, *, mode=None):
     codex = client == "codex"
     home = Path.home()
     base = home / ".research-ledger/clients" if codex else home / ".gemini/config/plugins"
@@ -79,6 +79,18 @@ def manage(action, client, lang="en", uv=False):
         raise RuntimeError(f"Unmanaged installation at {target}. Back it up and move it first.")
     if remove and not exists:
         return {"status": "absent"}
+    if not remove and mode is None:
+        mode = "core"
+        if exists:
+            config = target / ("plugins/research-ledger/.mcp.json" if codex else "mcp_config.json")
+            try:
+                server, = json.loads(config.read_text("utf8"))["mcpServers"].values()
+                args = server["args"]
+                mode = args[args.index("--mode") + 1]
+                if mode not in ("core", "full") or ("--with-review" in args) != (mode == "full"):
+                    raise ValueError()
+            except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
+                raise ValueError("Cannot infer installed mode. Specify --mode core or full.") from exc
     registered = codex and _market(target)
     if registered and not exists:
         raise RuntimeError("Existing marketplace is not managed by this installer.")
@@ -92,7 +104,7 @@ def manage(action, client, lang="en", uv=False):
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         stage = Path(tmp) / "new"
         if not remove:
-            _prepare(stage, client, lang, uv)
+            _prepare(stage, client, lang, uv, mode)
         if remove and registered:
             installed = json.loads(_codex("list", "--marketplace", MARKET, "--json"))["installed"]
             if any(i["pluginId"] == PLUGIN for i in installed):

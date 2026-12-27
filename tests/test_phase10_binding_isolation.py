@@ -465,7 +465,7 @@ def test_cli_bind_codex_multi_project_plugin_and_panel_js_smoke(tmp_path: Path) 
         spec.loader.exec_module(mod)
 
         out_multi = tmp_path / "market_multi"
-        mod.build(out_multi, root=proj_a, lang="zh", fixed_root=False, bindings_dir=bdir)
+        mod.build(out_multi, mode="full", root=proj_a, lang="zh", fixed_root=False, bindings_dir=bdir)
         plugin_dir = out_multi / "plugins" / "research-ledger"
         pjson = json.loads((plugin_dir / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
         assert pjson["skills"] == "./skills/"

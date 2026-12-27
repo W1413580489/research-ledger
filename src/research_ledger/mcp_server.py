@@ -48,7 +48,7 @@ from .mcp_apps import (
 )
 from .notes import FieldNotesStore, render_field_notes_html
 from .project import sync_append_only_projections
-from .render import render_08_current_status
+from .render import render_progress_snapshot
 from .vocab import DEFAULT_VOCAB
 
 PROTOCOL_VERSION = "2025-03-26"
@@ -869,6 +869,12 @@ class LedgerMCPServer:
         vocab = self.ledger.vocab if self.ledger is not None else DEFAULT_VOCAB
         # A multi-project server can list tools before the workspace is bound.
         engineering = self.ledger is None or self.ledger.profile.profile_name == "personal-dev"
+        def enum_hint(domain: str) -> str:
+            # The schema already supplies the machine-readable values in this order.
+            return "Enum order: " + " | ".join(
+                vocab.bilingual_label(domain, value) for value in vocab.allowed_values(domain)
+            )
+
         summary_fields = {"timeline_group": timeline_group_schema()}
         if engineering:
             summary_fields.update({
@@ -880,7 +886,7 @@ class LedgerMCPServer:
             })
         discussion_hint = (
             "In personal-dev use this only for plans and consensus. "
-            "Test evidence requires record_batch and record_claim. " if engineering else ""
+            "Use record_batch for tests and record_claim for key findings. " if engineering else ""
         )
         return [
             {
@@ -890,7 +896,10 @@ class LedgerMCPServer:
                     "Read current progress (personal-dev 06 or research 08), ledger sequence, conflicts and approved findings."
                     if engineering else "Read the single active progress view (08), ledger sequence, open conflicts, and citable claims."
                 ),
-                "inputSchema": {"type": "object", "properties": {}},
+                "inputSchema": {"type": "object", "properties": {
+                    "view": {"type": "string", "enum": ["full", "compact", "brief"], "default": "full",
+                             "description": "Brief for handoff: discussions in JSON only, sampled IDs for repeated finished runs. Compact keeps every ID. Full restores original order."}
+                }},
             },
             {
                 "name": "list_evidence",
@@ -925,7 +934,7 @@ class LedgerMCPServer:
                         "visibility": {
                             "type": "string",
                             "enum": vocab.allowed_values("evidence_visibility"),
-                            "description": " | ".join(vocab.bilingual_options("evidence_visibility")),
+                            "description": enum_hint("evidence_visibility"),
                         },
                         "content_base64": {"type": "string"},
                         "size_bytes": {"type": "integer"},
@@ -948,7 +957,8 @@ class LedgerMCPServer:
                 "title": "Read plan",
                 "description": "Read one plan with status, parent link and full draft fields. Returns null if absent.",
                 "inputSchema": {"type": "object", "required": ["plan_id"], "additionalProperties": False,
-                                "properties": {"plan_id": {"type": "string"}}},
+                                "properties": {"plan_id": {"type": "string"},
+                                               "include_groups": {"type": "boolean", "description": "Include list_timeline_groups snapshot."}}},
             },
             {
                 "name": "save_discussion",
@@ -995,7 +1005,7 @@ class LedgerMCPServer:
                 "title": "Record Batch",
                 "description": (
                     "Record batch execution and verification. In personal-dev every test, regression or device run must "
-                    "be recorded, including failures. Agents use pending_verify. Follow with record_claim for observed "
+                    "be recorded, including failures. Agents use pending_verify. Use record_claim for key "
                     "results. This does not grant citability or release approval."
                     if engineering else "Record batch execution & verification status (engineering status only; does not grant citability)."
                 ),
@@ -1008,12 +1018,12 @@ class LedgerMCPServer:
                         "execution_status": {
                             "type": "string",
                             "enum": vocab.allowed_values("execution_status"),
-                            "description": " | ".join(vocab.bilingual_options("execution_status")),
+                            "description": enum_hint("execution_status"),
                         },
                         "verification_status": {
                             "type": "string",
                             "enum": vocab.allowed_values("verification_status"),
-                            "description": " | ".join(vocab.bilingual_options("verification_status")),
+                            "description": enum_hint("verification_status"),
                         },
                         "manifest_sha256": {"type": "string"},
                         "config_version": {"type": "string"},
@@ -1032,7 +1042,7 @@ class LedgerMCPServer:
                 "title": "Record Claim",
                 "description": (
                     "Record a concrete claim by 5-tuple key (starts unapproved; conflicting value opens scoped conflict). "
-                    "In personal-dev register actual test outcomes after record_batch or reconcile. Map target, "
+                    "In personal-dev register key findings after record_batch or reconcile. Map target, "
                     "configuration and check to pool_id, comparison_id and metric_name. No invented metrics or release "
                     "approval."
                     if engineering else "Record a concrete claim by 5-tuple key (starts unapproved; conflicting value opens scoped conflict)."
@@ -1083,7 +1093,7 @@ class LedgerMCPServer:
                         "event_type": {
                             "type": "string",
                             "enum": vocab.allowed_values("gated_event_type"),
-                            "description": " | ".join(vocab.bilingual_options("gated_event_type")),
+                            "description": enum_hint("gated_event_type"),
                         },
                         "title": {"type": "string"},
                         "grant_scope": {"type": "string"},
@@ -1494,12 +1504,17 @@ class LedgerMCPServer:
             raise ValidationError(f"当前处于独立 notes-only 模式，未启用账本工具：{name}")
 
         if name == "get_current_status":
-            snap = active_ledger.get_meta_snapshot()
+            view = args.get("view", "full")
+            if view not in ("full", "compact", "brief"):
+                raise ValidationError("view must be full, compact or brief")
+            state = active_ledger.fetch_progress_state(include_discussions=role != "blind_reviewer")
             return {
-                "ledger_seq": snap["ledger_seq"],
-                "meta": snap,
-                "markdown_08": render_08_current_status(active_ledger, include_discussions=role != "blind_reviewer"),
-                "discussions": [] if role == "blind_reviewer" else active_ledger.list_discussions(),
+                "ledger_seq": state["meta"]["ledger_seq"],
+                "meta": state["meta"],
+                "markdown_08": render_progress_snapshot(
+                    active_ledger, state, compact=view == "compact", brief=view == "brief"
+                ),
+                "discussions": state["discussions"],
             }
 
         if name == "list_evidence":
@@ -1578,6 +1593,12 @@ class LedgerMCPServer:
             if not isinstance(plan_id, str) or not plan_id.strip():
                 raise ValidationError("plan_id is required")
             if name == "get_plan":
+                include_groups = args.get("include_groups", False)
+                if type(include_groups) is not bool:
+                    raise ValidationError("include_groups must be boolean")
+                if include_groups:
+                    from .group_directory import list_groups
+                    return list_groups(active_ledger, plan_id, include_plan=True)
                 return {"plan": active_ledger.get_plan(plan_id)}
             allowed = {"plan_id", "title", "dataset_ref", "protocol_ref", "thresholds",
                        "is_exploratory", "notes", "derived_from"}

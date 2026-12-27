@@ -1458,7 +1458,11 @@ class ResearchLedger:
     def get_plan(self, plan_id: str) -> dict[str, Any] | None:
         """Fetch one design without loading unrelated evidence and history."""
         with self._tx() as conn:
-            row = conn.execute("SELECT * FROM plans WHERE plan_id=?", (plan_id,)).fetchone()
+            return self._read_plan(conn, plan_id)
+
+    @staticmethod
+    def _read_plan(conn, plan_id):
+        row = conn.execute("SELECT * FROM plans WHERE plan_id=?", (plan_id,)).fetchone()
         if row is None:
             return None
         plan = dict(row)
@@ -2142,6 +2146,51 @@ class ResearchLedger:
                     missing=["boundary_note"],
                 )
 
+    def check_run_refs(self, plan_id: str, dataset_ref: str | None, protocol_ref: str | None,
+                       metric_name: str | None = None) -> dict[str, Any]:
+        """Compare declarations only. Never grant execution, verification or citation."""
+        with self._tx() as conn:
+            plan = self._read_plan(conn, plan_id)
+            meta = dict(conn.execute("SELECT key, value FROM meta"))
+            seq = conn.execute("SELECT COALESCE(MAX(ledger_seq),0) FROM events").fetchone()[0]
+            checked_at = utc_now()
+        checks = {}
+        flags = []
+        for field, actual, fallback in (("dataset_ref", dataset_ref, "active_dataset"),
+                                        ("protocol_ref", protocol_ref, "active_protocol")):
+            target = (plan or {}).get(field)
+            expected = target or meta.get(fallback) or None
+            status = "unknown"
+            if expected:
+                if not actual:
+                    flags.append(f"{field}_missing(expected:{expected})")
+                elif actual != expected:
+                    status = "fail"
+                    flags.append(f"{field}_mismatch({actual}!={expected})")
+                else:
+                    status = "pass"
+            checks[field] = dict(status=status, expected=expected, actual=actual,
+                                 source="plan" if target else fallback if expected else None)
+        metric_status = "not_applicable"
+        if metric_name is not None:
+            thresholds = (plan or {}).get("thresholds")
+            metric_status = "unknown"
+            if thresholds:
+                warning = self._metric_warning(metric_name, thresholds)
+                metric_status = "fail" if warning else "pass"
+                flags.extend(warning)
+        checks["metric_name"] = dict(status=metric_status, actual=metric_name, source="plan.thresholds")
+        return dict(plan_id=plan_id, plan_status=plan["status"] if plan else None,
+                    exploratory=bool(plan and plan["is_exploratory"]), ledger_seq=seq,
+                    project_uuid=meta.get("project_uuid"), checked_at=checked_at,
+                    scope="declared_inputs_only", checks=checks, drift_flags=flags)
+
+    @staticmethod
+    def _metric_warning(metric_name, thresholds):
+        if thresholds and metric_name not in thresholds:
+            return [f"unregistered_metric({metric_name} not in {sorted(thresholds.keys())})"]
+        return []
+
     def record_batch(
         self,
         *,
@@ -2171,27 +2220,8 @@ class ResearchLedger:
         if check_prerun:
             self.check_prerun_gate(dataset_ref=dataset_ref, protocol_ref=protocol_ref)
 
-        drift_flags: list[str] = []
-        with self._tx() as conn:
-            plan_row = conn.execute(
-                "SELECT is_exploratory, dataset_ref, protocol_ref FROM plans WHERE plan_id = ?",
-                (plan_id,),
-            ).fetchone()
-            meta_rows = {str(r["key"]): str(r["value"]) for r in conn.execute("SELECT key, value FROM meta").fetchall()}
-        is_exp = bool(plan_row and int(plan_row["is_exploratory"]) == 1)
-        if not is_exp:
-            expected_ds = (plan_row["dataset_ref"] if plan_row and plan_row["dataset_ref"] else None) or meta_rows.get("active_dataset") or ""
-            expected_proto = (plan_row["protocol_ref"] if plan_row and plan_row["protocol_ref"] else None) or meta_rows.get("active_protocol") or ""
-            if expected_ds:
-                if not dataset_ref:
-                    drift_flags.append(f"dataset_ref_missing(expected:{expected_ds})")
-                elif dataset_ref != expected_ds:
-                    drift_flags.append(f"dataset_ref_mismatch({dataset_ref}!={expected_ds})")
-            if expected_proto:
-                if not protocol_ref:
-                    drift_flags.append(f"protocol_ref_missing(expected:{expected_proto})")
-                elif protocol_ref != expected_proto:
-                    drift_flags.append(f"protocol_ref_mismatch({protocol_ref}!={expected_proto})")
+        report = self.check_run_refs(plan_id, dataset_ref, protocol_ref)
+        drift_flags = [] if report["exploratory"] else report["drift_flags"]
 
         merged_summary = dict(summary or {})
         if drift_flags:
@@ -2317,8 +2347,7 @@ class ResearchLedger:
         metric_drift: list[str] = []
         if plan_for_metric is not None and int(plan_for_metric["is_exploratory"]) == 0:
             th_dict = json.loads(plan_for_metric["thresholds_json"] or "{}")
-            if th_dict and metric_name not in th_dict:
-                metric_drift.append(f"unregistered_metric({metric_name} not in {sorted(th_dict.keys())})")
+            metric_drift = self._metric_warning(metric_name, th_dict)
         out = {**res, "claim_id": cid, "threshold_notices": threshold_notices}
         if metric_drift:
             out["drift_flags"] = metric_drift
@@ -2384,22 +2413,32 @@ class ResearchLedger:
             rows = conn.execute(sql + " ORDER BY ledger_seq", args)
             return self._get_meta(conn, "project_uuid"), [dict(row) for row in rows]
 
+    def fetch_progress_state(self, *, include_discussions: bool = True) -> dict[str, Any]:
+        """Load only the rows used by the current progress view, at one ledger sequence."""
+        with self._tx() as conn:
+            return self._progress_state(conn, include_discussions=include_discussions)
+
+    def _progress_state(self, conn: sqlite3.Connection, *, include_discussions: bool) -> dict[str, Any]:
+        meta = {str(r["key"]): str(r["value"]) for r in conn.execute("SELECT key, value FROM meta").fetchall()}
+        seq = int(conn.execute("SELECT COALESCE(MAX(ledger_seq), 0) AS s FROM events").fetchone()["s"])
+        meta["ledger_seq"] = seq
+        return {
+            "meta": meta,
+            "discussions": self._discussions(conn) if include_discussions else [],
+            "plans": [dict(r) for r in conn.execute("SELECT * FROM plans ORDER BY plan_id ASC").fetchall()],
+            "batches": [dict(r) for r in conn.execute("SELECT * FROM batches ORDER BY recorded_at ASC, batch_id ASC").fetchall()],
+            "claims": [dict(r) for r in conn.execute("SELECT * FROM claims ORDER BY pool_id, comparison_id, metric_name, claim_id").fetchall()],
+            "conflicts": [dict(r) for r in conn.execute("SELECT * FROM conflicts ORDER BY created_at ASC, conflict_id ASC").fetchall()],
+            "proposals": [dict(r) for r in conn.execute("SELECT * FROM proposals ORDER BY updated_at ASC, proposal_id ASC").fetchall()],
+        }
+
     def fetch_all_state(self) -> dict[str, Any]:
         with self._tx() as conn:
-            meta = {str(r["key"]): str(r["value"]) for r in conn.execute("SELECT key, value FROM meta").fetchall()}
-            seq = int(conn.execute("SELECT COALESCE(MAX(ledger_seq), 0) AS s FROM events").fetchone()["s"])
-            meta["ledger_seq"] = seq
             return {
-                "meta": meta,
-                "discussions": self._discussions(conn),
+                **self._progress_state(conn, include_discussions=True),
                 "events": [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY ledger_seq ASC").fetchall()],
-                "plans": [dict(r) for r in conn.execute("SELECT * FROM plans ORDER BY plan_id ASC").fetchall()],
-                "batches": [dict(r) for r in conn.execute("SELECT * FROM batches ORDER BY recorded_at ASC, batch_id ASC").fetchall()],
-                "claims": [dict(r) for r in conn.execute("SELECT * FROM claims ORDER BY pool_id, comparison_id, metric_name, claim_id").fetchall()],
                 "failures": [dict(r) for r in conn.execute("SELECT * FROM failures ORDER BY recorded_at ASC, failure_id ASC").fetchall()],
                 "decisions": [dict(r) for r in conn.execute("SELECT * FROM decisions ORDER BY recorded_at ASC, decision_id ASC").fetchall()],
-                "conflicts": [dict(r) for r in conn.execute("SELECT * FROM conflicts ORDER BY created_at ASC, conflict_id ASC").fetchall()],
                 "evidence": [dict(r) for r in conn.execute("SELECT * FROM evidence ORDER BY evidence_id ASC").fetchall()],
-                "proposals": [dict(r) for r in conn.execute("SELECT * FROM proposals ORDER BY updated_at ASC, proposal_id ASC").fetchall()],
                 "history_entries": [dict(r) for r in conn.execute("SELECT * FROM history_entries ORDER BY recorded_at ASC, entry_id ASC").fetchall()],
             }
