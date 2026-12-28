@@ -3,7 +3,7 @@ message: "Please cite the version of Research Ledger used in your study."
 title: Research Ledger
 authors:
   - name: Wong Ling
-version: 0.7.0
+version: 0.8.0
 license: MIT
 repository-code: https://github.com/W1413580489/research-ledger
 keywords:

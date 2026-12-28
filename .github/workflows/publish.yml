@@ -43,8 +43,8 @@ jobs:
           name: distributions
           path: dist/
   pypi:
-    # v0.7.0 is GitHub-only unless manually dispatched on the tag.
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/tags/v0.7.0'
+    # v0.7.0 and v0.8.0 are GitHub-only unless manually dispatched on the tag.
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/tags/v0.7.0' && github.ref != 'refs/tags/v0.8.0')
     needs: build
     runs-on: ubuntu-latest
     environment: pypi

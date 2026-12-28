@@ -24,6 +24,10 @@ lab call --help 列工具，--schema 只看定义。--input 接 UTF-8 JSON 文�
 ## MCP 与本地参数
 
 - 接续用 brief 可省略同类已结束批次的较早编号，讨论见 discussions。compact 保留编号，默认 full 保留原顺序。旧服务按其 schema 选择。
+- 异质历史用 get_current_status(view="window") 按新到旧分页，可传 plan_id。batch_page.global_attention 为全局需关注数，去掉计划筛选并传 attention_only=true 回查未结束、异常、校验问题与漂移。待校验数另列。工程任务总览见 full。
+- list_evidence(view="summary") 按证据 ID 升序返回可见项、完整哈希与可用性，单件详情用 list_evidence(evidence_id="实际编号")。两种分页均默认 10 条，limit 取 1–100，offset 从 0 开始，按 batch_page 或 page 的 next_offset 续读，null 结束。跨页 ledger_seq 改变时重新读取。
+- 本地公开清单可用 lab reconcile --readback 批次ID（可重复），仅处理 evidence/runs/同名批次/run_manifest.json，须带全局 --expect-project。按实际文件生成摘要和链接，清单不指定 manifest_sha256 或 evidence_uris，核验状态仅 pending_verify。读回执行、校验、漂移及逐件编号、哈希、可用性，核对源文件和已托管副本。只覆盖指定批次，不含结论、全局冲突和其他清单。不用于远端或 --summary。失败可能已部分写入，先检查再重试。
+- lab reconcile --summary 只精简回执，每类最多列 3 个编号。抽样不能代替完整核对，按需查证据与批次，重复对账不会重放上次回执。
 - 更新方案先读 get_plan，再完整提交允许的字段。省略可选设置会恢复默认值，派生关系创建后固定。不要回传服务端状态、版本、时间戳或 null。
 - 仅上传获授权的证据。公开可见须明确允许。大于 20 MiB 的本地文件默认只登记摘要，核对实际可读范围。
 - 批次指纹取真实清单，Agent 仅报 pending_verify。结论默认未核准。

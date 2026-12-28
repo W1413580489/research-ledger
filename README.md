@@ -36,10 +36,11 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ---
 
-## What's New in 0.7.0
+## 0.8.0 · Paged reads and batch readback
 
 - **Lighter default installs**: New Codex and Antigravity installs default to `--mode core`, keeping Field Notes and Research Review opt-in.
-- **Three progress views on demand**: `get_current_status` supports `full` (default), `compact`, and `brief`, letting one response check the UUID, progress, and `discussions` while leaving full history on demand.
+- **Progress views** — Use `brief` for repeated runs, `get_current_status(view="window")` for the latest ten and `attention_only=true` for alerts. Use the default `full` or `compact` for all IDs.
+- **Evidence and reconciliation** — Page through IDs and hashes with `list_evidence(view="summary")`. Ingest and check a named local public batch with `lab reconcile --readback BATCH_ID`. See [usage and limits](docs/READBACK.md).
 - **Runtime consistency checks (`lab lint`)**: Optionally capture resolved runtime parameters and environment at the point of use, then compare plan vs. manifest vs. observation offline (see [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md)).
 - **Clearer engineering progress (`06`)**: `personal-dev` separates finished runs, artifact verification counts, and pending approvals.
 
@@ -55,15 +56,15 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ### Step 1: Install and Connect a Client
 
-Install [research-ledger](https://pypi.org/project/research-ledger/) in a Python 3.11+ environment, then run the installer for your client:
+Install [research-ledger](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0) in a Python 3.11+ environment, then run the installer for your client:
 
 ```bash
-python -m pip install -U research-ledger
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
 lab install codex
 lab install antigravity
 ```
 
-> **Install notes**: New installs default to `--mode core`; add `--mode full` if you want Field Notes and Research Review enabled out of the box. If you use [uv](https://docs.astral.sh/uv/), you can also run `uvx --from research-ledger lab install antigravity --uv` (or `codex`). The installer backs up managed configs and checks plugins—restart your client before creating an archive. See [Install, Upgrades & Diagnostics](docs/INSTALL.md).
+> GitHub release only. PyPI, uvx and MCP Registry may serve earlier versions. New installs default to core. Add `--mode full` for notes and review. Restart the client after installation. See [installation](docs/INSTALL.md).
 
 <details>
 <summary>Other MCP clients / Upgrading from earlier versions</summary>
@@ -269,7 +270,7 @@ Excerpt from the generated `06` progress document with sample data: eight of nin
 
 ## Release Notes, Acceptance Suite & License
 
-- **Release notes**: [0.7.0 Lighter handoffs and engineering progress](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [All releases](https://github.com/W1413580489/research-ledger/releases)
+- **Release notes**: [0.8.0 Paged reads and batch readback](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0) · [All releases](https://github.com/W1413580489/research-ledger/releases)
 - **Automated acceptance suite**:
   ```bash
   pip install -e ".[dev]"

@@ -2432,6 +2432,53 @@ class ResearchLedger:
             "proposals": [dict(r) for r in conn.execute("SELECT * FROM proposals ORDER BY updated_at ASC, proposal_id ASC").fetchall()],
         }
 
+    def readback_snapshot(self, batch_ids):
+        """Read committed batch rows and public linked evidence at one sequence."""
+        batches, evidence = {}, {}
+        with self._tx() as conn:
+            seq = conn.execute("SELECT COALESCE(MAX(ledger_seq), 0) FROM events").fetchone()[0]
+            keys = list(batch_ids)
+            refs = set()
+            for start in range(0, len(keys), 500):
+                group = keys[start:start + 500]
+                params = ",".join("?" for _ in group)
+                for row in conn.execute(
+                    "SELECT batch_id, plan_id, execution_status, verification_status, config_version, "
+                    f"manifest_sha256, summary_json FROM batches WHERE batch_id IN ({params})", group,
+                ):
+                    batches[row["batch_id"]] = dict(row)
+                    summary = json.loads(row["summary_json"])
+                    links = summary.get("evidence_uris", []) if isinstance(summary, dict) else None
+                    if not isinstance(links, list) or not all(isinstance(uri, str) for uri in links):
+                        raise ValueError("Invalid stored evidence links")
+                    refs.update(uri.removeprefix("ev://") for uri in links)
+            if len(batches) != len(keys):
+                raise ValueError("Missing batch during readback")
+            ids = sorted(refs)
+            for start in range(0, len(ids), 500):
+                group = ids[start:start + 500]
+                params = ",".join("?" for _ in group)
+                for ev in conn.execute(
+                    "SELECT uri, evidence_id, logical_key, sha256, availability, store_rel_path FROM evidence "
+                    f"WHERE visibility='public' AND evidence_id IN ({params})", group,
+                ):
+                    evidence[ev["uri"]] = dict(ev)
+        return seq, batches, evidence
+
+    def visible_evidence_page(self, allowed, key, offset, limit):
+        """Filter before counting. Keep the count and page in a single snapshot."""
+        params = list(allowed)
+        where = "visibility IN (" + ",".join("?" for _ in params) + ")"
+        if key is not None:
+            where += " AND evidence_id = ?"
+            params.append(key)
+        with self._tx() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM evidence WHERE " + where, params).fetchone()[0]
+            rows = conn.execute("SELECT * FROM evidence WHERE " + where +
+                                " ORDER BY evidence_id LIMIT ? OFFSET ?", [*params, limit, offset])
+            seq = conn.execute("SELECT COALESCE(MAX(ledger_seq), 0) FROM events").fetchone()[0]
+            return seq, total, [dict(row) for row in rows]
+
     def fetch_all_state(self) -> dict[str, Any]:
         with self._tx() as conn:
             return {

@@ -212,6 +212,14 @@ def _compact_batches(state, lang, dev, *, brief=False):
 
 def render_progress_snapshot(ledger: ResearchLedger, state: dict[str, Any], *, compact: bool = False, brief: bool = False) -> str:
     """Render the same role-filtered snapshot returned to the caller."""
+    if "batch_page" in state:
+        page = state["batch_page"]
+        total, flagged = page["global_total"], page["global_attention"]
+        note = (f"Partial batch page. Global runs: {total}, attention: {flagged}. "
+                if ledger.profile.lang == "en" else f"仅列本页批次。全局 {total} 批，需关注 {flagged} 批。")
+        note += "attention_only=true / view=full"
+        page_state = dict(state, discussions=[], overview=[], grouped_batches=True)
+        return _render_progress(ledger, page_state, [note, ""])
     if ledger.profile.profile_name == "personal-dev":
         state = dict(state, overview=_engineering_overview(state, ledger.profile.lang))
     if brief:

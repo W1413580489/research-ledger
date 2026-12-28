@@ -334,6 +334,17 @@ class EvidenceStore:
         """Step 1 of read-only access: return directory & summary filtered by role visibility."""
         allowed = self._allowed_visibilities(role)
         rows = self.ledger.fetch_all_state()["evidence"]
+        return self._visible_items(rows, allowed)
+
+    def evidence_page(self, *, role, offset, limit, key, summary):
+        allowed = self._allowed_visibilities(role)
+        seq, total, rows = self.ledger.visible_evidence_page(allowed, key, offset, limit)
+        if summary:
+            fields = ("evidence_id", "sha256", "availability", "size_bytes", "version")
+            return seq, total, [{k: r[k] for k in fields} for r in rows]
+        return seq, total, self._visible_items(rows, allowed)
+
+    def _visible_items(self, rows, allowed):
         visible: list[dict[str, Any]] = []
         for r in rows:
             if r["visibility"] not in allowed:

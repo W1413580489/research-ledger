@@ -11,13 +11,13 @@ Desktop kits and self-upload bundles retain all three skills. For a minimal manu
 ## GitHub release
 
 ```sh
-python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.7.0/research_ledger-0.7.0-py3-none-any.whl
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
 lab install codex --lang zh
 # or
 lab install antigravity --lang zh
 ```
 
-Use a persistent environment. For 0.7.0 use the GitHub wheel above without --uv. PyPI and uvx may still serve a previous version. The plugin references that interpreter. From source, replace the first command with `python -m pip install -U .`.
+Use a persistent environment. For 0.8.0 use the GitHub wheel above without --uv. PyPI and uvx may still serve a previous version. The plugin references that interpreter. From source, replace the first command with `python -m pip install -U .`.
 
 ## One command with uv · 从 PyPI 一行安装
 

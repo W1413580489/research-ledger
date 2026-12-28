@@ -368,6 +368,9 @@ def build_parser() -> argparse.ArgumentParser:
         inputs.add_argument("--schema", action="store_true", help="Show parameters without executing the tool")
 
     s_rec = sub.add_parser("reconcile", help="Zero-LLM scan of evidence/runs/**/run_manifest.json (local or --remote)")
+    s_rec.add_argument("--readback", action="append", metavar="BATCH",
+                       help="Only reconcile named local evidence/runs/BATCH folders and check stored hashes. Repeatable.")
+    s_rec.add_argument("--summary", action="store_true", help="Return counts and up to three IDs per category")
     s_rec.add_argument("--remote", default=None, help="Remote Streamable HTTP MCP URL, e.g. http://host:8765/mcp")
     s_rec.add_argument("--token", default=None, help="Bearer token for remote reconcile (or RESEARCH_LEDGER_TOKEN)")
     s_rec.add_argument("--source-host", default=None, help="Logical source host name recorded for artifacts")
@@ -1204,12 +1207,27 @@ def main(argv: list[str] | None = None) -> int:
         _json_out({"appended": written, "views": {k: str(v) for k, v in views.items()}})
     elif args.command == "reconcile":
         remote_url = args.remote or os.environ.get("RESEARCH_LEDGER_REMOTE_URL")
+        if args.readback:
+            from .errors import LedgerError
+
+            if remote_url or args.summary or not args.expect_project:
+                _json_out({"error": "Local --readback requires --expect-project and excludes --remote and --summary"})
+                return 1
+            try:
+                result = reconcile_workspace(ledger, readback=args.readback, source_host=args.source_host)
+            except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:
+                message = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+                _json_out({"error": message, "warning": "Check for partial writes before retrying"})
+                return 1
+            _json_out(result)
+            return 0
         tok = None
         if remote_url:
             tok = args.token or os.environ.get("RESEARCH_LEDGER_TOKEN") or load_auth_tokens(ledger.root)["agent"]
         _json_out(
             reconcile_workspace(
                 ledger,
+                summary=args.summary,
                 remote_url=remote_url,
                 auth_token=tok,
                 source_host=args.source_host,

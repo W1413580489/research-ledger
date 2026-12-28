@@ -22,6 +22,7 @@ from .bindings import (
     inspect_ledger_dir,
     pick_local_folder,
 )
+from .paging import PAGE_FIELDS, batch_page, page_bounds, page_info
 from .db import ResearchLedger
 from .versions import VERSION
 from .timeline_groups import timeline_group_schema
@@ -897,15 +898,22 @@ class LedgerMCPServer:
                     if engineering else "Read the single active progress view (08), ledger sequence, open conflicts, and citable claims."
                 ),
                 "inputSchema": {"type": "object", "properties": {
-                    "view": {"type": "string", "enum": ["full", "compact", "brief"], "default": "full",
-                             "description": "Brief for handoff: discussions in JSON only, sampled IDs for repeated finished runs. Compact keeps every ID. Full restores original order."}
+                    "view": {"type": "string", "enum": ["full", "compact", "brief", "window"], "default": "full",
+                             "description": "Brief for handoff: discussions in JSON only, sampled IDs for repeated finished runs. Compact keeps every ID. Full restores original order. Window pages newest batches first (default 10). Filters only apply to window."},
+                    **PAGE_FIELDS,
+                    "plan_id": {"type": "string", "minLength": 1},
+                    "attention_only": {"type": "boolean", "description": "Non-finished, verification problems or drift."}
                 }},
             },
             {
                 "name": "list_evidence",
                 "title": "List Evidence",
-                "description": "List registered read-only evidence artifacts and precomputed summaries filtered by caller role visibility.",
-                "inputSchema": {"type": "object", "properties": {}},
+                "description": "List registered read-only evidence artifacts and precomputed summaries filtered by caller role visibility. Summary pages (default 10) return IDs, hashes and availability. Use evidence_id for details.",
+                "inputSchema": {"type": "object", "properties": {
+                    **PAGE_FIELDS,
+                    "view": {"type": "string", "enum": ["full", "summary"]},
+                    "evidence_id": {"type": "string", "minLength": 1},
+                }},
             },
             {
                 "name": "read_evidence_slice",
@@ -1505,10 +1513,16 @@ class LedgerMCPServer:
 
         if name == "get_current_status":
             view = args.get("view", "full")
-            if view not in ("full", "compact", "brief"):
-                raise ValidationError("view must be full, compact or brief")
+            if view not in ("full", "compact", "brief", "window"):
+                raise ValidationError("view must be full, compact, brief or window")
+            if view != "window" and args.keys() & {"limit", "offset", "attention_only", "plan_id"}:
+                raise ValidationError("Batch filters require view=window")
             state = active_ledger.fetch_progress_state(include_discussions=role != "blind_reviewer")
+            extra = {}
+            if view == "window":
+                state, extra["batch_page"] = batch_page(state, args)
             return {
+                **extra,
                 "ledger_seq": state["meta"]["ledger_seq"],
                 "meta": state["meta"],
                 "markdown_08": render_progress_snapshot(
@@ -1518,6 +1532,19 @@ class LedgerMCPServer:
             }
 
         if name == "list_evidence":
+            view = args.get("view", "full")
+            if view not in ("summary", "full"):
+                raise ValidationError("Expected full or summary")
+            if view == "summary" or args.keys() & {"offset", "limit", "evidence_id"}:
+                offset, limit = page_bounds(args)
+                key = args.get("evidence_id")
+                if "evidence_id" in args and (not isinstance(key, str) or not key.strip()):
+                    raise ValidationError("Expected a non-empty evidence_id")
+                seq, total, items = active_evidence.evidence_page(
+                    role=role, offset=offset, limit=limit, key=key, summary=view == "summary"
+                )
+                return {"role": role, "items": items, "ledger_seq": seq,
+                        "page": page_info(total, offset, limit)}
             return {"role": role, "items": active_evidence.list_evidence(role=role)}
 
         if name == "read_evidence_slice":

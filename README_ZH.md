@@ -36,10 +36,11 @@
 
 ---
 
-## 0.7.0 核心特性一览
+## 0.8.0 · 分页查询与批次读回
 
 - **默认轻量核心接入**：Codex 与 Antigravity 新装默认 `--mode core`，笔记与复盘按需开启，降低默认上下文负担。
-- **三档进度视图按需切换**：`get_current_status` 支持 `full`（默认）、`compact` 与 `brief`，同一次响应即可核对 UUID、进度与 `discussions`；历史明细按需下钻。
+- **按需读取**：同类批次用 `brief`，长历史查最近十批用 `get_current_status(view="window")`，查异常加 `attention_only=true`。全量核对用默认 `full`，保留全部编号也可用 `compact`。
+- **证据与对账**：`list_evidence(view="summary")` 分页列出编号与哈希。指定本地公开批次可用 `lab reconcile --readback BATCH_ID` 入账并读回。详见[使用边界](docs/READBACK.md)。
 - **运行时一致性检查（`lab lint`）**：可选在运行代码里落盘参数与环境观测，再离线核对「方案 vs 申报 vs 实测」，详见 [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md)。
 - **清晰分层的工程进度视图**：`personal-dev` 模板的 `06` 视图将运行结果、工件校验状态与待审决策分列呈现。
 
@@ -55,15 +56,15 @@
 
 ### 第 1 步：安装与接入客户端
 
-在 Python 3.11+ 环境中安装 [research-ledger](https://pypi.org/project/research-ledger/)，再按客户端执行对应安装命令：
+在 Python 3.11+ 环境中安装 [research-ledger](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0)，再按客户端执行对应安装命令：
 
 ```bash
-python -m pip install -U research-ledger
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
 lab install codex --lang zh
 lab install antigravity --lang zh
 ```
 
-> **安装说明**：新装默认 `--mode core`；如需同时启用现场笔记与研究复盘，请追加 `--mode full`。如已安装 [uv](https://docs.astral.sh/uv/)，也可直接用 `uvx --from research-ledger lab install antigravity --uv --lang zh`（Codex 替换客户端名）。安装器会自动备份受管配置并校验插件，完成后请重启客户端。详见 [安装、升级与诊断](docs/INSTALL.md)。
+> 本次仅在 GitHub 发布。PyPI、uvx 和 MCP Registry 可能仍提供旧版。新装默认 core，需要笔记和复盘时加 `--mode full`。安装后重启客户端。详见[安装与升级](docs/INSTALL.md)。
 
 <details>
 <summary>其他 MCP 客户端配置 / 从旧版升级说明</summary>
@@ -269,7 +270,7 @@ MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`�
 
 ## 版本说明、验收测试与许可证
 
-- **版本说明**：[0.7.0 轻量接续与工程进度](https://github.com/W1413580489/research-ledger/releases/tag/v0.7.0) · [历史版本](https://github.com/W1413580489/research-ledger/releases)
+- **版本说明**：[0.8.0 分页查询与批次读回](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0) · [历史版本](https://github.com/W1413580489/research-ledger/releases)
 - **自动化验收测试**：
   ```bash
   pip install -e ".[dev]"

@@ -88,7 +88,7 @@ def test_local_copies_and_remote_snapshot(tmp_path, monkeypatch):
     "tag,status",
     [
         ("v" + v.VERSION, "current"),
-        ("v0.7.1", "available"),
+        ("v0.8.1", "available"),
         ("v0.5.0", "ahead_of_stable"),
         ("v0.5.0-beta", "unknown"),
         ("bad", "unknown"),
