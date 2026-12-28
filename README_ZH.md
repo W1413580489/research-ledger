@@ -36,20 +36,6 @@
 
 ---
 
-## 0.8.0 · 分页查询与批次读回
-
-- **默认轻量核心接入**：Codex 与 Antigravity 新装默认 `--mode core`，笔记与复盘按需开启，降低默认上下文负担。
-- **按需读取**：同类批次用 `brief`，长历史查最近十批用 `get_current_status(view="window")`，查异常加 `attention_only=true`。全量核对用默认 `full`，保留全部编号也可用 `compact`。
-- **证据与对账**：`list_evidence(view="summary")` 分页列出编号与哈希。指定本地公开批次可用 `lab reconcile --readback BATCH_ID` 入账并读回。详见[使用边界](docs/READBACK.md)。
-- **运行时一致性检查（`lab lint`）**：可选在运行代码里落盘参数与环境观测，再离线核对「方案 vs 申报 vs 实测」，详见 [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md)。
-- **清晰分层的工程进度视图**：`personal-dev` 模板的 `06` 视图将运行结果、工件校验状态与待审决策分列呈现。
-
-![四次同类运行与一次中断在三种视图中的展示差异](docs/images/progress-views-zh.svg)
-
-*上图省略指纹等字段，完整状态与字段含义见 [双语术语词典](docs/GLOSSARY.md)。*
-
----
-
 ## 快速开始
 
 > 第一次使用？推荐先看 [5 分钟上手教程](docs/TUTORIAL_ZH.md)，按真实流程串完核心账本与可选扩展。
@@ -152,6 +138,20 @@ research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8
 MCP 配套支持 `get_plan` / `draft_plan`；CLI 配套支持 `lab draft-plan`、`lab record-batch`、`lab record-claim`、`lab call` 与 `lab bind`。
 
 </details>
+
+---
+
+## 0.8.0 · 分页查询与批次读回
+
+- **默认轻量核心接入**：Codex 与 Antigravity 新装默认 `--mode core`，笔记与复盘按需开启，降低默认上下文负担。
+- **按需读取**：同类批次用 `brief`，长历史查最近十批用 `get_current_status(view="window")`，查异常加 `attention_only=true`。全量核对用默认 `full`，保留全部编号也可用 `compact`。
+- **证据与对账**：`list_evidence(view="summary")` 分页列出编号与哈希。指定本地公开批次可用 `lab reconcile --readback BATCH_ID` 入账并读回。详见[使用边界](docs/READBACK.md)。
+- **运行时一致性检查（`lab lint`）**：可选在运行代码里落盘参数与环境观测，再离线核对「方案 vs 申报 vs 实测」，详见 [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md)。
+- **清晰分层的工程进度视图**：`personal-dev` 模板的 `06` 视图将运行结果、工件校验状态与待审决策分列呈现。
+
+![四次同类运行与一次中断在三种视图中的展示差异](docs/images/progress-views-zh.svg)
+
+*上图省略指纹等字段，完整状态与字段含义见 [双语术语词典](docs/GLOSSARY.md)。*
 
 ---
 

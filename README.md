@@ -36,20 +36,6 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ---
 
-## 0.8.0 · Paged reads and batch readback
-
-- **Lighter default installs**: New Codex and Antigravity installs default to `--mode core`, keeping Field Notes and Research Review opt-in.
-- **Progress views** — Use `brief` for repeated runs, `get_current_status(view="window")` for the latest ten and `attention_only=true` for alerts. Use the default `full` or `compact` for all IDs.
-- **Evidence and reconciliation** — Page through IDs and hashes with `list_evidence(view="summary")`. Ingest and check a named local public batch with `lab reconcile --readback BATCH_ID`. See [usage and limits](docs/READBACK.md).
-- **Runtime consistency checks (`lab lint`)**: Optionally capture resolved runtime parameters and environment at the point of use, then compare plan vs. manifest vs. observation offline (see [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md)).
-- **Clearer engineering progress (`06`)**: `personal-dev` separates finished runs, artifact verification counts, and pending approvals.
-
-![Three views of four equivalent runs and one interruption](docs/images/progress-views-en.svg)
-
-*The illustration omits fingerprints and other fields. See the [Bilingual Glossary](docs/GLOSSARY.md) for complete definitions.*
-
----
-
 ## Quick Start
 
 > New to Research Ledger? Follow the [5-Minute Tutorial](docs/TUTORIAL.md) for a step-by-step walkthrough of both the core ledger and optional extensions.
@@ -152,6 +138,20 @@ research-ledger-mcp --root ./my-study --transport http --host 127.0.0.1 --port 8
 MCP also exposes `get_plan` / `draft_plan`; CLI includes `lab draft-plan`, `lab record-batch`, `lab record-claim`, `lab call`, and `lab bind`.
 
 </details>
+
+---
+
+## 0.8.0 · Paged reads and batch readback
+
+- **Lighter default installs**: New Codex and Antigravity installs default to `--mode core`, keeping Field Notes and Research Review opt-in.
+- **Progress views** — Use `brief` for repeated runs, `get_current_status(view="window")` for the latest ten and `attention_only=true` for alerts. Use the default `full` or `compact` for all IDs.
+- **Evidence and reconciliation** — Page through IDs and hashes with `list_evidence(view="summary")`. Ingest and check a named local public batch with `lab reconcile --readback BATCH_ID`. See [usage and limits](docs/READBACK.md).
+- **Runtime consistency checks (`lab lint`)**: Optionally capture resolved runtime parameters and environment at the point of use, then compare plan vs. manifest vs. observation offline (see [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md)).
+- **Clearer engineering progress (`06`)**: `personal-dev` separates finished runs, artifact verification counts, and pending approvals.
+
+![Three views of four equivalent runs and one interruption](docs/images/progress-views-en.svg)
+
+*The illustration omits fingerprints and other fields. See the [Bilingual Glossary](docs/GLOSSARY.md) for complete definitions.*
 
 ---
 
