@@ -14,9 +14,9 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [安装与诊断](docs/INSTALL.md) · [多客户端接入](docs/CLIENT_SETUP.md) · [存量项目迁移](docs/MIGRATION.md) · [双语术语词典](docs/GLOSSARY.md)
+**核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [完整科研实践](docs/RESEARCH_WALKTHROUGH_ZH.md) · [设计理念与演进](docs/DESIGN_PHILOSOPHY_ZH.md) · [工程验证与基准](docs/BENCHMARKS_ZH.md) · [安装与诊断](docs/INSTALL.md)
 
-**扩展与进阶**：[研究复盘](docs/RESEARCH_REVIEW.md) · [科研现场笔记](docs/FIELD_NOTES.md) · [分组与复用](docs/GROUPS.md) · [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md) · [Agent 工作流](src/research_ledger/data/templates/references/workflow.md)
+**扩展与进阶**：[多客户端接入](docs/CLIENT_SETUP.md) · [存量项目迁移](docs/MIGRATION.md) · [双语术语词典](docs/GLOSSARY.md) · [研究复盘](docs/RESEARCH_REVIEW.md) · [科研现场笔记](docs/FIELD_NOTES.md) · [分组与复用](docs/GROUPS.md) · [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md) · [Agent 工作流](src/research_ledger/data/templates/references/workflow.md)
 
 </div>
 
@@ -33,6 +33,13 @@
 - **工程验证同样适用**：用 `--profile personal-dev` 在同一套引擎下区分运行结果、工件校验与需要人工决定的事项。
 
 ![从方案到人工裁决的五个环节](docs/images/lifecycle-flow-zh.svg)
+
+| 我想了解…… | 推荐阅读 |
+| --- | --- |
+| 如何快速安装并跑通最短闭环 | [5 分钟上手教程](docs/TUTORIAL_ZH.md) |
+| 如何在完整跨会话科研项目中使用 | [完整科研实践教程](docs/RESEARCH_WALKTHROUGH_ZH.md) · [零 GPU 可运行示例](examples/research-walkthrough/README_ZH.md) |
+| 相比直接用 AI 维护 Markdown 有何差异 | [设计理念与演进脉络](docs/DESIGN_PHILOSOPHY_ZH.md) |
+| 有哪些可公开复现的工程基准与已知局限 | [工程验证与离线性能基准](docs/BENCHMARKS_ZH.md) |
 
 ---
 

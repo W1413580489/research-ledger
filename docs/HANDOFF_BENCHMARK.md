@@ -1,5 +1,7 @@
 # 交接摘要响应测量
 
+> 完整 0.8.0 离线基准汇总（含静态规则演进、历史分页伸缩、证据对账与九场景端到端对照）请见 [工程验证与性能基准报告](BENCHMARKS_ZH.md) / [Engineering Benchmarks (EN)](BENCHMARKS.md)。
+
 Windows、Python 3.12.7、tiktoken 0.14.0、o200k_base。开发版一次本地合成测试。按同一档案、同一序号、相同 agent 权限比较 `review_timeline` 的四种请求。没有访问真实项目或调用大模型。
 
 | 样本 | 请求 | 文本字节 | 文本 token | JSON-RPC 字节 | JSON-RPC token |

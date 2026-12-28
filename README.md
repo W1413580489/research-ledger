@@ -14,9 +14,9 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Install & Diagnostics](docs/INSTALL.md) · [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md)
+**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Research Walkthrough](docs/RESEARCH_WALKTHROUGH.md) · [Design & Evolution](docs/DESIGN_PHILOSOPHY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Install & Diagnostics](docs/INSTALL.md)
 
-**Extensions & Advanced**: [Research Review](docs/RESEARCH_REVIEW.md) · [Field Notes](docs/FIELD_NOTES.md) · [Groups & Reuse](docs/GROUPS.md) · [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
+**Extensions & Advanced**: [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Research Review](docs/RESEARCH_REVIEW.md) · [Field Notes](docs/FIELD_NOTES.md) · [Groups & Reuse](docs/GROUPS.md) · [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
 
 </div>
 
@@ -33,6 +33,13 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 - **Track engineering validation** with `--profile personal-dev` on the same engine, separating run outcomes, artifact checks, and human decisions.
 
 ![From experiment design to a human citation decision](docs/images/lifecycle-flow-en.svg)
+
+| What would you like to explore? | Recommended guide |
+| --- | --- |
+| Quick install and minimal workflow | [5-Minute Tutorial](docs/TUTORIAL.md) |
+| Full multi-session research lifecycle | [End-to-End Research Walkthrough](docs/RESEARCH_WALKTHROUGH.md) · [Zero-GPU Runnable Example](examples/research-walkthrough/README.md) |
+| Why move beyond agent-maintained Markdown | [Design Philosophy & Evolution](docs/DESIGN_PHILOSOPHY.md) |
+| Reproducible offline benchmarks & open questions | [Engineering Verification & Benchmarks](docs/BENCHMARKS.md) |
 
 ---
 

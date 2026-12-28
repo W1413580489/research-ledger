@@ -1,18 +1,10 @@
 # Research Ledger 5 分钟上手教程
 
-> 这是一份**面向真实科研/开发一天流程**的极简教程，带你用 5 分钟串完：**核心科研账本（必选主线）** + **科研现场笔记 Field Notes（按需可选扩展）**。
+> 这是一份**面向快速安装与最短闭环**的入门教程，带你用 5 分钟串完：**核心科研账本（必选主线）** + **科研现场笔记 Field Notes（按需可选扩展）**。
+>
+> 想通过一个完整的跨会话科研案例（含基线冻结、失败留痕、数据集漂移拦截与论文引用核查）深入学习？请直接阅读 **[完整科研实践教程（草莓叶片病害识别案例）](RESEARCH_WALKTHROUGH_ZH.md)**。
 
 ---
-
-> 开发分支可先用 `lab --root ./my-study call review_timeline --schema` 确认支持 grouped，再按[分组示例](RESEARCH_REVIEW.md#grouped-timeline-index)查询。旧版沿用原回放，不需要重新建档。复盘面板默认按任务展示，展开任务和验证组后可选择一次运行。输入批次名、日期或 #序号可定位原记录。统计数字覆盖完整分组。选择「全部记录」按原序号查看。
-
-先用 `lab --root ./my-study call record_batch --schema` 查看 `summary` 是否支持 `timeline_group`。工程按开发目标建任务，构建、回归、实机各用一组。科研按研究问题建任务，组对应实验设计。不同随机种子、重复实验和重试各用独立的 `batch_id`，保留各自配置、状态、版本和证据。 登记前先按计划[查询和复用分组](GROUPS.md)，新建时由服务端分配 ID。
-
-旧批次可在[历史整理预览](RESEARCH_REVIEW.md#history-preview)中核对候选，关联和撤销由用户在本地确认。
-
-开发版可用 `lab version` 查看实际加载版本，用 `lab doctor` 离线检查。仅在需要联网核对稳定版时执行 `lab update --check`。[升级与回退](CLIENT_SETUP.md#offline-diagnostics)
-
-在复盘时间线选择[交接摘要](RESEARCH_REVIEW.md#task-handoff)，查看任务时间范围、仍需处理的问题和证据。文本客户端可单独请求 `review_timeline({"handoff":true})`。
 
 ## 0. 安装与建档
 
@@ -163,6 +155,14 @@ lab --root ./my-study export --out ./review-pack --mode formal --visibility publ
   ```
 
 > **安全隔离保证**：`notes/` 目录永远不会混入 `08-当前研究进度.md`、`TIMELINE.md` 和 `lab export --mode formal` 正式审阅包；盲核角色（`blind_reviewer`）无权读写。
+
+---
+
+## 进阶提示：分组、交接摘要与离线诊断
+
+- **任务与验证组复用**：登记批次前可通过 `lab --root ./my-study call record_batch --schema` 确认 `summary.timeline_group` 支持；工程按开发目标分任务、科研按研究问题分任务，不同随机种子与重试保留独立 `batch_id`，登记前先按计划[查询并复用分组](GROUPS.md)。旧批次可在[历史整理预览](RESEARCH_REVIEW.md#history-preview)核对候选并由用户本地确认或撤销。
+- **交接摘要与分组回放**：在复盘时间线中可选择[交接摘要](RESEARCH_REVIEW.md#task-handoff)（文本客户端调用 `review_timeline({"handoff":true})`）或[分组索引](RESEARCH_REVIEW.md#grouped-timeline-index)（先用 `--schema` 确认支持 `grouped`）。
+- **版本与离线诊断**：使用 `lab version` 查看当前加载版本，使用 `lab doctor` 做离线检查；仅在需要联网核对稳定版时执行 `lab update --check`（详见[升级与回退](CLIENT_SETUP.md#offline-diagnostics)）。
 
 ---
 

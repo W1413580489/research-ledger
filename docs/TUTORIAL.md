@@ -1,18 +1,10 @@
 # Research Ledger — 5-Minute Tutorial
 
-> A practical, scenario-driven walkthrough covering a real day of multi-agent work: **Part 1: Core Research Ledger** and **Part 2: Optional Field Notes Extension**.
+> A concise quickstart covering installation and a minimal end-to-end loop: **Part 1: Core Research Ledger** and **Part 2: Optional Field Notes Extension**.
+>
+> Looking for a full multi-session scientific case study (baseline freezing, failure preservation, dataset-drift interception, and manuscript citation auditing)? Continue with the **[End-to-End Research Walkthrough](RESEARCH_WALKTHROUGH.md)**.
 
 ---
-
-> On development builds, check `lab --root ./my-study call review_timeline --schema` for grouped support before using the [grouped index](RESEARCH_REVIEW.md#grouped-timeline-index). In the panel, expand Tasks or Groups, search by batch, date or #sequence and select a run to replay. Counts cover the entire group. All events restores the original timeline. Older versions retain normal replay. Do not reinitialize an archive.
-
-Check `lab --root ./my-study call record_batch --schema` for `summary.timeline_group`. For a development goal, separate builds, regressions and device checks into groups. For a research question, group by experimental design. Use a fresh `batch_id` for each seed, replicate and retry, with its own configuration, status, versions and evidence. Before recording, [look up and reuse groups](GROUPS.md) by plan. The server assigns new IDs.
-
-Use [History preview](RESEARCH_REVIEW.md#history-preview) for older runs. Linking and undo require local confirmation.
-
-Development builds support `lab version` and offline `lab doctor`. Only `lab update --check` queries GitHub. [Upgrade and rollback](CLIENT_SETUP.md#offline-diagnostics)
-
-Open [Handoff](RESEARCH_REVIEW.md#task-handoff) on the timeline for task dates, outstanding issues and evidence. Text clients can request `review_timeline({"handoff":true})` separately.
 
 ## 0. Installation and setup
 
@@ -162,6 +154,14 @@ Every path writes to `notes/<bucket>/*.md`, pins the active `ledger_seq` & Git b
   ```
 
 > **Strict Isolation**: `notes/` never enters `08-current-progress.md`, `TIMELINE.md`, or `lab export --mode formal`, and is blocked (`403`) for `blind_reviewer`.
+
+---
+
+## Advanced Tips: Grouping, Handoff Summaries, and Diagnostics
+
+- **Task and validation group reuse**: Check `lab --root ./my-study call record_batch --schema` for `summary.timeline_group`. Group engineering runs by goal and research runs by experimental design while keeping a fresh `batch_id` for each seed, replicate, or retry; [look up and reuse groups](GROUPS.md) before recording. For legacy batches, review candidates in [History preview](RESEARCH_REVIEW.md#history-preview) with local human confirmation or undo.
+- **Handoff & grouped timeline views**: Open [Handoff](RESEARCH_REVIEW.md#task-handoff) in the panel (or call `review_timeline({"handoff":true})`), or check `--schema` for the [grouped index](RESEARCH_REVIEW.md#grouped-timeline-index).
+- **Offline diagnostics**: Run `lab version` and offline `lab doctor`; only `lab update --check` queries GitHub ([Upgrade and rollback](CLIENT_SETUP.md#offline-diagnostics)).
 
 ---
 
