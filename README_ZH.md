@@ -42,15 +42,29 @@
 
 ### 第 1 步：安装与接入客户端
 
-在 Python 3.11+ 环境中安装 [research-ledger](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0)，再按客户端执行对应安装命令：
+**[下载 GitHub 最新正式版](https://github.com/W1413580489/research-ledger/releases/latest)**
+
+使用 Python 3.11 或更高版本。以下命令直接从 GitHub 安装 **0.8.0**，无需先从 PyPI 安装。
 
 ```bash
 python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
+```
+
+运行 `lab version`，确认版本为 `0.8.0`，然后**只执行所用客户端对应的命令**。
+
+**Codex**
+
+```bash
 lab install codex --lang zh
+```
+
+**Antigravity**
+
+```bash
 lab install antigravity --lang zh
 ```
 
-> 本次仅在 GitHub 发布。PyPI、uvx 和 MCP Registry 可能仍提供旧版。新装默认 core，需要笔记和复盘时加 `--mode full`。安装后重启客户端。详见[安装与升级](docs/INSTALL.md)。
+> 新装默认使用核心模式。需要现场笔记和研究复盘时，在客户端安装命令末尾加 `--mode full`。安装后重启客户端。详见[安装与升级](docs/INSTALL.md)。
 
 <details>
 <summary>其他 MCP 客户端配置 / 从旧版升级说明</summary>

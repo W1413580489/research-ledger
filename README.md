@@ -42,15 +42,29 @@ A baseline may use an older test set. A rerun may cover only a subset. Before co
 
 ### Step 1: Install and Connect a Client
 
-Install [research-ledger](https://github.com/W1413580489/research-ledger/releases/tag/v0.8.0) in a Python 3.11+ environment, then run the installer for your client:
+**[Download the latest release on GitHub](https://github.com/W1413580489/research-ledger/releases/latest)**
+
+Use Python 3.11 or later. This command installs **0.8.0** directly from GitHub. No prior PyPI install is needed.
 
 ```bash
 python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
+```
+
+Run `lab version` to confirm `0.8.0`, then **run only the command for your client**.
+
+**Codex**
+
+```bash
 lab install codex
+```
+
+**Antigravity**
+
+```bash
 lab install antigravity
 ```
 
-> GitHub release only. PyPI, uvx and MCP Registry may serve earlier versions. New installs default to core. Add `--mode full` for notes and review. Restart the client after installation. See [installation](docs/INSTALL.md).
+> New installs default to core. For Field Notes and Research Review, append `--mode full` to the client install command. Restart your client after installation. See [installation and upgrades](docs/INSTALL.md).
 
 <details>
 <summary>Other MCP clients / Upgrading from earlier versions</summary>
