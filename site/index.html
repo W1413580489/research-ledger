@@ -35,7 +35,10 @@
     "author": { "@type": "Person", "name": "Wong Ling" },
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "keywords": ["computer science", "experiment tracking", "reproducible research", "MCP server", "evidence provenance"],
+    "description": "Local experiment tracking for AI-assisted research. Resume work across sessions, preserve failed runs, trace paper claims to raw outputs and reserve citation approval for humans.",
     "featureList": [
+      "Record experiment batches through MCP with record_batch, including interruptions and failures",
+      "Compare selected runs against a baseline with review_experiments when Research Review is enabled",
       "Five-step research lifecycle: plan, run, evidence, claim, human verdict",
       "Decoupled 3D statuses: execution_status, verification_status, claim_status",
       "Server-enforced 403 approval isolation with HMAC-SHA256 human receipts",
@@ -205,10 +208,10 @@
     }
     .glass-tip strong { display: block; font-size: 13.5px; font-weight: 650; color: var(--ink); margin-bottom: 4px; }
     .glass-tip .tip-cmd { display: inline-block; margin-top: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); }
-    .glass-trigger:hover .glass-tip {
+    .glass-trigger:is(:hover, :focus-within) .glass-tip {
       opacity: 1; visibility: visible; transform: translateY(0);
     }
-    .glass-trigger:hover { z-index: 30; }
+    .glass-trigger:is(:hover, :focus-within) { z-index: 30; }
 
     /* HERO */
     .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 56px; align-items: center; margin-bottom: 60px; }
@@ -243,7 +246,7 @@
     .owner-btn { border: none; background: transparent; padding: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
     .owner-btn:hover { color: var(--ink); }
     .owner-legend .glass-tip { bottom: calc(100% + 10px); top: auto; right: 0; transform: translateY(-4px); }
-    .owner-legend .glass-trigger:hover .glass-tip { transform: translateY(0); }
+    .owner-legend .glass-trigger:is(:hover, :focus-within) .glass-tip { transform: translateY(0); }
     .odot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
     .odot.code { border: 2px solid var(--ink-3); background: transparent; }
     .odot.ai { background: var(--accent); }
@@ -481,6 +484,8 @@
       .metric-board { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 22px; }
       .lifecycle-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
       .lifecycle-grid::before { display: none; }
+      .lc-step:nth-child(3) .glass-tip { left: auto; right: 0; }
+      .lc-step:nth-child(4) .glass-tip { left: 0; right: auto; }
       .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .chain-node::after { display: none; }
       .start-grid { grid-template-columns: 1fr; }
@@ -494,7 +499,8 @@
     @media (max-width: 680px) {
       .wrap { padding: 0 18px; }
       .lifecycle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .lc-step .glass-tip, .lc-step:nth-child(4) .glass-tip, .lc-step:nth-child(5) .glass-tip { left: 0; right: auto; width: 240px; }
+      .lc-step:nth-child(odd) .glass-tip { left: 0; right: auto; width: 240px; }
+      .lc-step:nth-child(even) .glass-tip { left: auto; right: 0; width: 240px; }
       .chain, .spec-grid { grid-template-columns: 1fr; }
       .spec-item:nth-child(odd) { border-right: none; }
       .doc-row { grid-template-columns: minmax(0, 1fr) 72px; padding: 14px 8px; }
@@ -604,7 +610,7 @@
               </div>
               <div class="glass-trigger">
                 <button type="button" class="owner-btn"><span class="odot ai"></span><span data-i18n="o_ai">AI</span></button>
-                <div class="glass-tip" role="tooltip"><strong data-i18n="o_ai_t">AI 助手</strong><span data-i18n="o_ai_d">按需读取现行进度与交接摘要，起草方案、登记运行与提交提案，但无权自批。</span></div>
+                <div class="glass-tip" role="tooltip"><strong data-i18n="o_ai_t">AI 助手</strong><span data-i18n="o_ai_d">新会话可从进度和交接摘要接续研究。AI 能起草方案、登记实验、提交提案，不能自行批准。</span></div>
               </div>
               <div class="glass-trigger">
                 <button type="button" class="owner-btn"><span class="odot human"></span><span data-i18n="o_human">人类</span></button>
@@ -622,7 +628,7 @@
             <div class="lc-step glass-trigger">
               <button type="button" class="lc-head" aria-describedby="tip-lc2"><span class="lc-num">02</span><span class="lc-title" data-i18n="lc2_t">批次运行</span></button>
               <div class="lc-owners" aria-label="AI"><span class="odot ai"></span></div>
-              <div class="glass-tip" id="tip-lc2" role="tooltip"><strong data-i18n="lc2_t">批次运行</strong><span data-i18n="lc2_d">如实登记完成、中断与技术失败批次，负面结果完整保留。</span><span class="tip-cmd">record_batch</span></div>
+              <div class="glass-tip" id="tip-lc2" role="tooltip"><strong data-i18n="lc2_t">批次运行</strong><span data-i18n="lc2_d">通过 MCP 登记已完成、中断或失败的实验，保留负面结果。启用研究复盘后，可用 review_experiments 选取历史批次与基线对照。</span><span class="tip-cmd">record_batch</span></div>
             </div>
             <div class="lc-step glass-trigger">
               <button type="button" class="lc-head" aria-describedby="tip-lc3"><span class="lc-num">03</span><span class="lc-title" data-i18n="lc3_t">不可变证据</span></button>
@@ -658,6 +664,7 @@
 
         <!-- Trace (Verified aligned V2 provenance state directly — no drift simulation) -->
         <div class="mech-panel active" id="p-trace">
+          <div data-zh="交互演示 · 以下为示例数据，不代表产品效果" data-en="Interactive demo · Sample data only, not product performance" style="font-size:13px;color:var(--ink-2);margin-bottom:8px">交互演示 · 以下为示例数据，不代表产品效果</div>
           <div class="quote-row">
             <div class="quote-sentence" id="quoteSentence">
               “在相同测试条件下，引入自检机制将准确率从 <button type="button" class="num-token" data-num="84">84%</button> 提升至 <button type="button" class="num-token selected" data-num="91">91%</button> <span class="gain-badge ok">↑ 7.0 百分点 ✓</span>”
@@ -972,10 +979,10 @@
         mb_k: 'v0.8.0 上下文 Token 消耗', mb_link: '查看基准 ↗', mb_full: '全量视图', mb_win: '窗口视图', m1: '常驻规则与技能 Token 消耗', m2: '9 场景交接 Token 总消耗', m3: '万批历史单次读取 Token', bench_unit: '读取上下文 Token 消耗',
         ov_k: '五个环节', o_code: '程序', o_ai: 'AI', o_human: '人类',
         o_code_t: '确定性程序', o_code_d: '接管哈希、对账、定序与只读视图渲染，零额外模型调用。',
-        o_ai_t: 'AI 助手', o_ai_d: '按需读取现行进度与交接摘要，起草方案、登记运行与提交提案，但无权自批。',
+        o_ai_t: 'AI 助手', o_ai_d: '新会话可从进度和交接摘要接续研究。AI 能起草方案、登记实验、提交提案，不能自行批准。',
         o_human_t: '人类研究者', o_human_d: '经桌面审批窗、终端或 Git PR 签发基线冻结、方案定稿与引用许可。',
         lc1_t: '方案设计', lc1_d: 'AI 在草稿区自由迭代，人类定稿后冻结对照组、数据集版本与预登记门槛；改版只能分叉。',
-        lc2_t: '批次运行', lc2_d: '如实登记完成、中断与技术失败批次，负面结果完整保留。',
+        lc2_t: '批次运行', lc2_d: '通过 MCP 登记已完成、中断或失败的实验，保留负面结果。启用研究复盘后，可用 review_experiments 选取历史批次与基线对照。',
         lc3_t: '不可变证据', lc3_d: '脚本计算 64 位 SHA-256 并永久绑定原始输出版本。',
         lc4_t: '结论谱系', lc4_d: '按五元组登记待核准指标；上游变动沿 derived_from 精准级联，不连坐无关实验。',
         lc5_t: '人工裁决', lc5_d: 'Agent 会话 403 硬拦截自批；人类签发 HMAC-SHA256 回执，划定可引用范围。',
@@ -1032,10 +1039,10 @@
         mb_k: 'v0.8.0 context token cost', mb_link: 'BENCHMARKS ↗', mb_full: 'full', mb_win: 'window', m1: 'Resident rules & skill tokens', m2: '9-scenario handoff tokens', m3: '10k-batch single-read tokens', bench_unit: 'Context token consumption',
         ov_k: 'Five steps', o_code: 'Code', o_ai: 'AI', o_human: 'Human',
         o_code_t: 'Deterministic code', o_code_d: 'Hashing, reconciliation, sequencing, and read-only views with zero extra LLM calls.',
-        o_ai_t: 'AI assistants', o_ai_d: 'Read progress and handoffs on demand, draft plans, record runs, and propose—never self-approve.',
+        o_ai_t: 'AI assistants', o_ai_d: 'Resume research across sessions from progress and handoffs. AI can draft plans, log runs and propose changes. It cannot approve them.',
         o_human_t: 'Human researchers', o_human_d: 'Freeze baselines, finalize plans, and grant citations via desktop GUI, CLI, or Git PR.',
         lc1_t: 'Plan', lc1_d: 'AI iterates in draft; humans freeze comparisons, dataset versions, and thresholds. Revisions fork.',
-        lc2_t: 'Run', lc2_d: 'Record finished, interrupted, and failed batches; negative results are kept.',
+        lc2_t: 'Run', lc2_d: 'Log completed, interrupted or failed runs via MCP and keep negative results. With Research Review enabled, use review_experiments to compare past runs against a baseline.',
         lc3_t: 'Evidence', lc3_d: 'Scripts compute SHA-256 and pin immutable raw output versions.',
         lc4_t: 'Claim', lc4_d: '5-tuple lineage; upstream changes cascade selectively along derived_from.',
         lc5_t: 'Verdict', lc5_d: 'Agents get 403 on approvals; humans sign HMAC-SHA256 receipts defining citable scope.',
