@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="renderer" content="webkit" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <title>Research Ledger — 面向计算机科研的实验账本与证据追踪工具</title>
+  <meta name="description" content="让论文里的每一个数字都有据可查。零外部依赖的 Python + SQLite 本地实验账本与 MCP 证据治理引擎：程序记账、AI 探索、人类裁决。" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://w1413580489.github.io/research-ledger/" />
+  <link rel="alternate" type="text/markdown" href="./llms.txt" title="Markdown Documentation Index" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Research Ledger — Experiment Management & Evidence Tracking for CS Research" />
+  <meta property="og:description" content="Zero-dependency local experiment ledger and MCP governance engine: decoupled 3D status, SHA-256 immutable evidence, 403 human approval isolation." />
+  <meta property="og:url" content="https://w1413580489.github.io/research-ledger/" />
+  <meta property="og:image" content="https://w1413580489.github.io/research-ledger/assets/review-tasks-zh.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Cpath d='M8 10h16v2H8zm0 5h10v2H8zm0 5h16v2H8z' fill='%23fcfcfd'/%3E%3Ccircle cx='22.5' cy='16' r='2.2' fill='%233b5bdb'/%3E%3C/svg%3E" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Research Ledger",
+    "alternateName": "研究账本",
+    "softwareVersion": "0.8.0",
+    "applicationCategory": "DeveloperApplication",
+    "applicationSubCategory": "Scientific Experiment Management & Evidence Governance",
+    "operatingSystem": "Windows, macOS, Linux",
+    "softwareRequirements": "Python 3.11+ (zero external runtime dependencies)",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://w1413580489.github.io/research-ledger/",
+    "codeRepository": "https://github.com/W1413580489/research-ledger",
+    "downloadUrl": "https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl",
+    "author": { "@type": "Person", "name": "Wong Ling" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "keywords": ["computer science", "experiment tracking", "reproducible research", "MCP server", "evidence provenance"],
+    "featureList": [
+      "Five-step research lifecycle: plan, run, evidence, claim, human verdict",
+      "Decoupled 3D statuses: execution_status, verification_status, claim_status",
+      "Server-enforced 403 approval isolation with HMAC-SHA256 human receipts",
+      "Immutable ev:// artifacts with SHA-256 verification and lab reconcile",
+      "Dual profiles: academic-research (00-08) and personal-dev (00-06)",
+      "v0.8.0: resident rule tokens -55.64%, handoff tokens -40.48%, 10,000-batch window view -99.74%"
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #fcfcfd;
+      --bg-alt: #f4f5f7;
+      --surface: #ffffff;
+      --ink: #111318;
+      --ink-2: #525866;
+      --ink-3: #868e96;
+      --line: #e6e8ec;
+      --line-strong: #d0d5dd;
+      --accent: #3b5bdb;
+      --accent-hover: #364fc7;
+      --accent-soft: rgba(59, 91, 219, 0.08);
+      --accent-line: rgba(59, 91, 219, 0.28);
+      --glass-bg: rgba(255, 255, 255, 0.86);
+      --glass-border: rgba(17, 19, 24, 0.10);
+      --glass-shadow: 0 14px 36px rgba(17, 19, 24, 0.10), 0 2px 6px rgba(17, 19, 24, 0.04);
+      --ok: #0f766e;
+      --ok-strong: #0d9488;
+      --ok-soft: rgba(15, 118, 110, 0.09);
+      --ok-line: rgba(15, 118, 110, 0.28);
+      --warn: #b45309;
+      --warn-soft: rgba(180, 83, 9, 0.09);
+      --warn-line: rgba(180, 83, 9, 0.30);
+      --danger: #be123c;
+      --danger-soft: rgba(190, 18, 60, 0.08);
+      --danger-line: rgba(190, 18, 60, 0.28);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0c0d10;
+      --bg-alt: #15171d;
+      --surface: #16181e;
+      --ink: #f3f4f6;
+      --ink-2: #a1a7b3;
+      --ink-3: #6b7280;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.15);
+      --accent: #818cf8;
+      --accent-hover: #a5b4fc;
+      --accent-soft: rgba(129, 140, 248, 0.13);
+      --accent-line: rgba(129, 140, 248, 0.36);
+      --glass-bg: rgba(24, 27, 35, 0.86);
+      --glass-border: rgba(255, 255, 255, 0.13);
+      --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+      --ok: #34d399;
+      --ok-strong: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.12);
+      --ok-line: rgba(52, 211, 153, 0.32);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.11);
+      --warn-line: rgba(251, 191, 36, 0.30);
+      --danger: #fb7185;
+      --danger-soft: rgba(251, 113, 133, 0.12);
+      --danger-line: rgba(251, 113, 133, 0.32);
+    }
+
+    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color .18s ease, color .18s ease;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; }
+    code, pre, .mono { font-family: var(--font-mono); }
+    .wrap { width: 100%; max-width: 1100px; margin: 0 auto; padding: 0 28px; }
+
+    /* Header */
+    .site-header {
+      position: sticky; top: 0; z-index: 50;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-inner { display: flex; align-items: center; justify-content: space-between; height: 58px; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 660; font-size: 15px; letter-spacing: -0.015em; white-space: nowrap; flex-shrink: 0; }
+    .brand-ver { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); font-weight: 450; }
+    .nav-links { display: flex; gap: 22px; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
+    .nav-links a:hover { color: var(--ink); }
+    .header-tools { display: flex; align-items: center; gap: 6px; }
+    .tool-btn {
+      height: 32px; padding: 0 9px; border-radius: 6px; border: none; background: transparent;
+      color: var(--ink-2); font-size: 13px; display: inline-flex; align-items: center; justify-content: center;
+      gap: 5px; white-space: nowrap; flex-shrink: 0; transition: background-color .14s, color .14s;
+    }
+    .tool-btn:hover { background: var(--bg-alt); color: var(--ink); }
+    .icon-only-btn { width: 32px; padding: 0; }
+
+    /* Sections */
+    section { padding: 76px 0; border-top: 1px solid var(--line); }
+    section.hero { border-top: none; padding: 64px 0 72px; }
+    .sec-head { display: flex; align-items: baseline; gap: 18px; margin-bottom: 30px; }
+    .sec-index { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; color: var(--accent); font-weight: 600; }
+    h1 { margin: 0 0 16px; font-size: clamp(34px, 4.6vw, 50px); font-weight: 760; line-height: 1.12; letter-spacing: -0.035em; text-wrap: balance; }
+    h2 { margin: 0; font-size: clamp(24px, 2.8vw, 32px); font-weight: 720; line-height: 1.2; letter-spacing: -0.025em; }
+    h3 { margin: 0; font-size: 16.5px; font-weight: 660; }
+    .lede { margin: 0; color: var(--ink-2); font-size: 16.5px; line-height: 1.65; max-width: 34ch; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 18px; border-radius: 8px;
+      font-size: 14px; font-weight: 600; border: 1px solid transparent; transition: background-color .14s, border-color .14s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    html[data-theme="dark"] .btn-primary { color: #0c0d10; }
+    .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+    .btn-ghost:hover { background: var(--bg-alt); }
+    .btn-sm { height: 32px; padding: 0 12px; font-size: 12.5px; }
+
+    /* Status stamps — only for verdicts and anomalies */
+    .stamp {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 560; white-space: nowrap;
+      border: 1px solid var(--line); color: var(--ink-2);
+    }
+    .stamp-ok { color: var(--ok); border-color: var(--ok-line); background: var(--ok-soft); }
+    .stamp-warn { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
+    .stamp-danger { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+
+    /* Improvement delta — prominent */
+    .delta {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-family: var(--font-mono); font-weight: 760; letter-spacing: -0.02em; color: var(--ok-strong); white-space: nowrap;
+    }
+    .delta svg { flex-shrink: 0; }
+    .delta-pill {
+      display: inline-flex; align-items: center; gap: 3px; padding: 2px 9px; border-radius: 999px;
+      background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-line);
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    }
+    .delta-pill.neutral { background: var(--bg-alt); color: var(--ink-3); border-color: var(--line); font-weight: 560; }
+    .delta-pill.up { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+
+    /* Frosted glass popover (static HTML, never steals pointer events or covers adjacent titles) */
+    .glass-trigger { position: relative; }
+    .glass-tip {
+      position: absolute; z-index: 35; width: 272px; padding: 14px 16px; border-radius: 10px;
+      background: var(--glass-bg); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+      color: var(--ink-2); font-size: 13px; line-height: 1.6; text-align: left;
+      opacity: 0; visibility: hidden; pointer-events: none !important;
+      transform: translateY(4px); will-change: transform, opacity;
+      transition: opacity .14s cubic-bezier(.2,.8,.2,1), transform .14s cubic-bezier(.2,.8,.2,1), visibility .14s;
+    }
+    .glass-tip strong { display: block; font-size: 13.5px; font-weight: 650; color: var(--ink); margin-bottom: 4px; }
+    .glass-tip .tip-cmd { display: inline-block; margin-top: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); }
+    .glass-trigger:hover .glass-tip {
+      opacity: 1; visibility: visible; transform: translateY(0);
+    }
+    .glass-trigger:hover { z-index: 30; }
+
+    /* HERO */
+    .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 56px; align-items: center; margin-bottom: 60px; }
+    .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 28px; }
+    .hero-meta { margin-top: 22px; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+
+    /* Metric board — v0.8.0 measured gains */
+    .metric-board { border-left: 1px solid var(--line); padding-left: 32px; }
+    .metric-board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+    .metric-board-k { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .04em; color: var(--ink-3); text-transform: uppercase; }
+    .metric-board-link { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); white-space: nowrap; flex-shrink: 0; }
+    .metric { padding: 14px 0; border-top: 1px solid var(--line); }
+    .metric:first-of-type { border-top: none; padding-top: 0; }
+    .metric-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .metric-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .metric .delta { font-size: 26px; }
+    .mbars { display: grid; gap: 5px; margin-top: 8px; }
+    .mbar { display: grid; grid-template-columns: 62px minmax(0, 1fr) 92px; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+    .mbar-val { text-align: right; }
+    .mbar.after .mbar-val { color: var(--ink); font-weight: 600; }
+    .mbar-rail { height: 7px; background: var(--bg-alt); border-radius: 999px; overflow: hidden; }
+    .mbar-fill { height: 100%; border-radius: 999px; transform-origin: left center; animation: grow .9s cubic-bezier(.2,.8,.2,1) both; }
+    .mbar.before .mbar-fill { background: var(--line-strong); }
+    .mbar.after .mbar-fill { background: var(--ok-strong); animation-delay: .25s; }
+    @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { .mbar-fill { animation: none; } }
+
+    /* 01 Lifecycle */
+    .overview-wrap { border-top: 1px solid var(--line-strong); padding-top: 26px; }
+    .overview-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 30px; }
+    .owner-legend { display: flex; gap: 22px; }
+    .owner-btn { border: none; background: transparent; padding: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
+    .owner-btn:hover { color: var(--ink); }
+    .owner-legend .glass-tip { bottom: calc(100% + 10px); top: auto; right: 0; transform: translateY(-4px); }
+    .owner-legend .glass-trigger:hover .glass-tip { transform: translateY(0); }
+    .odot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .odot.code { border: 2px solid var(--ink-3); background: transparent; }
+    .odot.ai { background: var(--accent); }
+    .odot.human { background: var(--ink); }
+
+    .lifecycle-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; position: relative; }
+    .lifecycle-grid::before {
+      content: ""; position: absolute; top: 18px; left: 19px; right: calc(20% - 31.8px); height: 2px;
+      background: linear-gradient(90deg, var(--line-strong), var(--line-strong) 76%, var(--accent));
+      z-index: 0;
+    }
+    .lc-step { display: flex; flex-direction: column; align-items: flex-start; }
+    .lc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; border: none; background: transparent; padding: 0; text-align: left; color: inherit; }
+    .lc-num {
+      position: relative; z-index: 2; width: 38px; height: 38px; border-radius: 50%; background: var(--bg);
+      border: 2px solid var(--line-strong); color: var(--ink-2); font-family: var(--font-mono); font-size: 13px; font-weight: 650;
+      display: inline-flex; align-items: center; justify-content: center; transition: all .16s;
+    }
+    .lc-step:hover .lc-num, .lc-gate .lc-num {
+      border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); color: var(--accent);
+    }
+    .lc-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); transition: color .15s; }
+    .lc-step:hover .lc-title { color: var(--accent); }
+    .lc-owners { display: flex; gap: 6px; margin-top: 10px; }
+    .lc-step .glass-tip { top: calc(100% + 12px); left: 0; }
+    .lc-step:nth-child(4) .glass-tip, .lc-step:nth-child(5) .glass-tip { left: auto; right: 0; }
+
+    /* 02 Mechanisms */
+    .underline-tabs { display: flex; flex-wrap: wrap; gap: 28px; border-bottom: 1px solid var(--line); margin-bottom: 26px; }
+    .u-tab {
+      border: none; background: transparent; padding: 10px 0 12px; font-size: 15px; font-weight: 540; color: var(--ink-3);
+      border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .14s, border-color .14s;
+    }
+    .u-tab:hover { color: var(--ink); }
+    .u-tab.active { color: var(--ink); font-weight: 680; border-bottom-color: var(--accent); }
+    .mech-panel { display: none; }
+    .mech-panel.active { display: block; }
+    .panel-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    .inline-switch { display: inline-flex; gap: 18px; }
+    .inline-switch button { border: none; background: transparent; padding: 3px 0 5px; font-size: 13.5px; color: var(--ink-3); border-bottom: 2px solid transparent; }
+    .inline-switch button.active { color: var(--ink); font-weight: 640; border-bottom-color: var(--accent); }
+
+    /* Trace */
+    .quote-row {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px;
+      padding: 22px 24px; background: var(--bg-alt); border-radius: 10px; margin-bottom: 20px;
+    }
+    .quote-sentence { font-size: 17px; font-weight: 520; line-height: 1.7; color: var(--ink); }
+    .num-token {
+      font-family: var(--font-mono); font-size: 16px; font-weight: 700; padding: 1px 8px; margin: 0 2px;
+      border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: 5px;
+    }
+    .num-token.warn { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+    .num-token.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+    html[data-theme="dark"] .num-token.selected { color: #0c0d10; }
+    .gain-badge {
+      display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 10px; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 16px; font-weight: 760; vertical-align: 1px;
+    }
+    .gain-badge.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-line); }
+    .gain-badge.bad { background: var(--warn-soft); color: var(--warn); border: 1px dashed var(--warn-line); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+    .plain-note { padding: 16px 18px; border-left: 2px solid var(--warn); background: var(--warn-soft); color: var(--ink-2); font-size: 14px; border-radius: 0 6px 6px 0; }
+    .plain-note strong { color: var(--ink); }
+
+    .chain { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+    .chain-node { position: relative; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 2px solid var(--line-strong); }
+    .chain-node.warn { border-top-color: var(--warn); }
+    .chain-node.ok { border-top-color: var(--ok-strong); }
+    .chain-node.danger { border-top-color: var(--danger); }
+    .chain-node:not(:last-child)::after {
+      content: "→"; position: absolute; right: -21px; top: 28px; color: var(--ink-3); font-size: 15px;
+    }
+    .chain-k { font-family: var(--font-mono); font-size: 11px; letter-spacing: .05em; color: var(--ink-3); }
+    .chain-v { font-size: 15.5px; font-weight: 680; color: var(--ink); }
+    .chain-code { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chain-node.warn .chain-code { color: var(--warn); }
+    .chain-node.ok .chain-code { color: var(--ok); }
+    .chain-node.danger .chain-code { color: var(--danger); }
+    .trace-foot { display: flex; justify-content: flex-end; margin-top: 22px; }
+
+    /* Table */
+    .table-scroll { overflow-x: auto; }
+    table.clean-table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); font-size: 13.5px; text-align: left; }
+    .clean-table th { padding: 11px 16px 11px 0; font-size: 12px; font-weight: 620; color: var(--ink-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .clean-table td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 13.5px; }
+    .clean-table td.mono-cell { font-family: var(--font-mono); font-size: 13px; }
+    .status-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .axis-tags { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); font-weight: 560; }
+    .axis-sep { color: var(--ink-3); font-family: var(--font-mono); }
+    .clean-table tbody tr:last-child td { border-bottom: none; }
+    .clean-table tbody tr { cursor: pointer; }
+    .clean-table tbody tr:hover { background: var(--bg-alt); }
+    .clean-table tbody tr.selected { background: var(--accent-soft); }
+    .margin-note { margin-top: 14px; font-size: 13.5px; color: var(--ink-2); }
+
+    /* Gate */
+    .gate-split { display: grid; grid-template-columns: 5fr 7fr; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+    .gate-pane { padding: 20px 24px 22px 0; display: flex; flex-direction: column; gap: 14px; }
+    .gate-pane:last-child { padding: 20px 0 22px 26px; border-left: 1px solid var(--line); }
+    .gate-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .code-strip { margin: 0; padding: 13px 15px; background: var(--bg-alt); border-radius: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-2); overflow-x: auto; white-space: pre; }
+    .verdict-line { padding: 11px 14px; font-size: 13px; line-height: 1.6; border-left: 2px solid var(--line-strong); color: var(--ink-3); background: var(--bg-alt); border-radius: 0 6px 6px 0; min-height: 44px; }
+    .verdict-line.danger { border-left-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+    .verdict-line.ok { border-left-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+
+    /* Bench */
+    .bench-top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px; margin-bottom: 24px; }
+    .bench-big { display: flex; flex-direction: column; gap: 6px; }
+    .bench-big-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+    .bench-big-k { font-size: 12px; font-weight: 620; color: var(--ok); letter-spacing: .02em; }
+    .bench-big .delta { font-size: 44px; line-height: 1; }
+    .bench-big-label { font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
+    .bench-controls { display: flex; gap: 28px; flex-wrap: wrap; }
+    .bar-rows { display: flex; flex-direction: column; gap: 20px; border-top: 1px solid var(--line); padding-top: 22px; }
+    .bar-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13.5px; margin-bottom: 8px; }
+    .bar-head-r { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 13px; }
+    .bar-rail { height: 10px; border-radius: 999px; background: var(--bg-alt); overflow: hidden; }
+    .bar-val { height: 100%; border-radius: 999px; transition: width .35s ease; }
+    .bar-full { background: var(--line-strong); }
+    .bar-brief { background: var(--accent); }
+    .bar-win { background: var(--ok-strong); }
+    .bench-caveat { margin-top: 18px; font-size: 12px; color: var(--ink-3); }
+    .bench-caveat a { color: var(--accent); }
+
+    /* 03 Tour */
+    .tour-split { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 36px; align-items: start; }
+    .tour-index { border-top: 1px solid var(--line-strong); }
+    .tour-row {
+      width: 100%; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--line);
+      border-left: 2px solid transparent; padding: 15px 12px 15px 14px; display: grid; grid-template-columns: 26px minmax(0, 1fr);
+      gap: 10px; color: var(--ink); transition: background-color .14s, border-color .14s;
+    }
+    .tour-row:hover { background: var(--bg-alt); }
+    .tour-row.active { border-left-color: var(--accent); background: var(--accent-soft); }
+    .tour-num { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); padding-top: 3px; }
+    .tour-row.active .tour-num { color: var(--accent); font-weight: 660; }
+    .tour-t { display: block; font-size: 15px; font-weight: 640; }
+    .tour-d { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; max-height: 0; opacity: 0; overflow: hidden; transition: max-height .2s, opacity .2s, margin-top .2s; }
+    .tour-row.active .tour-d { max-height: 60px; opacity: 1; margin-top: 4px; }
+    .tour-frame { position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; cursor: zoom-in; margin: 0; }
+    .tour-frame img { width: 100%; height: auto; max-height: 470px; object-fit: contain; display: block; border-radius: 4px; }
+    .zoom-btn {
+      position: absolute; right: 18px; bottom: 18px; height: 30px; padding: 0 11px; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: var(--ink-2); font-size: 12px; font-family: var(--font-mono); opacity: 0; transition: opacity .15s;
+    }
+    .tour-frame:hover .zoom-btn, .zoom-btn:focus { opacity: 1; }
+
+    /* 04 Quick start */
+    .start-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; align-items: stretch; }
+    .start-col { border-top: 2px solid var(--line-strong); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .start-col:first-child { border-top-color: var(--accent); }
+    .start-n { font-family: var(--font-mono); font-size: 28px; font-weight: 760; color: var(--ink-3); line-height: 1; }
+    .start-col:first-child .start-n { color: var(--accent); }
+    .start-slot { min-height: 28px; display: flex; align-items: center; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+    .cmd-line { display: flex; align-items: center; gap: 10px; height: 44px; background: var(--bg-alt); border: 1px solid var(--line); border-radius: 7px; padding: 0 8px 0 12px; }
+    .cmd-code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; font-family: var(--font-mono); font-size: 12px; color: var(--ink); padding: 3px 0; }
+    .copy-btn { flex-shrink: 0; height: 26px; padding: 0 9px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-family: var(--font-mono); font-size: 11px; }
+    .copy-btn:hover { color: var(--ink); border-color: var(--accent); }
+    .client-switch { display: flex; flex-wrap: wrap; gap: 14px; }
+    .client-switch button { border: none; background: transparent; padding: 2px 0 4px; font-size: 12.5px; font-family: var(--font-mono); color: var(--ink-3); border-bottom: 2px solid transparent; }
+    .client-switch button.active { color: var(--ink); font-weight: 620; border-bottom-color: var(--accent); }
+    .prompt-quote { min-height: 44px; display: flex; align-items: center; padding: 8px 14px; border-left: 2px solid var(--accent); background: var(--accent-soft); border-radius: 0 6px 6px 0; font-size: 13.5px; line-height: 1.45; }
+
+    /* 05 Architecture */
+    .system-split { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: start; }
+    .skeleton { border-top: 1px solid var(--line-strong); }
+    .skel-item { border-bottom: 1px solid var(--line); }
+    .skel-btn { width: 100%; border: none; background: transparent; padding: 13px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; color: var(--ink); }
+    .skel-left { display: inline-flex; align-items: baseline; gap: 14px; }
+    .skel-btn code { font-size: 12px; color: var(--accent); width: 84px; flex-shrink: 0; }
+    .skel-name { font-size: 15px; font-weight: 640; }
+    .skel-tag { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+    .skel-item:hover .skel-name { color: var(--accent); }
+    .skel-item .glass-tip {
+      left: calc(100% + 16px); top: 50%; width: 310px;
+      transform: translateY(-50%) translateX(-6px);
+    }
+    .skel-item:hover .glass-tip { transform: translateY(-50%) translateX(0); }
+
+    .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--line-strong); }
+    .spec-item { border-bottom: 1px solid var(--line); }
+    .spec-item:nth-child(odd) { border-right: 1px solid var(--line); }
+    .spec-btn { width: 100%; border: none; background: transparent; padding: 22px 20px; display: flex; flex-direction: column; gap: 10px; text-align: left; color: var(--ink); min-height: 132px; }
+    .spec-icon { width: 28px; height: 28px; color: var(--accent); }
+    .spec-title { font-size: 16px; font-weight: 680; }
+    .spec-brief { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); }
+    .spec-item:hover .spec-title { color: var(--accent); }
+    .spec-item:nth-child(1) .glass-tip,
+    .spec-item:nth-child(2) .glass-tip { bottom: calc(100% + 10px); top: auto; left: 0; width: 320px; transform: translateY(-4px); }
+    .spec-item:nth-child(2) .glass-tip { left: auto; right: 0; }
+    .spec-item:nth-child(3) .glass-tip,
+    .spec-item:nth-child(4) .glass-tip { top: calc(100% + 10px); left: 0; width: 320px; transform: translateY(4px); }
+    .spec-item:nth-child(4) .glass-tip { left: auto; right: 0; }
+    .spec-item:hover .glass-tip { transform: translateY(0); }
+
+    /* 06 Docs */
+    .doc-filters { display: flex; flex-wrap: wrap; gap: 26px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+    .doc-filter { border: none; background: transparent; padding: 8px 0 10px; font-size: 15px; font-weight: 540; color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .doc-filter:hover { color: var(--ink); }
+    .doc-filter.active { color: var(--ink); font-weight: 680; border-bottom-color: var(--accent); }
+    .catalog-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .catalog-table tr { border-bottom: 1px solid var(--line); }
+    .catalog-table tr.hidden-row { display: none; }
+    .catalog-table tbody tr:hover { background: var(--bg-alt); }
+    .catalog-table td { padding: 14px 14px 14px 0; vertical-align: middle; }
+    .cat-code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); width: 96px; white-space: nowrap; padding-left: 4px !important; }
+    .cat-title { font-size: 15px; font-weight: 650; color: var(--ink); width: 290px; }
+    .cat-desc { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cat-links { white-space: nowrap; text-align: right; width: 210px; padding-right: 4px !important; font-family: var(--font-mono); font-size: 12px; }
+    .cat-links a { color: var(--accent); margin-left: 12px; }
+    .cat-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    footer { border-top: 1px solid var(--line-strong); padding: 28px 0 44px; font-size: 13px; color: var(--ink-3); }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; font-family: var(--font-mono); font-size: 12px; }
+    .footer-links a:hover { color: var(--ink); }
+
+    .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(12, 13, 16, 0.84); display: none; align-items: center; justify-content: center; padding: 24px; }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: min(1200px, 94vw); max-height: 88vh; border-radius: 8px; background: #fff; box-shadow: 0 24px 64px rgba(0,0,0,.5); }
+
+    @media (max-width: 960px) {
+      .hero-top, .tour-split, .system-split, .gate-split { grid-template-columns: 1fr; }
+      .metric-board { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 22px; }
+      .lifecycle-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
+      .lifecycle-grid::before { display: none; }
+      .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chain-node::after { display: none; }
+      .start-grid { grid-template-columns: 1fr; }
+      .gate-pane:last-child { border-left: none; border-top: 1px solid var(--line); padding-left: 0; }
+      .skel-item .glass-tip { left: 0; top: calc(100% + 6px); transform: translateY(4px); }
+      .skel-item:hover .glass-tip { transform: translateY(0); }
+      .cat-desc { display: none; }
+    }
+    @media (max-width: 820px) { .nav-links { display: none; } }
+    @media (max-width: 680px) {
+      .wrap { padding: 0 18px; }
+      .lifecycle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .lc-step .glass-tip, .lc-step:nth-child(4) .glass-tip, .lc-step:nth-child(5) .glass-tip { left: 0; right: auto; width: 240px; }
+      .chain, .spec-grid { grid-template-columns: 1fr; }
+      .spec-item:nth-child(odd) { border-right: none; }
+      .cat-code { display: none; }
+      .cat-title { width: auto; }
+      .cat-links { width: 120px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect width="20" height="20" rx="4.5" fill="var(--ink)"/>
+          <path d="M5 6h10v1.6H5zm0 3.4h6.5V11H5zm0 3.4h10V14.4H5z" fill="var(--bg)"/>
+          <circle cx="14.2" cy="10.2" r="1.5" fill="var(--accent)"/>
+        </svg>
+        <span>Research Ledger</span>
+        <span class="brand-ver">v0.8.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#overview" data-i18n="nav_over">产品概览</a>
+        <a href="#mechanisms" data-i18n="nav_mech">核心机制</a>
+        <a href="#tour" data-i18n="nav_tour">工作台</a>
+        <a href="#start" data-i18n="nav_start">快速开始</a>
+        <a href="#system" data-i18n="nav_sys">架构</a>
+        <a href="#docs" data-i18n="nav_docs">文档</a>
+      </nav>
+      <div class="header-tools">
+        <button class="tool-btn mono" id="langBtn" type="button" aria-label="Switch language">EN</button>
+        <button class="tool-btn icon-only-btn" id="themeBtn" type="button" aria-label="切换深色模式" title="切换深色模式">
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <a class="tool-btn" href="https://github.com/W1413580489/research-ledger" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 01 HERO + OVERVIEW -->
+    <section id="overview" class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <div class="hero-top">
+          <div>
+            <h1 id="hero-title" data-i18n="hero_h1">让论文里的每一个数字，都有据可查。</h1>
+            <p class="lede" data-i18n="hero_lede">本地实验账本：程序记账、AI 探索、人类裁决。</p>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="https://github.com/W1413580489/research-ledger/releases/latest" target="_blank" rel="noopener" data-i18n="cta_dl">下载 v0.8.0 ↗</a>
+              <a class="btn btn-ghost" href="#start" data-i18n="cta_start">5 分钟接入</a>
+            </div>
+            <div class="hero-meta">Python 3.11+ · MCP · MIT · <span data-i18n="meta_zero">零外部依赖</span></div>
+          </div>
+
+          <!-- v0.8.0 measured gains: values are static HTML for crawlers -->
+          <aside class="metric-board" aria-label="v0.8.0 benchmark gains">
+            <div class="metric-board-head">
+              <span class="metric-board-k" data-i18n="mb_k">v0.8.0 上下文 Token 消耗</span>
+              <a class="metric-board-link" id="mbLink" href="https://github.com/W1413580489/research-ledger/blob/main/docs/BENCHMARKS_ZH.md" target="_blank" rel="noopener" data-i18n="mb_link">查看基准 ↗</a>
+            </div>
+
+            <div class="metric">
+              <div class="metric-head">
+                <span class="metric-name" data-i18n="m1">常驻规则与技能 Token 消耗</span>
+                <span class="delta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>55.6%</span>
+              </div>
+              <div class="mbars">
+                <div class="mbar before"><span>v0.6.1</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:100%"></span></span><span class="mbar-val">2,581 tok</span></div>
+                <div class="mbar after"><span>v0.8.0</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:44.4%"></span></span><span class="mbar-val">1,145 tok</span></div>
+              </div>
+            </div>
+
+            <div class="metric">
+              <div class="metric-head">
+                <span class="metric-name" data-i18n="m2">9 场景交接 Token 总消耗</span>
+                <span class="delta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>40.5%</span>
+              </div>
+              <div class="mbars">
+                <div class="mbar before"><span>v0.7.0</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:100%"></span></span><span class="mbar-val">219,900 tok</span></div>
+                <div class="mbar after"><span>v0.8.0</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:59.5%"></span></span><span class="mbar-val">130,895 tok</span></div>
+              </div>
+            </div>
+
+            <div class="metric">
+              <div class="metric-head">
+                <span class="metric-name" data-i18n="m3">万批历史单次读取 Token</span>
+                <span class="delta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>99.7%</span>
+              </div>
+              <div class="mbars">
+                <div class="mbar before"><span data-i18n="mb_full">全量视图</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:100%"></span></span><span class="mbar-val">340,465 tok</span></div>
+                <div class="mbar after"><span data-i18n="mb_win">窗口视图</span><span class="mbar-rail"><span class="mbar-fill" style="display:block;width:1.5%"></span></span><span class="mbar-val">885 tok</span></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="overview-wrap">
+          <div class="overview-head">
+            <span class="sec-index">01 / <span data-i18n="ov_k">五个环节</span></span>
+            <div class="owner-legend">
+              <div class="glass-trigger">
+                <button type="button" class="owner-btn"><span class="odot code"></span><span data-i18n="o_code">程序</span></button>
+                <div class="glass-tip" role="tooltip"><strong data-i18n="o_code_t">确定性程序</strong><span data-i18n="o_code_d">接管哈希、对账、定序与只读视图渲染，零额外模型调用。</span></div>
+              </div>
+              <div class="glass-trigger">
+                <button type="button" class="owner-btn"><span class="odot ai"></span><span data-i18n="o_ai">AI</span></button>
+                <div class="glass-tip" role="tooltip"><strong data-i18n="o_ai_t">AI 助手</strong><span data-i18n="o_ai_d">按需读取现行进度与交接摘要，起草方案、登记运行与提交提案，但无权自批。</span></div>
+              </div>
+              <div class="glass-trigger">
+                <button type="button" class="owner-btn"><span class="odot human"></span><span data-i18n="o_human">人类</span></button>
+                <div class="glass-tip" role="tooltip"><strong data-i18n="o_human_t">人类研究者</strong><span data-i18n="o_human_d">经桌面审批窗、终端或 Git PR 签发基线冻结、方案定稿与引用许可。</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lifecycle-grid">
+            <div class="lc-step glass-trigger">
+              <button type="button" class="lc-head" aria-describedby="tip-lc1"><span class="lc-num">01</span><span class="lc-title" data-i18n="lc1_t">方案设计</span></button>
+              <div class="lc-owners" aria-label="AI + Human"><span class="odot ai"></span><span class="odot human"></span></div>
+              <div class="glass-tip" id="tip-lc1" role="tooltip"><strong data-i18n="lc1_t">方案设计</strong><span data-i18n="lc1_d">AI 在草稿区自由迭代，人类定稿后冻结对照组、数据集版本与预登记门槛；改版只能分叉。</span><span class="tip-cmd">draft_plan</span></div>
+            </div>
+            <div class="lc-step glass-trigger">
+              <button type="button" class="lc-head" aria-describedby="tip-lc2"><span class="lc-num">02</span><span class="lc-title" data-i18n="lc2_t">批次运行</span></button>
+              <div class="lc-owners" aria-label="AI"><span class="odot ai"></span></div>
+              <div class="glass-tip" id="tip-lc2" role="tooltip"><strong data-i18n="lc2_t">批次运行</strong><span data-i18n="lc2_d">如实登记完成、中断与技术失败批次，负面结果完整保留。</span><span class="tip-cmd">record_batch</span></div>
+            </div>
+            <div class="lc-step glass-trigger">
+              <button type="button" class="lc-head" aria-describedby="tip-lc3"><span class="lc-num">03</span><span class="lc-title" data-i18n="lc3_t">不可变证据</span></button>
+              <div class="lc-owners" aria-label="Code"><span class="odot code"></span></div>
+              <div class="glass-tip" id="tip-lc3" role="tooltip"><strong data-i18n="lc3_t">不可变证据</strong><span data-i18n="lc3_d">脚本计算 64 位 SHA-256 并永久绑定原始输出版本。</span><span class="tip-cmd">ev:// · lab reconcile</span></div>
+            </div>
+            <div class="lc-step glass-trigger">
+              <button type="button" class="lc-head" aria-describedby="tip-lc4"><span class="lc-num">04</span><span class="lc-title" data-i18n="lc4_t">结论谱系</span></button>
+              <div class="lc-owners" aria-label="AI + Code"><span class="odot ai"></span><span class="odot code"></span></div>
+              <div class="glass-tip" id="tip-lc4" role="tooltip"><strong data-i18n="lc4_t">结论谱系</strong><span data-i18n="lc4_d">按五元组登记待核准指标；上游变动沿 derived_from 精准级联，不连坐无关实验。</span><span class="tip-cmd">record_claim</span></div>
+            </div>
+            <div class="lc-step lc-gate glass-trigger">
+              <button type="button" class="lc-head" aria-describedby="tip-lc5"><span class="lc-num">05</span><span class="lc-title" data-i18n="lc5_t">人工裁决</span></button>
+              <div class="lc-owners" aria-label="Human"><span class="odot human"></span></div>
+              <div class="glass-tip" id="tip-lc5" role="tooltip"><strong data-i18n="lc5_t">人工裁决</strong><span data-i18n="lc5_d">Agent 会话 403 硬拦截自批；人类签发 HMAC-SHA256 回执，划定可引用范围。</span><span class="tip-cmd">lab review --gui</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 MECHANISMS -->
+    <section id="mechanisms" aria-labelledby="mech-title">
+      <div class="wrap">
+        <div class="sec-head"><span class="sec-index">02</span><h2 id="mech-title" data-i18n="mech_h2">核心机制</h2></div>
+
+        <div class="underline-tabs" role="tablist">
+          <button class="u-tab active" data-panel="p-trace" type="button" data-i18n="tab_0">论文溯源</button>
+          <button class="u-tab" data-panel="p-status" type="button" data-i18n="tab_1">三维状态</button>
+          <button class="u-tab" data-panel="p-gate" type="button" data-i18n="tab_2">审批防火墙</button>
+          <button class="u-tab" data-panel="p-bench" type="button" data-i18n="tab_3">性能基准</button>
+        </div>
+
+        <!-- Trace (Verified aligned V2 provenance state directly — no drift simulation) -->
+        <div class="mech-panel active" id="p-trace">
+          <div class="quote-row">
+            <div class="quote-sentence" id="quoteSentence">
+              “在相同测试条件下，引入自检机制将准确率从 <button type="button" class="num-token" data-num="84">84%</button> 提升至 <button type="button" class="num-token selected" data-num="91">91%</button> <span class="gain-badge ok">↑ 7.0 百分点 ✓</span>”
+            </div>
+            <span id="quoteStamp"><span class="stamp stamp-ok">可引用</span></span>
+          </div>
+
+          <div class="chain" id="chain">
+            <div class="chain-node ok"><span class="chain-k">结论</span><span class="chain-v">同数据集对照成立</span><span class="chain-code">状态：可引用</span></div>
+            <div class="chain-node"><span class="chain-k">运行批次</span><span class="chain-v">batch-019 · 273 / 300</span><span class="chain-code">数据集：code-eval@v2</span></div>
+            <div class="chain-node"><span class="chain-k">原始证据</span><span class="chain-v">SHA-256 已绑定</span><span class="chain-code">ev://runs/b019 · 9f4a…c81e</span></div>
+            <div class="chain-node ok"><span class="chain-k">人工裁决</span><span class="chain-v">人类已签发回执</span><span class="chain-code">HMAC: 7e91…3b04 · #48</span></div>
+          </div>
+        </div>
+
+        <!-- Status (Clean normal state — no error simulation button) -->
+        <div class="mech-panel" id="p-status">
+          <div class="status-bar">
+            <div class="axis-tags">
+              <span data-i18n="ax_1">运行结束</span><span class="axis-sep">≠</span>
+              <span data-i18n="ax_2">校验通过</span><span class="axis-sep">≠</span>
+              <span data-i18n="ax_3">获准引用</span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="clean-table">
+              <thead><tr><th data-i18n="th_batch">批次</th><th data-i18n="th_ds">数据集</th><th data-i18n="th_exec">工程执行</th><th data-i18n="th_ver">工件校验</th><th data-i18n="th_clm">引用资格</th></tr></thead>
+              <tbody id="statusBody">
+                <tr class="selected" data-row="0"><td class="mono-cell">trial-01 · 基线</td><td class="mono-cell">code-eval@v1</td><td>运行结束</td><td>已核验</td><td><span class="stamp stamp-ok">可引用</span></td></tr>
+                <tr data-row="1"><td class="mono-cell">trial-02 · 自检</td><td class="mono-cell">code-eval@v2</td><td>运行结束</td><td>已核验</td><td><span class="stamp stamp-warn">受限可引用</span></td></tr>
+                <tr data-row="2"><td class="mono-cell">trial-03 · 消融</td><td class="mono-cell">code-eval@v2</td><td><span class="stamp stamp-danger">中途中断</span></td><td><span class="stamp stamp-warn">待校验</span></td><td>未核准</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="margin-note" id="statusNote">trial-01 基于 V1 冻结题集独立核验，获准直接引用。</div>
+        </div>
+
+        <!-- Gate (Clean direct side-by-side boundary state) -->
+        <div class="mech-panel" id="p-gate">
+          <div class="gate-split">
+            <div class="gate-pane">
+              <div class="gate-head"><strong data-i18n="gate_ai">AI 助手会话（仅可提案）</strong><span class="stamp stamp-danger" data-i18n="gate_403_tag">403 硬拦截</span></div>
+              <pre class="code-strip">propose_gated_change({
+  "action": "approve_claim",
+  "claim_id": "claim:self-check-v2",
+  "base_seq": 42
+})</pre>
+              <div class="verdict-line danger" id="aiVerdict"><strong>403 已拦截</strong> · 服务端禁止 AI 自批</div>
+            </div>
+            <div class="gate-pane">
+              <div class="gate-head"><strong data-i18n="gate_human">人类独立审批通道（lab review --gui）</strong><span class="stamp stamp-ok" id="humanStamp">已核准 · #43</span></div>
+              <pre class="code-strip"># base_seq #42 · PROPOSAL_STALE checked
+- claim_status: unapproved
++ claim_status: citable (scope: code-eval@v2)</pre>
+              <div class="verdict-line ok" id="humanVerdict"><strong>HMAC-SHA256 已签发</strong> · 08 进度页与 07 索引已刷新</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bench -->
+        <div class="mech-panel" id="p-bench">
+          <div class="bench-top">
+            <div class="bench-big">
+              <span class="bench-big-k" id="benchBigK" data-i18n="bench_unit">读取上下文 Token 消耗</span>
+              <div class="bench-big-row">
+                <span class="delta" id="benchBig"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>99.74%</span>
+                <span class="bench-big-label" id="benchBigLabel">窗口视图 885 vs 全量读取 340,465 tokens · 10,000 批</span>
+              </div>
+            </div>
+            <div class="bench-controls">
+              <div class="inline-switch" id="scaleSwitch" aria-label="Batch count">
+                <button type="button" data-scale="10">10</button>
+                <button type="button" data-scale="100">100</button>
+                <button type="button" data-scale="1000">1,000</button>
+                <button type="button" data-scale="10000" class="active">10,000</button>
+              </div>
+              <div class="inline-switch" id="distSwitch" aria-label="Distribution">
+                <button type="button" data-dist="hetero" class="active" data-i18n="dist_h">逐批异质</button>
+                <button type="button" data-dist="homo" data-i18n="dist_r">同类重复</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bar-rows" id="benchBars">
+            <div><div class="bar-head"><span>全量读取 <code>full</code></span><span class="bar-head-r"><strong>340,465</strong> tokens</span></div><div class="bar-rail"><div class="bar-val bar-full" style="width:100%"></div></div></div>
+            <div><div class="bar-head"><span>同类折叠 <code>brief</code></span><span class="bar-head-r"><strong>340,465</strong> tokens</span></div><div class="bar-rail"><div class="bar-val bar-brief" style="width:100%"></div></div></div>
+            <div><div class="bar-head"><span>窗口首页 <code>window</code></span><span class="bar-head-r"><strong>885</strong> tokens<span class="delta-pill">↓ 99.74%</span></span></div><div class="bar-rail"><div class="bar-val bar-win" style="width:1.5%"></div></div></div>
+          </div>
+          <p class="bench-caveat" id="benchCaveat">o200k_base · 仅 10 批时窗口视图（880）略高于同类折叠（804）· 完整基准报告 ↗</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 TOUR -->
+    <section id="tour" aria-labelledby="tour-title">
+      <div class="wrap">
+        <div class="sec-head"><span class="sec-index">03</span><h2 id="tour-title" data-i18n="tour_h2">工作台</h2></div>
+        <div class="tour-split">
+          <div class="tour-index" id="tourIndex" role="tablist">
+            <button type="button" class="tour-row active" data-tour="0"><span class="tour-num">01</span><span><span class="tour-t">研究档案身份证</span><span class="tour-d">绑定工作区并校验项目 UUID，防止跨课题误写。</span></span></button>
+            <button type="button" class="tour-row" data-tour="1"><span class="tour-num">02</span><span><span class="tour-t">时间线回放</span><span class="tour-d">只读回放任意 #seq 时的项目状态。</span></span></button>
+            <button type="button" class="tour-row" data-tour="2"><span class="tour-num">03</span><span><span class="tour-t">交接摘要</span><span class="tour-d">按任务直达待校验与异常批次。</span></span></button>
+            <button type="button" class="tour-row" data-tour="3"><span class="tour-num">04</span><span><span class="tour-t">实验横向对照</span><span class="tour-d">按数据集与引用状态筛选并对比。</span></span></button>
+            <button type="button" class="tour-row" data-tour="4"><span class="tour-num">05</span><span><span class="tour-t">决策审阅</span><span class="tour-d">Agent 只读查看提案 Diff，批准留给人类。</span></span></button>
+            <button type="button" class="tour-row" data-tour="5"><span class="tour-num">06</span><span><span class="tour-t">现场笔记</span><span class="tour-d">原文分桶速记，不混入正式导出。</span></span></button>
+          </div>
+          <figure class="tour-frame" id="tourFrame">
+            <img id="tourImg" src="assets/archive-setup-zh.png" alt="研究档案身份证" />
+            <button class="zoom-btn" id="zoomBtn" type="button">⤢</button>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 QUICK START -->
+    <section id="start" aria-labelledby="start-title">
+      <div class="wrap">
+        <div class="sec-head"><span class="sec-index">04</span><h2 id="start-title" data-i18n="start_h2">快速开始</h2></div>
+        <div class="start-grid">
+          <div class="start-col">
+            <span class="start-n">1</span>
+            <h3 data-i18n="s1_t">安装</h3>
+            <div class="start-slot" data-zh="Python 3.11+ · GitHub Release" data-en="Python 3.11+ · GitHub Release">Python 3.11+ · GitHub Release</div>
+            <div class="cmd-line">
+              <code class="cmd-code" id="cmdInstall">python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl</code>
+              <button class="copy-btn" data-copy="cmdInstall" type="button" data-i18n="btn_copy">复制</button>
+            </div>
+          </div>
+          <div class="start-col">
+            <span class="start-n">2</span>
+            <h3 data-i18n="s2_t">接入客户端</h3>
+            <div class="start-slot">
+              <div class="client-switch" id="clientSwitch">
+                <button type="button" data-client="antigravity" class="active">Antigravity</button>
+                <button type="button" data-client="codex">Codex</button>
+                <button type="button" data-client="generic">Claude / Cursor</button>
+              </div>
+            </div>
+            <div class="cmd-line">
+              <code class="cmd-code" id="cmdClient">lab install antigravity --lang zh</code>
+              <button class="copy-btn" data-copy="cmdClient" type="button" data-i18n="btn_copy">复制</button>
+            </div>
+          </div>
+          <div class="start-col">
+            <span class="start-n">3</span>
+            <h3 data-i18n="s3_t">对 AI 说</h3>
+            <div class="start-slot" data-zh="重启客户端 · 打开项目目录" data-en="Restart client · open project folder">重启客户端 · 打开项目目录</div>
+            <div class="prompt-quote" id="promptQuote">“给当前项目建立科研版账本，名叫「草莓病斑识别研究」。”</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 ARCHITECTURE -->
+    <section id="system" aria-labelledby="sys-title">
+      <div class="wrap">
+        <div class="sec-head"><span class="sec-index">05</span><h2 id="sys-title" data-i18n="sys_h2">架构</h2></div>
+        <div class="system-split">
+          <div class="skeleton">
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>00–01</code><span class="skel-name" data-i18n="sk1">计划与研究目的</span></span><span class="skel-tag" data-i18n="skt_app">只追加</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk1">计划与研究目的</strong><span data-i18n="sk1_d">路线、里程碑与假设演进只追加留痕；切换现行主线须人工批准。</span></div>
+            </div>
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>02–03</code><span class="skel-name" data-i18n="sk2">文献与冻结数据集</span></span><span class="skel-tag" data-i18n="skt_frz">SHA-256 冻结</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk2">文献与冻结数据集</strong><span data-i18n="sk2_d">基线文献、纳入/排除规则与冻结 SHA-256 指纹；切换正式数据集须批准。</span></div>
+            </div>
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>04</code><span class="skel-name" data-i18n="sk3">实验设计</span></span><span class="skel-tag" data-i18n="skt_frk">草稿 → 定稿</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk3">实验设计</strong><span data-i18n="sk3_d">草稿区自由迭代；定稿区含预登记门槛，改版只能分叉。</span></div>
+            </div>
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>05–06</code><span class="skel-name" data-i18n="sk4">运行事实与负面结果</span></span><span class="skel-tag" data-i18n="skt_app">只追加</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk4">运行事实与负面结果</strong><span data-i18n="sk4_d">05 记录全部真实运行；06 保留故障、放弃路线与「低于预登记门槛」的中性记录。</span></div>
+            </div>
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>07–08</code><span class="skel-name" data-i18n="sk5">决策索引与现行进度</span></span><span class="skel-tag" data-i18n="skt_ro">自动只读</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk5">决策索引与现行进度</strong><span data-i18n="sk5_d">07 自动刷新审批索引；08 是唯一现行入口，汇总 seq、冲突、可引用区与待审队列。</span></div>
+            </div>
+            <div class="skel-item glass-trigger">
+              <button type="button" class="skel-btn"><span class="skel-left"><code>personal-dev</code><span class="skel-name" data-i18n="sk6">工程验证模板</span></span><span class="skel-tag">00–06</span></button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sk6">工程验证模板</strong><span data-i18n="sk6_d">--profile personal-dev 切换为软件工程骨架，支持 validation_scope 标注与 ADR。</span></div>
+            </div>
+          </div>
+
+          <div class="spec-grid">
+            <div class="spec-item glass-trigger">
+              <button type="button" class="spec-btn">
+                <svg class="spec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                <span class="spec-title" data-i18n="sp1">唯一权威定序</span>
+                <span class="spec-brief">git_main · SQLite</span>
+              </button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sp1">唯一权威定序</strong><span data-i18n="sp1_d">git_main_authority 按主干首父合并历史重建、隔离脏分支；mcp_server_authority 以 SQLite 单事务原子定序，离线 outbox 强制降级核验。</span></div>
+            </div>
+            <div class="spec-item glass-trigger">
+              <button type="button" class="spec-btn">
+                <svg class="spec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                <span class="spec-title" data-i18n="sp2">不可变证据</span>
+                <span class="spec-brief">ev:// · &gt;20 MB push</span>
+              </button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sp2">不可变证据</strong><span data-i18n="sp2_d">ev://&lt;id&gt; 永久绑定 SHA-256 版本；reconcile --remote 上传 ≤20 MB，evidence push 流式补传更大文件。</span></div>
+            </div>
+            <div class="spec-item glass-trigger">
+              <button type="button" class="spec-btn">
+                <svg class="spec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+                <span class="spec-title" data-i18n="sp3">运行时核查与导出</span>
+                <span class="spec-brief">lab lint · lab export</span>
+              </button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sp3">运行时核查与导出</strong><span data-i18n="sp3_d">lab lint 离线比对「方案 vs 清单 vs 实测」；lab export 默认仅导出 public，全量哈希校验后原子发布。</span></div>
+            </div>
+            <div class="spec-item glass-trigger">
+              <button type="button" class="spec-btn">
+                <svg class="spec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+                <span class="spec-title" data-i18n="sp4">多客户端</span>
+                <span class="spec-brief">MCP stdio · HTTP</span>
+              </button>
+              <div class="glass-tip" role="tooltip"><strong data-i18n="sp4">多客户端</strong><span data-i18n="sp4_d">Antigravity、Codex、Claude Code、Cursor、TRAE / TraeWork、WorkBuddy / CodeBuddy、DeepSeek Harness。</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 DOCS -->
+    <section id="docs" aria-labelledby="docs-title">
+      <div class="wrap">
+        <div class="sec-head"><span class="sec-index">06</span><h2 id="docs-title" data-i18n="docs_h2">文档</h2></div>
+        <div class="doc-filters" id="docFilters" role="tablist">
+          <button type="button" class="doc-filter active" data-cat="start" data-i18n="df_start">教程与实战</button>
+          <button type="button" class="doc-filter" data-cat="theory" data-i18n="df_theory">理念、基准与词典</button>
+          <button type="button" class="doc-filter" data-cat="ext" data-i18n="df_ext">工作台与客户端</button>
+          <button type="button" class="doc-filter" data-cat="agent" data-i18n="df_agent">Agent 与开发参考</button>
+        </div>
+        <table class="catalog-table" id="docCatalog">
+          <tbody>
+            <tr data-cat="start"><td class="cat-code" data-zh="总览" data-en="README">总览</td><td class="cat-title" data-i18n="d_readme">项目总览</td><td class="cat-desc" data-i18n="d_readme_d">安装、0.8.0 特性、双模板与客户端矩阵。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/README_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/README.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="start"><td class="cat-code" data-zh="教程" data-en="TUTORIAL">教程</td><td class="cat-title" data-i18n="d_tut">5 分钟上手教程</td><td class="cat-desc" data-i18n="d_tut_d">建档、绑定、对账、审批的最短闭环。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/TUTORIAL_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/TUTORIAL.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="start"><td class="cat-code" data-zh="实战" data-en="WALKTHROUGH">实战</td><td class="cat-title" data-i18n="d_walk">完整科研实践教程</td><td class="cat-desc" data-i18n="d_walk_d">从实验设计到论文结论核查的端到端实战。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/RESEARCH_WALKTHROUGH_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/RESEARCH_WALKTHROUGH.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="start"><td class="cat-code" data-zh="示例" data-en="EXAMPLE">示例</td><td class="cat-title" data-i18n="d_ex">零 GPU 可运行示例</td><td class="cat-desc" data-i18n="d_ex_d">草莓叶片病害识别合成基准，无需显卡。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/examples/research-walkthrough/README_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/examples/research-walkthrough/README.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="start"><td class="cat-code" data-zh="安装" data-en="INSTALL">安装</td><td class="cat-title" data-i18n="d_inst">安装与诊断</td><td class="cat-desc" data-i18n="d_inst_d">core / full 模式、升级与排错。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="start"><td class="cat-code" data-zh="迁移" data-en="MIGRATION">迁移</td><td class="cat-title" data-i18n="d_mig">存量项目迁移</td><td class="cat-desc" data-i18n="d_mig_d">不覆写已有文件地为老项目接入账本。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/MIGRATION.md" target="_blank" rel="noopener">文档</a></td></tr>
+
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="理念" data-en="ESSAY">理念</td><td class="cat-title" data-i18n="d_phil">设计理念与演进</td><td class="cat-desc" data-i18n="d_phil_d">从 Markdown 雏形到确定性引擎的四代演进。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/DESIGN_PHILOSOPHY_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/DESIGN_PHILOSOPHY.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="基准" data-en="BENCHMARKS">基准</td><td class="cat-title" data-i18n="d_bench">工程验证与离线基准</td><td class="cat-desc" data-i18n="d_bench_d">v0.6.1 → v0.8.0 跨标签实测、万批伸缩与反例。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/BENCHMARKS_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/BENCHMARKS.md" target="_blank" rel="noopener">EN</a></td></tr>
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="词典" data-en="GLOSSARY">词典</td><td class="cat-title" data-i18n="d_glos">状态与术语双语词典</td><td class="cat-desc" data-i18n="d_glos_d">执行、校验、六态引用资格与 drift_flags 定义。</td><td class="cat-links"><a data-zh="双语" data-en="ZH / EN" href="https://github.com/W1413580489/research-ledger/blob/main/docs/GLOSSARY.md" target="_blank" rel="noopener">双语</a></td></tr>
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="核查" data-en="LINT">核查</td><td class="cat-title" data-i18n="d_lint">运行时一致性检查</td><td class="cat-desc" data-i18n="d_lint_d">离线核对方案、申报与实测环境。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/RUNTIME_AUDIT_ZH.md" target="_blank" rel="noopener">中文</a></td></tr>
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="读回" data-en="READBACK">读回</td><td class="cat-title" data-i18n="d_read">分页查询与批次读回</td><td class="cat-desc" data-i18n="d_read_d">window / brief / summary 与 reconcile --readback。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/READBACK.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="theory" class="hidden-row"><td class="cat-code" data-zh="交接" data-en="HANDOFF">交接</td><td class="cat-title" data-i18n="d_hb">交接摘要测量</td><td class="cat-desc" data-i18n="d_hb_d">长历史交接摘要的体积与字段保真度。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/HANDOFF_BENCHMARK.md" target="_blank" rel="noopener">文档</a></td></tr>
+
+            <tr data-cat="ext" class="hidden-row"><td class="cat-code" data-zh="复盘" data-en="REVIEW">复盘</td><td class="cat-title" data-i18n="d_rev">研究复盘工作台</td><td class="cat-desc" data-i18n="d_rev_d">只读路线图、时间线回放、横向对比与交接摘要。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/RESEARCH_REVIEW.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="ext" class="hidden-row"><td class="cat-code" data-zh="笔记" data-en="NOTES">笔记</td><td class="cat-title" data-i18n="d_fn">科研现场笔记</td><td class="cat-desc" data-i18n="d_fn_d">原文分桶摘录，与正式导出物理隔离。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/FIELD_NOTES.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="ext" class="hidden-row"><td class="cat-code" data-zh="分组" data-en="GROUPS">分组</td><td class="cat-title" data-i18n="d_grp">分组与历史整理</td><td class="cat-desc" data-i18n="d_grp_d">复用验证组与本地确认历史整理候选。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/GROUPS.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="ext" class="hidden-row"><td class="cat-code" data-zh="客户端" data-en="CLIENTS">客户端</td><td class="cat-title" data-i18n="d_cli">多客户端接入</td><td class="cat-desc" data-i18n="d_cli_d">各客户端配置、凭据与会话隔离矩阵。</td><td class="cat-links"><a data-zh="文档" data-en="Docs" href="https://github.com/W1413580489/research-ledger/blob/main/docs/CLIENT_SETUP.md" target="_blank" rel="noopener">文档</a></td></tr>
+            <tr data-cat="ext" class="hidden-row"><td class="cat-code" data-zh="桌面端" data-en="DESKTOP">桌面端</td><td class="cat-title" data-i18n="d_desk">WorkBuddy / TraeWork</td><td class="cat-desc" data-i18n="d_desk_d">桌面客户端 bundle 与本机窗口接入。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/DESKTOP_ZH.md" target="_blank" rel="noopener">中文</a><a href="https://github.com/W1413580489/research-ledger/blob/main/docs/DESKTOP.md" target="_blank" rel="noopener">EN</a></td></tr>
+
+            <tr data-cat="agent" class="hidden-row"><td class="cat-code" data-zh="参考" data-en="AGENT">参考</td><td class="cat-title" data-i18n="d_wf">Agent 参考手册</td><td class="cat-desc" data-i18n="d_wf_d">工作流、工具参数、JSON 示例与异常恢复。</td><td class="cat-links"><a data-zh="工作流" data-en="workflow" href="https://github.com/W1413580489/research-ledger/blob/main/src/research_ledger/data/templates/references/workflow.md" target="_blank" rel="noopener">工作流</a><a data-zh="参数" data-en="tools" href="https://github.com/W1413580489/research-ledger/blob/main/src/research_ledger/data/templates/references/tools.md" target="_blank" rel="noopener">参数</a><a data-zh="恢复" data-en="recovery" href="https://github.com/W1413580489/research-ledger/blob/main/src/research_ledger/data/templates/references/troubleshooting.md" target="_blank" rel="noopener">恢复</a></td></tr>
+            <tr data-cat="agent" class="hidden-row"><td class="cat-code" data-zh="登记" data-en="REGISTRY">登记</td><td class="cat-title" data-i18n="d_reg">MCP Registry · PyPI</td><td class="cat-desc" data-i18n="d_reg_d">官方登记信息与安装包。</td><td class="cat-links"><a href="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest" target="_blank" rel="noopener">MCP</a><a href="https://pypi.org/project/research-ledger/" target="_blank" rel="noopener">PyPI</a><a href="https://github.com/W1413580489/research-ledger/blob/main/server.json" target="_blank" rel="noopener">server.json</a></td></tr>
+            <tr data-cat="agent" class="hidden-row"><td class="cat-code" data-zh="引用" data-en="CITATION">引用</td><td class="cat-title" data-i18n="d_cit">学术引用元数据</td><td class="cat-desc" data-i18n="d_cit_d">CFF 1.2.0 · v0.8.0 · MIT。</td><td class="cat-links"><a href="https://github.com/W1413580489/research-ledger/blob/main/CITATION.cff" target="_blank" rel="noopener">CITATION.cff</a></td></tr>
+            <tr data-cat="agent" class="hidden-row"><td class="cat-code" data-zh="IDE 索引" data-en="LLMS.TXT">IDE 索引</td><td class="cat-title" data-i18n="d_llms">本地 IDE 文档清单</td><td class="cat-desc" data-i18n="d_llms_d">供 Cursor 等本地编程助手读取的 Markdown 清单。</td><td class="cat-links"><a href="./llms.txt">llms.txt</a><a data-zh="完整版" data-en="full" href="./llms-full.txt">完整版</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div><strong>Research Ledger</strong> · v0.8.0 · MIT · Wong Ling</div>
+      <div class="footer-links">
+        <a id="ftTut" href="https://github.com/W1413580489/research-ledger/blob/main/docs/TUTORIAL_ZH.md" target="_blank" rel="noopener" data-i18n="ft_tut">上手教程</a>
+        <a href="https://github.com/W1413580489/research-ledger/blob/main/docs/GLOSSARY.md" target="_blank" rel="noopener" data-i18n="ft_glos">术语词典</a>
+        <a id="ftBench" href="https://github.com/W1413580489/research-ledger/blob/main/docs/BENCHMARKS_ZH.md" target="_blank" rel="noopener" data-i18n="ft_bench">性能基准</a>
+        <a href="https://github.com/W1413580489/research-ledger/releases" target="_blank" rel="noopener" data-i18n="ft_rel">版本发布</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full size screenshot">
+    <img id="lightboxImg" src="assets/archive-setup-zh.png" alt="" />
+  </div>
+
+  <script>
+    const S = { lang: 'zh', theme: 'light', heroNum: '91', rowIdx: 0, scale: '10000', dist: 'hetero', tourIdx: 0, docCat: 'start', client: 'antigravity' };
+    const DOWN = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>`;
+    const GH = 'https://github.com/W1413580489/research-ledger/blob/main/docs/';
+
+    const I18N = {
+      zh: {
+        nav_over: '产品概览', nav_mech: '核心机制', nav_tour: '工作台', nav_start: '快速开始', nav_sys: '架构', nav_docs: '文档',
+        hero_h1: '让论文里的每一个数字，都有据可查。', hero_lede: '本地实验账本：程序记账、AI 探索、人类裁决。',
+        cta_start: '5 分钟接入', cta_dl: '下载 v0.8.0 ↗', cta_mech: '看它如何工作', meta_zero: '零外部依赖',
+        mb_k: 'v0.8.0 上下文 Token 消耗', mb_link: '查看基准 ↗', mb_full: '全量视图', mb_win: '窗口视图', m1: '常驻规则与技能 Token 消耗', m2: '9 场景交接 Token 总消耗', m3: '万批历史单次读取 Token', bench_unit: '读取上下文 Token 消耗',
+        ov_k: '五个环节', o_code: '程序', o_ai: 'AI', o_human: '人类',
+        o_code_t: '确定性程序', o_code_d: '接管哈希、对账、定序与只读视图渲染，零额外模型调用。',
+        o_ai_t: 'AI 助手', o_ai_d: '按需读取现行进度与交接摘要，起草方案、登记运行与提交提案，但无权自批。',
+        o_human_t: '人类研究者', o_human_d: '经桌面审批窗、终端或 Git PR 签发基线冻结、方案定稿与引用许可。',
+        lc1_t: '方案设计', lc1_d: 'AI 在草稿区自由迭代，人类定稿后冻结对照组、数据集版本与预登记门槛；改版只能分叉。',
+        lc2_t: '批次运行', lc2_d: '如实登记完成、中断与技术失败批次，负面结果完整保留。',
+        lc3_t: '不可变证据', lc3_d: '脚本计算 64 位 SHA-256 并永久绑定原始输出版本。',
+        lc4_t: '结论谱系', lc4_d: '按五元组登记待核准指标；上游变动沿 derived_from 精准级联，不连坐无关实验。',
+        lc5_t: '人工裁决', lc5_d: 'Agent 会话 403 硬拦截自批；人类签发 HMAC-SHA256 回执，划定可引用范围。',
+        mech_h2: '核心机制', tab_0: '论文溯源', tab_1: '三维状态', tab_2: '审批防火墙', tab_3: '性能基准',
+        ax_1: '运行结束', ax_2: '校验通过', ax_3: '获准引用',
+        th_batch: '批次', th_ds: '数据集', th_exec: '工程执行', th_ver: '工件校验', th_clm: '引用资格',
+        gate_ai: 'AI 助手会话（仅可提案）', gate_human: '人类独立审批通道（lab review --gui）', gate_403_tag: '403 硬拦截',
+        mode_plain: '普通对话摘要', mode_ledger: 'Research Ledger 核查',
+        btn_reset: '重置', btn_try_ai: '让 AI 直接批准', btn_human_ok: '人工核准并签发', btn_copy: '复制',
+        dist_h: '逐批异质', dist_r: '同类重复',
+        tour_h2: '工作台', start_h2: '快速开始', s1_t: '安装', s2_t: '接入客户端', s3_t: '对 AI 说',
+        sys_h2: '架构',
+        skt_app: '只追加', skt_frz: 'SHA-256 冻结', skt_frk: '草稿 → 定稿', skt_ro: '自动只读',
+        ft_tut: '上手教程', ft_glos: '术语词典', ft_bench: '性能基准', ft_rel: '版本发布',
+        sk1: '计划与研究目的', sk1_d: '路线、里程碑与假设演进只追加留痕；切换现行主线须人工批准。',
+        sk2: '文献与冻结数据集', sk2_d: '基线文献、纳入/排除规则与冻结 SHA-256 指纹；切换正式数据集须批准。',
+        sk3: '实验设计', sk3_d: '草稿区自由迭代；定稿区含预登记门槛，改版只能分叉。',
+        sk4: '运行事实与负面结果', sk4_d: '05 记录全部真实运行；06 保留故障、放弃路线与「低于预登记门槛」的中性记录。',
+        sk5: '决策索引与现行进度', sk5_d: '07 自动刷新审批索引；08 是唯一现行入口，汇总 seq、冲突、可引用区与待审队列。',
+        sk6: '工程验证模板', sk6_d: '--profile personal-dev 切换为软件工程骨架，支持 validation_scope 标注与 ADR。',
+        sp1: '唯一权威定序', sp1_d: 'git_main_authority 按主干首父合并历史重建、隔离脏分支；mcp_server_authority 以 SQLite 单事务原子定序，离线 outbox 强制降级核验。',
+        sp2: '不可变证据', sp2_d: 'ev://<id> 永久绑定 SHA-256 版本；reconcile --remote 上传 ≤20 MB，evidence push 流式补传更大文件。',
+        sp3: '运行时核查与导出', sp3_d: 'lab lint 离线比对「方案 vs 清单 vs 实测」；lab export 默认仅导出 public，全量哈希校验后原子发布。',
+        sp4: '多客户端', sp4_d: 'Antigravity、Codex、Claude Code、Cursor、TRAE / TraeWork、WorkBuddy / CodeBuddy、DeepSeek Harness。',
+        docs_h2: '文档', df_start: '教程与实战', df_theory: '理念、基准与词典', df_ext: '工作台与客户端', df_agent: 'Agent 与开发参考',
+        d_readme: '项目总览', d_readme_d: '安装、0.8.0 特性、双模板与客户端矩阵。',
+        d_tut: '5 分钟上手教程', d_tut_d: '建档、绑定、对账、审批的最短闭环。',
+        d_walk: '完整科研实践教程', d_walk_d: '从实验设计到论文结论核查的端到端实战。',
+        d_ex: '零 GPU 可运行示例', d_ex_d: '草莓叶片病害识别合成基准，无需显卡。',
+        d_inst: '安装与诊断', d_inst_d: 'core / full 模式、升级与排错。',
+        d_mig: '存量项目迁移', d_mig_d: '不覆写已有文件地为老项目接入账本。',
+        d_phil: '设计理念与演进', d_phil_d: '从 Markdown 雏形到确定性引擎的四代演进。',
+        d_bench: '工程验证与离线基准', d_bench_d: 'v0.6.1 → v0.8.0 跨标签实测、万批伸缩与反例。',
+        d_glos: '状态与术语双语词典', d_glos_d: '执行、校验、六态引用资格与 drift_flags 定义。',
+        d_lint: '运行时一致性检查', d_lint_d: '离线核对方案、申报与实测环境。',
+        d_read: '分页查询与批次读回', d_read_d: 'window / brief / summary 与 reconcile --readback。',
+        d_hb: '交接摘要测量', d_hb_d: '长历史交接摘要的体积与字段保真度。',
+        d_rev: '研究复盘工作台', d_rev_d: '只读路线图、时间线回放、横向对比与交接摘要。',
+        d_fn: '科研现场笔记', d_fn_d: '原文分桶摘录，与正式导出物理隔离。',
+        d_grp: '分组与历史整理', d_grp_d: '复用验证组与本地确认历史整理候选。',
+        d_cli: '多客户端接入', d_cli_d: '各客户端配置、凭据与会话隔离矩阵。',
+        d_desk: 'WorkBuddy / TraeWork', d_desk_d: '桌面客户端 bundle 与本机窗口接入。',
+        d_wf: 'Agent 参考手册', d_wf_d: '工作流、工具参数、JSON 示例与异常恢复。',
+        d_reg: 'MCP Registry · PyPI', d_reg_d: '官方登记信息与安装包。',
+        d_cit: '学术引用元数据', d_cit_d: 'CFF 1.2.0 · v0.8.0 · MIT。',
+        d_llms: '本地 IDE 文档清单', d_llms_d: '供 Cursor 等本地编程助手读取的 Markdown 清单。'
+      },
+      en: {
+        nav_over: 'Overview', nav_mech: 'Mechanisms', nav_tour: 'Workbenches', nav_start: 'Quick Start', nav_sys: 'Architecture', nav_docs: 'Docs',
+        hero_h1: 'Every number in your paper, traced to its proof.', hero_lede: 'A local experiment ledger: code keeps the books, AI explores, humans decide.',
+        cta_start: '5-min setup', cta_dl: 'Download v0.8.0 ↗', cta_mech: 'See how it works', meta_zero: 'zero runtime deps',
+        mb_k: 'v0.8.0 context token cost', mb_link: 'BENCHMARKS ↗', mb_full: 'full', mb_win: 'window', m1: 'Resident rules & skill tokens', m2: '9-scenario handoff tokens', m3: '10k-batch single-read tokens', bench_unit: 'Context token consumption',
+        ov_k: 'Five steps', o_code: 'Code', o_ai: 'AI', o_human: 'Human',
+        o_code_t: 'Deterministic code', o_code_d: 'Hashing, reconciliation, sequencing, and read-only views with zero extra LLM calls.',
+        o_ai_t: 'AI assistants', o_ai_d: 'Read progress and handoffs on demand, draft plans, record runs, and propose—never self-approve.',
+        o_human_t: 'Human researchers', o_human_d: 'Freeze baselines, finalize plans, and grant citations via desktop GUI, CLI, or Git PR.',
+        lc1_t: 'Plan', lc1_d: 'AI iterates in draft; humans freeze comparisons, dataset versions, and thresholds. Revisions fork.',
+        lc2_t: 'Run', lc2_d: 'Record finished, interrupted, and failed batches; negative results are kept.',
+        lc3_t: 'Evidence', lc3_d: 'Scripts compute SHA-256 and pin immutable raw output versions.',
+        lc4_t: 'Claim', lc4_d: '5-tuple lineage; upstream changes cascade selectively along derived_from.',
+        lc5_t: 'Verdict', lc5_d: 'Agents get 403 on approvals; humans sign HMAC-SHA256 receipts defining citable scope.',
+        mech_h2: 'Core mechanisms', tab_0: 'Claim provenance', tab_1: '3D status', tab_2: 'Approval firewall', tab_3: 'Benchmarks',
+        ax_1: 'Finished', ax_2: 'Verified', ax_3: 'Citable',
+        th_batch: 'batch', th_ds: 'dataset', th_exec: 'execution_status', th_ver: 'verification_status', th_clm: 'claim_status',
+        gate_ai: 'AI Agent · role="agent"', gate_human: 'Human · lab review --gui', gate_403_tag: '403 Blocked',
+        mode_plain: 'Plain chat summary', mode_ledger: 'Research Ledger audit',
+        btn_reset: 'Reset', btn_try_ai: 'Let AI approve', btn_human_ok: 'Approve & sign', btn_copy: 'Copy',
+        dist_h: 'Heterogeneous', dist_r: 'Repeated',
+        tour_h2: 'Workbenches', start_h2: 'Quick start', s1_t: 'Install', s2_t: 'Connect a client', s3_t: 'Tell your AI',
+        sys_h2: 'Architecture',
+        skt_app: 'append-only', skt_frz: 'SHA-256', skt_frk: 'draft → frozen', skt_ro: 'read-only',
+        ft_tut: 'Tutorial', ft_glos: 'Glossary', ft_bench: 'Benchmarks', ft_rel: 'Releases',
+        sk1: 'Plan & objectives', sk1_d: 'Roadmap, milestones, and hypotheses are append-only; switching the active line needs approval.',
+        sk2: 'Literature & frozen datasets', sk2_d: 'Baselines, inclusion rules, and frozen SHA-256 fingerprints; switching formal datasets needs approval.',
+        sk3: 'Experiment design', sk3_d: 'Free drafts; frozen designs carry pre-registered thresholds and can only fork.',
+        sk4: 'Runs & negative results', sk4_d: '05 logs all real runs; 06 keeps failures, dropped paths, and neutral below-threshold records.',
+        sk5: 'Decisions & current progress', sk5_d: '07 auto-refreshes approval index; 08 is the single current-state entry.',
+        sk6: 'Engineering profile', sk6_d: '--profile personal-dev switches to a 00–06 software skeleton with validation_scope and ADRs.',
+        sp1: 'Single authority', sp1_d: 'git_main_authority rebuilds from main first-parent merges; mcp_server_authority sequences atomically in SQLite with offline outbox downgrade.',
+        sp2: 'Immutable evidence', sp2_d: 'ev://<id> pins SHA-256 versions; reconcile --remote uploads ≤20 MB and evidence push streams larger files.',
+        sp3: 'Runtime audit & export', sp3_d: 'lab lint compares plan vs manifest vs runtime offline; lab export verifies all hashes before atomic public release.',
+        sp4: 'Multi-client', sp4_d: 'Antigravity, Codex, Claude Code, Cursor, TRAE / TraeWork, WorkBuddy / CodeBuddy, DeepSeek Harness.',
+        docs_h2: 'Documentation', df_start: 'Tutorials', df_theory: 'Philosophy & benchmarks', df_ext: 'Workbenches & clients', df_agent: 'Agent & dev',
+        d_readme: 'Project overview', d_readme_d: 'Install, v0.8.0 highlights, profiles, and client matrix.',
+        d_tut: '5-minute tutorial', d_tut_d: 'Shortest loop: archive, bind, reconcile, approve.',
+        d_walk: 'Research walkthrough', d_walk_d: 'End-to-end from design to manuscript verification.',
+        d_ex: 'Zero-GPU example', d_ex_d: 'Synthetic strawberry leaf benchmark, no GPU needed.',
+        d_inst: 'Install & diagnostics', d_inst_d: 'core / full modes, upgrades, troubleshooting.',
+        d_mig: 'Migration guide', d_mig_d: 'Adopt in existing repos without overwriting files.',
+        d_phil: 'Design philosophy', d_phil_d: 'Four generations from Markdown to deterministic engine.',
+        d_bench: 'Benchmarks', d_bench_d: 'Cross-tag v0.6.1 → v0.8.0 measurements and caveats.',
+        d_glos: 'Bilingual glossary', d_glos_d: 'Execution, verification, claim states, drift_flags.',
+        d_lint: 'Runtime audit', d_lint_d: 'Offline plan vs manifest vs runtime check.',
+        d_read: 'Paged reads & readback', d_read_d: 'window / brief / summary and reconcile --readback.',
+        d_hb: 'Handoff measurements', d_hb_d: 'Size and fidelity of long-history handoffs.',
+        d_rev: 'Research Review', d_rev_d: 'Read-only roadmap, replay, comparison, handoff.',
+        d_fn: 'Field Notes', d_fn_d: 'Raw excerpt buckets isolated from formal exports.',
+        d_grp: 'Groups', d_grp_d: 'Reuse verification groups; confirm history candidates.',
+        d_cli: 'Client setup', d_cli_d: 'Per-client config, tokens, and isolation matrix.',
+        d_desk: 'WorkBuddy / TraeWork', d_desk_d: 'Desktop bundles and loopback windows.',
+        d_wf: 'Agent references', d_wf_d: 'Workflow, tool fields, JSON examples, recovery.',
+        d_reg: 'MCP Registry · PyPI', d_reg_d: 'Official registry entry and package.',
+        d_cit: 'Citation metadata', d_cit_d: 'CFF 1.2.0 · v0.8.0 · MIT.',
+        d_llms: 'Local IDE index', d_llms_d: 'Markdown list for local coding assistants like Cursor.'
+      }
+    };
+
+    const TOUR = [
+      { zhT: '研究档案身份证', enT: 'Archive identity', zhD: '绑定工作区并校验项目 UUID，防止跨课题误写。', enD: 'Binds the workspace and verifies project UUID.', img: 'archive-setup' },
+      { zhT: '时间线回放', enT: 'Timeline replay', zhD: '只读回放任意 #seq 时的项目状态。', enD: 'Read-only replay of state at any #seq.', img: 'review-tasks' },
+      { zhT: '交接摘要', enT: 'Task handoff', zhD: '按任务直达待校验与异常批次。', enD: 'Jump to pending checks and anomalies per task.', img: 'review-handoff' },
+      { zhT: '实验横向对照', enT: 'Experiment comparison', zhD: '按数据集与引用状态筛选并对比。', enD: 'Filter by dataset and citation status, then compare.', img: 'experiments' },
+      { zhT: '决策审阅', enT: 'Proposal review', zhD: 'Agent 只读查看提案 Diff，批准留给人类。', enD: 'Agents view diffs read-only; humans approve.', img: 'workflow-preview' },
+      { zhT: '现场笔记', enT: 'Field notes', zhD: '原文分桶速记，不混入正式导出。', enD: 'Raw excerpt buckets kept out of formal exports.', img: 'field-notes-preview' }
+    ];
+
+    const BENCH = {
+      hetero: { '10': { full: 804, brief: 804, win: 880 }, '100': { full: 3863, brief: 3863, win: 881 }, '1000': { full: 34465, brief: 34465, win: 885 }, '10000': { full: 340465, brief: 340465, win: 885 } },
+      homo:   { '10': { full: 805, brief: 489, win: 881 }, '100': { full: 3862, brief: 483, win: 880 }, '1000': { full: 34465, brief: 485, win: 885 }, '10000': { full: 340462, brief: 480, win: 882 } }
+    };
+
+    function renderTrace() {
+      const zh = S.lang === 'zh', sel = S.heroNum;
+      const badge = `<span class="gain-badge ok">${zh ? '↑ 7.0 百分点 ✓' : '↑ 7.0 pp ✓'}</span>`;
+      const c1 = `num-token ${sel === '84' ? 'selected' : ''}`;
+      const c2 = `num-token ${sel === '91' ? 'selected' : ''}`;
+      document.getElementById('quoteSentence').innerHTML = zh
+        ? `“在相同测试条件下，引入自检机制将准确率从 <button type="button" class="${c1}" data-num="84">84%</button> 提升至 <button type="button" class="${c2}" data-num="91">91%</button> ${badge}”`
+        : `"Under identical conditions, self-check lifts accuracy from <button type="button" class="${c1}" data-num="84">84%</button> to <button type="button" class="${c2}" data-num="91">91%</button> ${badge}"`;
+      document.querySelectorAll('.num-token').forEach(b => b.addEventListener('click', () => { S.heroNum = b.dataset.num; renderTrace(); }));
+
+      document.getElementById('quoteStamp').innerHTML = `<span class="stamp stamp-ok">${zh ? '可引用' : 'citable'}</span>`;
+      const isBase = sel === '84';
+      const nodes = [
+        { k: zh ? '结论' : 'CLAIM', cls: 'ok', v: zh ? '同数据集对照成立' : 'Same-dataset comparison', code: zh ? '状态：可引用' : 'claim_status: citable' },
+        { k: zh ? '运行批次' : 'BATCH', cls: '', v: isBase ? 'batch-024 · 252 / 300' : 'batch-019 · 273 / 300', code: zh ? '数据集：code-eval@v2' : 'dataset: code-eval@v2' },
+        { k: zh ? '原始证据' : 'EVIDENCE', cls: '', v: zh ? 'SHA-256 已绑定' : 'SHA-256 pinned', code: isBase ? 'ev://runs/b024 · 4c1d…9a2e' : 'ev://runs/b019 · 9f4a…c81e' },
+        { k: zh ? '人工裁决' : 'HUMAN GATE', cls: 'ok', v: zh ? '人类已签发回执' : 'Human receipt signed', code: 'HMAC: 7e91…3b04 · #48' }
+      ];
+      document.getElementById('chain').innerHTML = nodes.map(n => `<div class="chain-node ${n.cls}"><span class="chain-k">${n.k}</span><span class="chain-v">${n.v}</span><span class="chain-code">${n.code}</span></div>`).join('');
+    }
+
+    function renderStatus() {
+      const zh = S.lang === 'zh';
+      const rows = [
+        {
+          id: zh ? 'trial-01 · 基线' : 'trial-01 · baseline', ds: 'code-eval@v1',
+          ex: zh ? '运行结束' : 'finished', vf: zh ? '已核验' : 'verified',
+          cl: `<span class="stamp stamp-ok">${zh ? '可引用' : 'citable'}</span>`,
+          note: zh ? 'trial-01 基于 V1 冻结题集独立核验，获准直接引用。' : 'trial-01 verified independently on frozen V1 and approved as citable.'
+        },
+        {
+          id: zh ? 'trial-02 · 自检' : 'trial-02 · self-check', ds: 'code-eval@v2',
+          ex: zh ? '运行结束' : 'finished', vf: zh ? '已核验' : 'verified',
+          cl: `<span class="stamp stamp-warn">${zh ? '受限可引用' : 'citable_restricted'}</span>`,
+          note: zh ? '仅覆盖 Python 子集，因此人工批准为「受限可引用」。' : 'Covers the Python subset only, so citation is restricted.'
+        },
+        {
+          id: zh ? 'trial-03 · 消融' : 'trial-03 · ablation-k16', ds: 'code-eval@v2',
+          ex: `<span class="stamp stamp-danger">${zh ? '中途中断' : 'interrupted'}</span>`,
+          vf: `<span class="stamp stamp-warn">${zh ? '待校验' : 'pending_verify'}</span>`,
+          cl: zh ? '未核准' : 'unapproved',
+          note: zh ? '显存溢出中断，仍保留在 06 负面结果中，不可引用。' : 'OOM interruption kept in 06 negative results; not citable.'
+        }
+      ];
+      document.getElementById('statusBody').innerHTML = rows.map((r, i) => `<tr class="${S.rowIdx === i ? 'selected' : ''}" data-row="${i}"><td class="mono-cell">${r.id}</td><td class="mono-cell">${r.ds}</td><td>${r.ex}</td><td>${r.vf}</td><td>${r.cl}</td></tr>`).join('');
+      document.querySelectorAll('#statusBody tr').forEach(tr => tr.addEventListener('click', () => { S.rowIdx = Number(tr.dataset.row); renderStatus(); }));
+      document.getElementById('statusNote').textContent = rows[S.rowIdx].note;
+    }
+
+    function renderGate() {
+      const zh = S.lang === 'zh';
+      document.getElementById('aiVerdict').innerHTML = zh ? '<strong>403 已拦截</strong> · 服务端禁止 AI 自批' : '<strong>403 Forbidden</strong> · AGENT_APPROVAL_FORBIDDEN';
+      document.getElementById('humanStamp').textContent = zh ? '已核准 · #43' : 'approved · #43';
+      document.getElementById('humanVerdict').innerHTML = zh ? '<strong>HMAC-SHA256 已签发</strong> · 08 进度页与 07 索引已刷新' : '<strong>HMAC-SHA256 signed</strong> · 08 / 07 refreshed';
+    }
+
+    function renderBench() {
+      const zh = S.lang === 'zh', d = BENCH[S.dist][S.scale];
+      const max = Math.max(d.full, d.brief, d.win);
+      const pct = v => Math.max(1.5, v / max * 100).toFixed(1);
+      const fmt = n => n.toLocaleString('en-US');
+      document.querySelectorAll('#scaleSwitch button').forEach(b => b.classList.toggle('active', b.dataset.scale === S.scale));
+      document.querySelectorAll('#distSwitch button').forEach(b => b.classList.toggle('active', b.dataset.dist === S.dist));
+
+      const pill = (v) => {
+        if (v === d.full) return `<span class="delta-pill neutral">${zh ? '未折叠' : 'same as full'}</span>`;
+        const r = (1 - v / d.full) * 100;
+        return r > 0
+          ? `<span class="delta-pill">↓ ${r.toFixed(r > 99 ? 2 : 1)}%</span>`
+          : `<span class="delta-pill up">↑ ${(-r).toFixed(1)}%</span>`;
+      };
+      document.getElementById('benchBars').innerHTML = [
+        { lbl: zh ? '全量读取 <code>full</code>' : '<code>full</code> (all batches)', v: d.full, cls: 'bar-full', p: '' },
+        { lbl: zh ? '同类折叠 <code>brief</code>' : '<code>brief</code> (collapsed)', v: d.brief, cls: 'bar-brief', p: pill(d.brief) },
+        { lbl: zh ? '窗口首页 <code>window</code>' : '<code>window</code> (latest 10)', v: d.win, cls: 'bar-win', p: pill(d.win) }
+      ].map(b => `<div><div class="bar-head"><span>${b.lbl}</span><span class="bar-head-r"><strong>${fmt(b.v)}</strong> tokens${b.p}</span></div><div class="bar-rail"><div class="bar-val ${b.cls}" style="width:${pct(b.v)}%"></div></div></div>`).join('');
+
+      const best = Math.min(d.brief, d.win);
+      const bestName = d.win <= d.brief ? (zh ? '窗口视图' : 'window') : (zh ? '同类折叠' : 'brief');
+      const r = (1 - best / d.full) * 100;
+      const big = document.getElementById('benchBig');
+      if (r > 0) {
+        big.style.color = '';
+        big.innerHTML = `${DOWN(30)}${r.toFixed(r > 99 ? 2 : 1)}%`;
+      } else {
+        big.style.color = 'var(--ink-3)';
+        big.textContent = '±0%';
+      }
+      document.getElementById('benchBigLabel').textContent = zh
+        ? `${bestName} ${fmt(best)} vs 全量读取 ${fmt(d.full)} tokens · ${Number(S.scale).toLocaleString()} 批`
+        : `${bestName} ${fmt(best)} vs full ${fmt(d.full)} tokens · ${Number(S.scale).toLocaleString()} batches`;
+      document.getElementById('benchCaveat').innerHTML = (zh
+        ? 'o200k_base · 仅 10 批时窗口视图（880）略高于同类折叠（804）· '
+        : 'o200k_base · at 10 batches window (880) slightly exceeds brief (804) · ')
+        + `<a href="${GH}${zh ? 'BENCHMARKS_ZH.md' : 'BENCHMARKS.md'}" target="_blank" rel="noopener">${zh ? '完整基准报告 ↗' : 'BENCHMARKS ↗'}</a>`;
+    }
+
+    function renderTour() {
+      const zh = S.lang === 'zh';
+      document.getElementById('tourIndex').innerHTML = TOUR.map((t, i) => `<button type="button" class="tour-row ${S.tourIdx === i ? 'active' : ''}" data-tour="${i}" role="tab" aria-selected="${S.tourIdx === i}"><span class="tour-num">0${i + 1}</span><span><span class="tour-t">${zh ? t.zhT : t.enT}</span><span class="tour-d">${zh ? t.zhD : t.enD}</span></span></button>`).join('');
+      document.querySelectorAll('.tour-row').forEach(b => b.addEventListener('click', () => { S.tourIdx = Number(b.dataset.tour); renderTour(); }));
+      const cur = TOUR[S.tourIdx];
+      const img = document.getElementById('tourImg');
+      img.src = `assets/${cur.img}-${zh ? 'zh' : 'en'}.png`;
+      img.alt = zh ? cur.zhT : cur.enT;
+    }
+
+    function renderDocs() {
+      document.querySelectorAll('#docFilters .doc-filter').forEach(b => b.classList.toggle('active', b.dataset.cat === S.docCat));
+      document.querySelectorAll('#docCatalog tbody tr').forEach(tr => tr.classList.toggle('hidden-row', tr.dataset.cat !== S.docCat));
+    }
+
+    function renderClient() {
+      const zh = S.lang === 'zh', lf = zh ? ' --lang zh' : '';
+      document.querySelectorAll('#clientSwitch button').forEach(b => b.classList.toggle('active', b.dataset.client === S.client));
+      const map = { antigravity: `lab install antigravity${lf}`, codex: `lab install codex${lf}`, generic: `{"mcpServers":{"research-ledger":{"command":"research-ledger-mcp","args":["--multi-project","--mode","core"]}}}` };
+      document.getElementById('cmdClient').textContent = map[S.client];
+      document.getElementById('promptQuote').textContent = zh ? '“给当前项目建立科研版账本，名叫「草莓病斑识别研究」。”' : '"Create a research archive for this project called \'Strawberry lesion study\'."';
+    }
+
+    function renderThemeIcon() {
+      const dark = S.theme === 'dark', zh = S.lang === 'zh';
+      document.getElementById('themeIconMoon').style.display = dark ? 'none' : 'block';
+      document.getElementById('themeIconSun').style.display = dark ? 'block' : 'none';
+      const lbl = dark ? (zh ? '切换浅色模式' : 'Switch to light mode') : (zh ? '切换深色模式' : 'Switch to dark mode');
+      const btn = document.getElementById('themeBtn'); btn.setAttribute('aria-label', lbl); btn.setAttribute('title', lbl);
+    }
+
+    function renderAll() {
+      const zh = S.lang === 'zh';
+      document.documentElement.lang = zh ? 'zh-CN' : 'en';
+      document.title = zh ? 'Research Ledger — 面向计算机科研的实验账本与证据追踪工具' : 'Research Ledger — Experiment Ledger & Evidence Tracking for CS Research';
+      document.getElementById('langBtn').textContent = zh ? 'EN' : '中文';
+      const bench = GH + (zh ? 'BENCHMARKS_ZH.md' : 'BENCHMARKS.md');
+      document.getElementById('mbLink').href = bench;
+      document.getElementById('ftBench').href = bench;
+      document.getElementById('ftTut').href = GH + (zh ? 'TUTORIAL_ZH.md' : 'TUTORIAL.md');
+      document.querySelectorAll('[data-i18n]').forEach(el => { const v = I18N[S.lang][el.dataset.i18n]; if (v) el.textContent = v; });
+      document.querySelectorAll('[data-zh][data-en]').forEach(el => { el.textContent = zh ? el.dataset.zh : el.dataset.en; });
+      renderThemeIcon(); renderTrace(); renderStatus(); renderGate(); renderBench(); renderTour(); renderDocs(); renderClient();
+    }
+
+    document.getElementById('langBtn').addEventListener('click', () => { S.lang = S.lang === 'zh' ? 'en' : 'zh'; renderAll(); });
+    document.getElementById('themeBtn').addEventListener('click', () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', S.theme); renderThemeIcon(); });
+    document.querySelectorAll('.u-tab').forEach(t => t.addEventListener('click', () => {
+      document.querySelectorAll('.u-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.mech-panel').forEach(p => p.classList.remove('active'));
+      t.classList.add('active'); document.getElementById(t.dataset.panel).classList.add('active');
+    }));
+    document.querySelectorAll('#scaleSwitch button').forEach(b => b.addEventListener('click', () => { S.scale = b.dataset.scale; renderBench(); }));
+    document.querySelectorAll('#distSwitch button').forEach(b => b.addEventListener('click', () => { S.dist = b.dataset.dist; renderBench(); }));
+    document.querySelectorAll('#docFilters .doc-filter').forEach(b => b.addEventListener('click', () => { S.docCat = b.dataset.cat; renderDocs(); }));
+    document.querySelectorAll('#clientSwitch button').forEach(b => b.addEventListener('click', () => { S.client = b.dataset.client; renderClient(); }));
+    document.querySelectorAll('.copy-btn').forEach(btn => btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(document.getElementById(btn.dataset.copy).textContent); } catch (_) {}
+      btn.textContent = '✓'; setTimeout(() => { btn.textContent = I18N[S.lang].btn_copy; }, 1200);
+    }));
+    const lb = document.getElementById('lightbox'), lbImg = document.getElementById('lightboxImg');
+    const openLb = (e) => { if (e) e.stopPropagation(); lbImg.src = document.getElementById('tourImg').src; lb.classList.add('open'); };
+    document.getElementById('tourFrame').addEventListener('click', openLb);
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('open'); });
+
+    renderAll();
+  </script>
+</body>
+</html>

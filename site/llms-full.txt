@@ -1,0 +1,76 @@
+# Research Ledger — Full Technical Digest (v0.8.0)
+
+> Deterministic experiment management, evidence hashing, and citation governance for AI-assisted computer science research and personal software engineering. Zero external Python runtime dependencies (Python 3.11+). MIT License.
+
+## 1. Core Problem Solved
+When researchers collaborate with AI coding/research agents across weeks and multiple sessions:
+1. Chat summaries conflate incomparable numbers (e.g., Baseline 82% on Dataset V1 [100 items] vs Candidate 91% on Dataset V2 [300 items]).
+2. Negative results, interrupted runs, and abandoned branches disappear during handoffs.
+3. Prompt-only "soft rules" in Markdown get bypassed under long contexts.
+4. Routine bookkeeping bloats context windows.
+
+Research Ledger splits responsibilities cleanly:
+- **Deterministic Code (Zero LLM Calls)**: SHA-256 hashing (`ev://`), manifest reconciliation (`lab reconcile`), single-authority sequencing (`git_main_authority` / `mcp_server_authority`), read-only Markdown view rendering (`08` & `TIMELINE.md`), and atomic public export (`lab export`).
+- **AI Agents**: Explore hypotheses, draft plans, run experiments, record facts, and submit gated change proposals.
+- **Human Researchers**: Retain exclusive authority over baseline freezes, plan finalization, and formal citation approvals via isolated channels (`lab review --gui`, terminal `lab review`, `human_approver` HTTP token, or Git PR).
+
+## 2. Decoupled 3D Status Model
+A single "experiment succeeded" label hides distinct academic judgements. Research Ledger decouples three orthogonal axes:
+- `execution_status` (Batch engineering outcome): `running`, `interrupted`, `finished`, `failed_tech`.
+- `verification_status` (Artifact & condition check): `pending_verify`, `verified`, `verify_failed`.
+- `claim_status` (Manuscript citation eligibility): `unapproved`, `citable`, `citable_restricted`, `citation_hold`, `superseded`, `revoked`.
+
+Key invariants:
+- Offline/remote `outbox` submissions are forcibly downgraded to `pending_verify` server-side while keeping raw claims for audit.
+- New claims always start at `unapproved`.
+- Exploratory deviations attach `drift_flags` (non-blocking recording) and block unreviewed promotion to unrestricted `citable`.
+- Runs below pre-registered thresholds record the neutral fact `below_threshold_pending_review` rather than declaring a method invalid.
+- Corrections cascade selectively along `derived_from` edges without contaminating unrelated runs.
+
+## 3. Security & Approval Isolation
+- Default `stdio` and `role="agent"` HTTP sessions hide and hard-block all approval endpoints with `403 Forbidden`.
+- Embedded MCP Apps review panels run strictly read-only inside Agent sessions.
+- Human approvals sign HMAC-SHA256 receipts bound to `content_sha256` and `grant_scope` using a local gitignored secret key, guarded against concurrent edits by `PROPOSAL_STALE` exact diff checks.
+- Workspace identity binds via `.research-ledger.json` + `project_uuid` to prevent silent project switching or overwrites.
+
+## 4. Dual Templates on One Engine
+- `academic-research` (default, `--lang zh` / `--lang en`): `AGENTS.md`, auto-generated `README.md`, `TIMELINE.md`, `00` Plan, `01` Core Objective, `02` Literature, `03` Dataset & Preprocessing, `04` Planned Experiments (Draft vs Frozen), `05` Completed Runs, `06` Negative Results & Failures, `07` Key Decisions, auto-generated `08` Current Progress, `appendices/`, `evidence/`.
+- `personal-dev` (`--profile personal-dev`): Lightweight software verification skeleton `00`–`06` with `validation_scope` tags (`automated`, `simulated`, `real_client`, `real_device`, `production`, `manual`).
+
+## 5. Optional Isolated Extensions
+- **Research Review (`--with-review` / `lab review-ui --open`)**: Strictly read-only workbench (Roadmap Evolution SVG graph, Experiments Panorama & Comparison, Timeline Replay, Task Handoff). Never reads `notes/` and exposes zero write/approval endpoints.
+- **Field Notes (`--with-notes` / `lab note ui --open`)**: Raw excerpt capture into buckets locked by `immutable_sha256`, hard-rejecting AI summary fields, physically excluded from `08`, `TIMELINE.md`, and formal exports.
+
+## 6. v0.8.0 Verified Offline Benchmarks (`o200k_base` tokens)
+- Chinese research rules + core skill (`v0.6.1 → v0.8.0`): `2,581 → 1,145` tokens (`-55.64%`).
+- 9 scripted cross-session handoff scenarios (`v0.7.0 → v0.8.0` optimized): `219,900 → 130,895` tokens (`-40.48%`); CLI calls `135 → 119` (`-11.85%`); `9/9` field & 64-char SHA-256 hash parity.
+- Progress view scaling (`get_current_status`):
+  - 10 batches: Heterogeneous `full=804 / brief=804 / window=880`; Homogeneous `full=805 / brief=489 / window=881`.
+  - 100 batches: Heterogeneous `full=3,863 / brief=3,863 / window=881`; Homogeneous `full=3,862 / brief=483 / window=880`.
+  - 1,000 batches: Heterogeneous `full=34,465 / brief=34,465 / window=885`; Homogeneous `full=34,465 / brief=485 / window=885`.
+  - 10,000 batches: Heterogeneous `full=340,465 / brief=340,465 / window=885`; Homogeneous `full=340,462 / brief=480 / window=882`.
+- Honest caveats: At 10 batches, `window` (880) slightly exceeds `brief` (804) due to paging metadata; repeated equivalent runs always favor `brief`.
+
+## 7. Quick Start Commands
+```bash
+# Install v0.8.0 (Python 3.11+, zero external runtime deps)
+python -m pip install -U https://github.com/W1413580489/research-ledger/releases/download/v0.8.0/research_ledger-0.8.0-py3-none-any.whl
+
+# Connect managed clients (defaults to lightweight --mode core; add --mode full for Review & Field Notes)
+lab install antigravity --lang zh
+lab install codex --lang zh
+
+# Generic MCP server (Claude Code / Cursor / TRAE)
+# command: research-ledger-mcp  args: ["--multi-project", "--mode", "core"]
+
+# Daily deterministic CLI
+lab --root ./my-study reconcile
+lab --root ./my-study review --gui
+lab --root ./my-study lint --run-dir evidence/runs/trial-01
+lab --root ./my-study export --out ./review-pack --mode formal --visibility public
+```
+
+## 8. Links & Citation
+- Repository: https://github.com/W1413580489/research-ledger
+- Documentation Index: https://w1413580489.github.io/research-ledger/llms.txt
+- Author: Wong Ling · Version: 0.8.0 · License: MIT

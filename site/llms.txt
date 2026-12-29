@@ -1,0 +1,53 @@
+# Research Ledger
+
+> Local experiment ledger and evidence governance engine for AI-assisted computer science research and software verification. Deterministic Python + SQLite (zero external runtime dependencies) with MCP (stdio & Streamable HTTP), CLI (`lab`), decoupled 3D statuses (`execution`, `verification`, `claim_status`), server-enforced `403` human approval isolation, and readable `00~08` Markdown projections.
+
+- Version: `0.8.0` · License: `MIT` · Runtime: `Python 3.11+` (zero external runtime dependencies)
+- Repository: https://github.com/W1413580489/research-ledger
+- Releases: https://github.com/W1413580489/research-ledger/releases/latest
+- PyPI: https://pypi.org/project/research-ledger/
+- MCP Registry: https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest
+- Full single-file digest for LLMs: https://w1413580489.github.io/research-ledger/llms-full.txt
+
+## Getting Started & Walkthroughs
+- [English README](https://raw.githubusercontent.com/W1413580489/research-ledger/main/README.md): Complete project overview, quick start, 0.8.0 highlights, client matrix, and architecture.
+- [中文 README](https://raw.githubusercontent.com/W1413580489/research-ledger/main/README_ZH.md): Full Chinese overview, install commands, dual templates, and engineering guarantees.
+- [5-Minute Tutorial (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/TUTORIAL.md): Step-by-step minimal closed loop covering archive creation, reconciliation, and approval.
+- [5 分钟上手教程 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/TUTORIAL_ZH.md): Chinese 5-minute walkthrough for core ledger and optional extensions.
+- [End-to-End Research Walkthrough (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/RESEARCH_WALKTHROUGH.md): Full multi-session research lifecycle from design to manuscript claim verification.
+- [完整科研实践教程 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/RESEARCH_WALKTHROUGH_ZH.md): Chinese end-to-end research study lifecycle walkthrough.
+- [Zero-GPU Runnable Example (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/examples/research-walkthrough/README.md): Synthetic strawberry leaf disease classification benchmark runnable without a GPU.
+- [零 GPU 可运行示例 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/examples/research-walkthrough/README_ZH.md): Chinese guide for the zero-GPU runnable research walkthrough example.
+- [Install & Upgrades](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/INSTALL.md): Managed installation (`lab install codex/antigravity`), core vs full modes, upgrades, and diagnostics.
+- [Migration Guide](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/MIGRATION.md): Safely adopting Research Ledger inside existing repositories without overwriting project files.
+
+## Design Philosophy, Benchmarks & Glossary
+- [Design Philosophy & Evolution (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/DESIGN_PHILOSOPHY.md): Why pure agent-maintained Markdown breaks, 3D status decoupling, 403 approval boundary, and v0.4–v0.8 evolution.
+- [设计理念与演进脉络 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/DESIGN_PHILOSOPHY_ZH.md): Detailed Chinese essay on deterministic governance vs multi-agent orchestration.
+- [Engineering Verification & Offline Benchmarks (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/BENCHMARKS.md): Reproducible v0.6.1 → v0.8.0 token, call-count, scaling (10–10,000 batches), and caveat measurements.
+- [工程验证与离线性能基准报告 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/BENCHMARKS_ZH.md): Full Chinese v0.8.0 benchmark report and exact reproduction commands.
+- [Bilingual State & Term Glossary](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/GLOSSARY.md): Authoritative bilingual definitions for `execution_status`, `verification_status`, `claim_status`, `drift_flags`, and ledger fields.
+- [Runtime Consistency Audit (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/RUNTIME_AUDIT_ZH.md): Optional `lab lint` offline comparison of plan vs manifest vs runtime environment observations.
+- [Paged Reads & Batch Readback](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/READBACK.md): Usage boundaries for `view="window"`, `brief`, `list_evidence(view="summary")`, and `lab reconcile --readback`.
+
+## Optional Workbenches & Multi-Client Setup
+- [Research Review Workbench](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/RESEARCH_REVIEW.md): Strictly read-only timeline replay, roadmap graph, experiment comparison, and Task Handoff (`review_timeline`).
+- [Field Notes Extension](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/FIELD_NOTES.md): Raw excerpt capture with `immutable_sha256`, zero AI summary rewrite, and physical isolation from formal exports.
+- [Timeline Groups & Reuse](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/GROUPS.md): Organizing verification groups and reusing existing groups before tagging new runs.
+- [Multi-Client Setup & Isolation Matrix](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/CLIENT_SETUP.md): Antigravity, Codex, Claude Code, Cursor, TRAE, WorkBuddy, DeepSeek Harness, HTTP tokens, and workspace binding.
+- [WorkBuddy & TraeWork Support (EN)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/DESKTOP.md): Desktop client bundle integration guide.
+- [WorkBuddy 与 TraeWork 适配 (ZH)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/DESKTOP_ZH.md): Detailed Chinese guide for desktop AI workbenches.
+
+## Agent Protocol & Tool References
+- [Agent Workflow](https://raw.githubusercontent.com/W1413580489/research-ledger/main/src/research_ledger/data/templates/references/workflow.md): End-to-end agent lifecycle from session resume to handoff.
+- [MCP Tool Parameters & Fields](https://raw.githubusercontent.com/W1413580489/research-ledger/main/src/research_ledger/data/templates/references/tools.md): Exact tool signatures, required fields, and status enums.
+- [JSON Call Examples](https://raw.githubusercontent.com/W1413580489/research-ledger/main/src/research_ledger/data/templates/references/examples.md): Concrete examples for pilot studies, batches, and claims.
+- [Entity Relationships](https://raw.githubusercontent.com/W1413580489/research-ledger/main/src/research_ledger/data/templates/references/relationships.md): How plans, frozen datasets, batches, `ev://` artifacts, and `derived_from` claims connect.
+- [Troubleshooting & Recovery](https://raw.githubusercontent.com/W1413580489/research-ledger/main/src/research_ledger/data/templates/references/troubleshooting.md): Handling `PROPOSAL_STALE`, UUID mismatch, offline outbox downgrade, and failed runs.
+
+## Optional
+- [Handoff Benchmark Notes](https://raw.githubusercontent.com/W1413580489/research-ledger/main/docs/HANDOFF_BENCHMARK.md): Handoff response size measurements.
+- [Citation Metadata (CITATION.cff)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/CITATION.cff): Standard software citation file.
+- [MCP Server Manifest (server.json)](https://raw.githubusercontent.com/W1413580489/research-ledger/main/server.json): Official MCP Registry server metadata.
+- [Antigravity Core Plugin](https://raw.githubusercontent.com/W1413580489/research-ledger/main/plugins/antigravity/research-ledger/README.md): Modular Antigravity core plugin setup.
+- [Codex Local Plugin](https://raw.githubusercontent.com/W1413580489/research-ledger/main/plugins/codex/README.md): Offline/local Codex plugin build instructions.
