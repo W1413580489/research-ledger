@@ -1,6 +1,6 @@
 # Research Ledger Engineering Verification & Offline Benchmarks (v0.8.0)
 
-> **All figures in this report are generated directly from the repository's public benchmark scripts against official Git release tags—100% offline, zero LLM calls, and zero private directory dependencies.**
+> **Cross-version comparisons use official Git tags. Measurements run offline without LLM calls or private data. Section 5 also reports a same-environment rerun and separate fault checks.**
 >
 > [中文版](BENCHMARKS_ZH.md) · [Design Philosophy & Evolution](DESIGN_PHILOSOPHY.md) · [End-to-End Walkthrough](RESEARCH_WALKTHROUGH.md) · [Benchmark Script](../examples/benchmark_080.py)
 
@@ -14,15 +14,30 @@ This report documents the **offline engineering overhead, historical scaling beh
 - **Release baselines**: Under `--compare-tags`, the script explicitly extracts official Git tags `v0.6.1`, `v0.7.0`, and `v0.8.0` via `git archive` into isolated temporary directories for all measurements (without `--compare-tags`, the working tree is labeled `current_checkout` rather than a release tag).
 - **Counting convention**: Markdown rules and skill templates are tokenized from raw UTF-8 text; MCP tool definitions, status payloads, and CLI JSON responses are tokenized from compact JSON (`separators=(",", ":")`). **Counts across distinct categories (static guidance, tool schemas, single responses) must not be summed directly to predict real API bills.**
 - **Dynamic variance note**: Static file and tool-schema counts reproduce exactly. Dynamic responses may contain runtime-generated identifiers, timestamps, and temporary paths, so token counts can vary slightly across repeated runs. This report records one measured run in the specified environment; independent reproductions should verify result equivalence, per-file SHA-256 checks, call counts, and direction of change alongside raw totals.
-- **Reproduce locally** (from the repository root; install optional `tiktoken` for token counts, or run with standard-library Python for byte counts):
 
-```bash
-# Measure current v0.8.0 checkout (zero third-party dependencies required)
-python examples/benchmark_080.py
+### Optional reproduction
 
-# Include official git tag comparisons (v0.6.1, v0.7.0 vs v0.8.0)
-python examples/benchmark_080.py --compare-tags --out benchmark_080_results.json
-```
+Everyday use requires no script or tokenizer. The [benchmark script](https://raw.githubusercontent.com/W1413580489/research-ledger/497ea56de77c0423ead3d6d410a962ee5332c932/examples/benchmark_080.py) arrived in documentation commit `497ea56` after the v0.8.0 release. The wheel omits it. If you already have a source checkout, you can download just the script to `examples/benchmark_080.py` in that checkout. It locates the source relative to its own directory. Cross-version runs also require local Git tags `v0.6.1`, `v0.7.0`, and `v0.8.0`. Use a separate checkout and Python 3.12.7 to match this run.
+
+For a standard-library byte count from a fresh clone, run the following commands.
+
+~~~bash
+git clone https://github.com/W1413580489/research-ledger.git
+cd research-ledger
+git checkout --detach 497ea56de77c0423ead3d6d410a962ee5332c932
+git fetch --tags
+python -S examples/benchmark_080.py --compare-tags --out bytes.json
+~~~
+
+For token counts, run these commands in a dedicated virtual environment from the same directory. Initial dependency and vocabulary downloads may need network access. Measurements can run offline once the vocabulary is cached.
+
+~~~bash
+python -m pip install tiktoken==0.14.0
+python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+python examples/benchmark_080.py --compare-tags --out tokens.json
+~~~
+
+Keep Python assertions enabled (omit `-O` and leave `PYTHONOPTIMIZE` unset). Check `environment.metric_unit` and `source_mode`. Without `--compare-tags`, the script uses the current checkout’s legacy commands as its baseline. Those percentages are not directly comparable to Section 5.
 
 ---
 
@@ -129,6 +144,21 @@ Three critical caveats apply:
 1. **Upgrading alone barely changes call overhead**: Keeping legacy commands on `v0.8.0` (`L`) yields `0%` call reduction and only `-1.51%` total tokens (almost entirely from shorter guidance text).
 2. **Scripted path selection**: The harness selects `window` / `brief` / `--readback` knowing each scenario's structure; this does **not** prove an autonomous LLM will pick the optimal path reliably without guidance.
 3. **Call-count trade-off on alert audits**: In the `alerts` scenario, `D` matches `v0.7.0` (`15 → 15` calls), whereas conservative refresh `E` requires one extra call (`15 → 16`).
+
+### Same-environment rerun and fault checks
+
+The 2026-12-29 rerun used the environment in Section 1 and the same nine scenarios. The two runs do not constitute 18 independent samples. [Token JSON](benchmarks/v0.8.0/tokens.json) · [UTF-8 bytes JSON](benchmarks/v0.8.0/bytes.json)
+
+| Metric | Original | Rerun |
+|---|---:|---:|
+| A / D total tokens | 219,900 / 130,895 | 219,677 / 130,896 |
+| D aggregate reduction | 40.48% | 40.41% |
+| D median reduction | 28.07% | 27.95% |
+| A / L / D / E calls | 135 / 135 / 119 / 128 | 135 / 135 / 119 / 128 |
+| Matching selected fields and target evidence hashes | 9/9 | 9/9 |
+
+- **Hash checks**. Four separate fault injections changed only the last digit of one SHA-256 in memory before comparison, preserving IDs and counts. Assertions caught all four changes across full listing, pagination, targeted readback and the extra file `extra-ev-001` in D’s `usual` scenario. This checks detection of those specific mismatches in the benchmark. The standard commands do not inject faults.
+- **Units**. An additional current-checkout run with `python examples/benchmark_080.py --bytes-only` matched the tagged `python -S` run for document, request, response and total bytes and call counts across all nine scenarios on the shared L, D and E paths. Token fields were null in both byte modes. The two JSON files above cover only the tagged reruns. Compare bytes and tokens separately.
 
 ---
 

@@ -174,6 +174,17 @@ MCP also exposes `get_plan` / `draft_plan`; CLI includes `lab draft-plan`, `lab 
 
 *The illustration omits fingerprints and other fields. See the [Bilingual Glossary](docs/GLOSSARY.md) for complete definitions.*
 
+### Offline benchmarks
+
+| Metric | Benchmark result |
+|---|---:|
+| Chinese research rules and main skill (v0.6.1 → v0.8.0) | 2,581 → 1,145 tokens (55.64% fewer) |
+| Total handoff volume across nine scripted scenarios (v0.7.0 legacy → v0.8.0 optimized) | 219,900 → 130,895 tokens (40.48% fewer) |
+| CLI calls across the same scenarios | 135 → 119 (11.85% fewer) |
+| Matching selected fields and target evidence hashes | 9/9 scenarios |
+
+The script selects a read strategy for each scenario. Upgrading while keeping the old commands reduced total tokens by 1.51%. These offline counts cannot predict API bills or research quality. Everyday use requires no benchmark tools. See the [full report and repeat measurements](docs/BENCHMARKS.md).
+
 ---
 
 ## Core Interactive Panels & Optional Extensions

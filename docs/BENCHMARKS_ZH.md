@@ -1,6 +1,6 @@
 # Research Ledger 工程验证与离线性能基准报告（v0.8.0）
 
-> **所有数据均由仓库内置脚本在官方发布标签上独立复测生成；全程离线、零大语言模型调用、不依赖任何私有目录。**
+> **跨版本对照使用官方 Git 标签。测量过程离线运行，无需调用大语言模型或访问私有数据。第五节另列同环境复测和故障注入检查。**
 >
 > [English Version](BENCHMARKS.md) · [设计理念与演进](DESIGN_PHILOSOPHY_ZH.md) · [完整科研实践教程](RESEARCH_WALKTHROUGH_ZH.md) · [复现脚本](../examples/benchmark_080.py)
 
@@ -14,15 +14,30 @@
 - **版本基准**：启用 `--compare-tags` 时，脚本通过 `git archive` 显式提取本仓库官方标签 `v0.6.1`、`v0.7.0` 与 `v0.8.0` 到隔离临时目录执行全部测量（单工作区模式不带 `--compare-tags` 时标注为 `current_checkout`，避免与历史标签混淆）。
 - **计数口径**：Markdown 规则与技能文件按原始 UTF-8 文本计 Token；MCP 工具定义、状态响应与 CLI 返回对象按紧凑 JSON（`separators=(",", ":")`）计 Token。**不同类别的计数（常驻文档、工具定义、单次返回体）不可直接相加推算实际 API 账单。**
 - **动态测量波动说明**：静态文件与工具定义计数可精确复现。动态响应可能包含运行时生成的标识符、时间戳及临时路径，重复运行时 Token 数存在小幅波动。本报告列出指定环境下的一次实测值；复现时应同时核对结果等价性、逐件 SHA-256 校验通过情况、调用次数及收益方向。
-- **复现命令**（在仓库根目录执行，需安装可选依赖 `tiktoken` 获取 Token 计数，或直接用纯标准库运行获取字节计数）：
 
-```bash
-# 仅测当前版本（支持无第三方包运行）
-python examples/benchmark_080.py
+### 可选复测
 
-# 含官方 Git 标签 v0.6.1 / v0.7.0 对照并导出完整 JSON
-python examples/benchmark_080.py --compare-tags --out benchmark_080_results.json
-```
+日常使用无需下载脚本或安装分词器。[基准脚本](https://raw.githubusercontent.com/W1413580489/research-ledger/497ea56de77c0423ead3d6d410a962ee5332c932/examples/benchmark_080.py)随文档提交 `497ea56` 加入仓库，v0.8.0 安装包不含该脚本。已有源码仓库的读者可单独下载脚本到仓库的 `examples/benchmark_080.py`。脚本从所在目录定位源码，跨版本对照还需要本地 Git 标签 `v0.6.1`、`v0.7.0`、`v0.8.0`。建议使用独立目录和 Python 3.12.7 环境。
+
+仅复测字节数可直接使用标准库。以下命令从新副本开始。
+
+~~~bash
+git clone https://github.com/W1413580489/research-ledger.git
+cd research-ledger
+git checkout --detach 497ea56de77c0423ead3d6d410a962ee5332c932
+git fetch --tags
+python -S examples/benchmark_080.py --compare-tags --out bytes.json
+~~~
+
+复测 Token 时，在同一目录的独立虚拟环境中执行以下命令。首次获取依赖和词表可能需要联网，缓存就绪后测量可离线运行。
+
+~~~bash
+python -m pip install tiktoken==0.14.0
+python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+python examples/benchmark_080.py --compare-tags --out tokens.json
+~~~
+
+请保留 Python 断言（不用 `-O`，不设置 `PYTHONOPTIMIZE`）。核对输出中的 `environment.metric_unit` 和 `source_mode`。不加 `--compare-tags` 时只测当前工作区，以当前旧命令路径为基线，无法直接对照第五节的跨版本百分比。
 
 ---
 
@@ -129,6 +144,21 @@ python examples/benchmark_080.py --compare-tags --out benchmark_080_results.json
 1. **收益并非“升级即自动获得”**：若仅升级到 `v0.8.0` 而沿用旧命令（路径 `L`），调用次数 `0` 变化，总 Token 仅减少 `1.51%`（几乎全部来自文档瘦身）。
 2. **脚本已知任务类型**：上述测试由脚本按任务结构显式选择 `window` / `brief` / `--readback`，**尚未证明真实大语言模型在不指定顺序时也能以同样准确率自主选对入口**。
 3. **异常回查的调用权衡**：在“失败回查”场景中，路径 `D` 调用次数持平（`15 → 15`），保守路径 `E` 则比 `v0.7.0` 多 `1` 次调用（`15 → 16`）。
+
+### 同环境复测与错误检查
+
+2026-12-29 在第一节所列环境中重跑同一组场景。两次测量使用相同的九个场景，不能合并为 18 个独立样本。[Token JSON](benchmarks/v0.8.0/tokens.json) · [UTF-8 bytes JSON](benchmarks/v0.8.0/bytes.json)
+
+| 指标 | 原测 | 复测 |
+|---|---:|---:|
+| A / D 合计 Token | 219,900 / 130,895 | 219,677 / 130,896 |
+| D 合计降幅 | 40.48% | 40.41% |
+| D 降幅中位数 | 28.07% | 27.95% |
+| A / L / D / E 调用次数 | 135 / 135 / 119 / 128 | 135 / 135 / 119 / 128 |
+| 预定字段与目标证据哈希一致 | 9/9 | 9/9 |
+
+- **哈希检查**。另做四次故障注入，在比较前保持 ID 和件数不变，仅改动内存中一个 SHA-256 的末位。全量、分页、定向读回以及 D 路径 `usual` 场景的附加证据 `extra-ev-001` 均触发断言。这项检查只验证基准脚本能发现所注入的差异。常规命令不执行故障注入。
+- **计量单位**。另以 `python examples/benchmark_080.py --bytes-only` 运行当前工作区。与跨标签 `python -S` 测量相比，共同的 L、D、E 路径在九个场景的文档、请求、响应、总字节数及调用次数逐项一致。两种字节模式的 Token 字段均为空。上方两个 JSON 仅收录跨标签复测，字节数与 Token 数应分开比较。
 
 ---
 
