@@ -208,10 +208,10 @@
     }
     .glass-tip strong { display: block; font-size: 13.5px; font-weight: 650; color: var(--ink); margin-bottom: 4px; }
     .glass-tip .tip-cmd { display: inline-block; margin-top: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); }
-    .glass-trigger:is(:hover, :focus-within) .glass-tip {
+    .glass-trigger:hover .glass-tip {
       opacity: 1; visibility: visible; transform: translateY(0);
     }
-    .glass-trigger:is(:hover, :focus-within) { z-index: 30; }
+    .glass-trigger:hover { z-index: 30; }
 
     /* HERO */
     .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 56px; align-items: center; margin-bottom: 60px; }
@@ -246,7 +246,7 @@
     .owner-btn { border: none; background: transparent; padding: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
     .owner-btn:hover { color: var(--ink); }
     .owner-legend .glass-tip { bottom: calc(100% + 10px); top: auto; right: 0; transform: translateY(-4px); }
-    .owner-legend .glass-trigger:is(:hover, :focus-within) .glass-tip { transform: translateY(0); }
+    .owner-legend .glass-trigger:hover .glass-tip { transform: translateY(0); }
     .odot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
     .odot.code { border: 2px solid var(--ink-3); background: transparent; }
     .odot.ai { background: var(--accent); }
