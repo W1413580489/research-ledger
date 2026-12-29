@@ -79,30 +79,30 @@
     }
     html[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #0c0d10;
-      --bg-alt: #15171d;
-      --surface: #16181e;
-      --ink: #f3f4f6;
-      --ink-2: #a1a7b3;
-      --ink-3: #6b7280;
-      --line: rgba(255, 255, 255, 0.08);
-      --line-strong: rgba(255, 255, 255, 0.15);
+      --bg: #13161c;
+      --bg-alt: #1a1e26;
+      --surface: #1d222b;
+      --ink: #eef1f6;
+      --ink-2: #a8b1c0;
+      --ink-3: #7c8596;
+      --line: rgba(255, 255, 255, 0.095);
+      --line-strong: rgba(255, 255, 255, 0.16);
       --accent: #818cf8;
       --accent-hover: #a5b4fc;
-      --accent-soft: rgba(129, 140, 248, 0.13);
+      --accent-soft: rgba(129, 140, 248, 0.14);
       --accent-line: rgba(129, 140, 248, 0.36);
-      --glass-bg: rgba(24, 27, 35, 0.86);
-      --glass-border: rgba(255, 255, 255, 0.13);
-      --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+      --glass-bg: rgba(29, 34, 43, 0.90);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.24);
       --ok: #34d399;
       --ok-strong: #34d399;
-      --ok-soft: rgba(52, 211, 153, 0.12);
+      --ok-soft: rgba(52, 211, 153, 0.13);
       --ok-line: rgba(52, 211, 153, 0.32);
       --warn: #fbbf24;
-      --warn-soft: rgba(251, 191, 36, 0.11);
+      --warn-soft: rgba(251, 191, 36, 0.12);
       --warn-line: rgba(251, 191, 36, 0.30);
       --danger: #fb7185;
-      --danger-soft: rgba(251, 113, 133, 0.12);
+      --danger-soft: rgba(251, 113, 133, 0.13);
       --danger-line: rgba(251, 113, 133, 0.32);
     }
 
@@ -148,6 +148,8 @@
     section { padding: 76px 0; border-top: 1px solid var(--line); }
     section.hero { border-top: none; padding: 64px 0 72px; }
     .sec-head { display: flex; align-items: baseline; gap: 18px; margin-bottom: 30px; }
+    .sec-head-link { margin-left: auto; font-size: 13.5px; color: var(--accent); font-weight: 560; white-space: nowrap; }
+    .sec-head-link:hover { text-decoration: underline; text-underline-offset: 3px; }
     .sec-index { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; color: var(--accent); font-weight: 600; }
     h1 { margin: 0 0 16px; font-size: clamp(34px, 4.6vw, 50px); font-weight: 760; line-height: 1.12; letter-spacing: -0.035em; text-wrap: balance; }
     h2 { margin: 0; font-size: clamp(24px, 2.8vw, 32px); font-weight: 720; line-height: 1.2; letter-spacing: -0.025em; }
@@ -544,7 +546,7 @@
             <h1 id="hero-title" data-i18n="hero_h1">让论文里的每一个数字，都有据可查。</h1>
             <p class="lede" data-i18n="hero_lede">本地实验账本：程序记账、AI 探索、人类裁决。</p>
             <div class="hero-cta">
-              <a class="btn btn-primary" href="https://github.com/W1413580489/research-ledger/releases/latest" target="_blank" rel="noopener" data-i18n="cta_dl">下载 v0.8.0 ↗</a>
+              <a class="btn btn-primary" href="./install.html" data-i18n="cta_dl">安装 v0.8.0 →</a>
               <a class="btn btn-ghost" href="#start" data-i18n="cta_start">5 分钟接入</a>
             </div>
             <div class="hero-meta">Python 3.11+ · MCP · MIT · <span data-i18n="meta_zero">零外部依赖</span></div>
@@ -773,7 +775,11 @@
     <!-- 04 QUICK START -->
     <section id="start" aria-labelledby="start-title">
       <div class="wrap">
-        <div class="sec-head"><span class="sec-index">04</span><h2 id="start-title" data-i18n="start_h2">快速开始</h2></div>
+        <div class="sec-head">
+          <span class="sec-index">04</span>
+          <h2 id="start-title" data-i18n="start_h2">快速开始</h2>
+          <a class="sec-head-link" href="./install.html" data-zh="全部客户端与一键接入 →" data-en="All clients & one-click install →">全部客户端与一键接入 →</a>
+        </div>
         <div class="start-grid">
           <div class="start-col">
             <span class="start-n">1</span>
@@ -939,6 +945,12 @@
 
   <script>
     const S = { lang: 'zh', theme: 'light', heroNum: '91', rowIdx: 0, scale: '10000', dist: 'hetero', tourIdx: 0, docCat: 'start', client: 'antigravity' };
+    try {
+      const savedLang = localStorage.getItem('rl_lang');
+      const savedTheme = localStorage.getItem('rl_theme');
+      if (savedLang === 'zh' || savedLang === 'en') S.lang = savedLang;
+      if (savedTheme === 'light' || savedTheme === 'dark') { S.theme = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
+    } catch (_) {}
     const DOWN = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>`;
     const GH = 'https://github.com/W1413580489/research-ledger/blob/main/docs/';
 
@@ -946,7 +958,7 @@
       zh: {
         nav_over: '产品概览', nav_mech: '核心机制', nav_tour: '工作台', nav_start: '快速开始', nav_sys: '架构', nav_docs: '文档',
         hero_h1: '让论文里的每一个数字，都有据可查。', hero_lede: '本地实验账本：程序记账、AI 探索、人类裁决。',
-        cta_start: '5 分钟接入', cta_dl: '下载 v0.8.0 ↗', cta_mech: '看它如何工作', meta_zero: '零外部依赖',
+        cta_start: '5 分钟接入', cta_dl: '安装 v0.8.0 →', cta_mech: '看它如何工作', meta_zero: '零外部依赖',
         mb_k: 'v0.8.0 上下文 Token 消耗', mb_link: '查看基准 ↗', mb_full: '全量视图', mb_win: '窗口视图', m1: '常驻规则与技能 Token 消耗', m2: '9 场景交接 Token 总消耗', m3: '万批历史单次读取 Token', bench_unit: '读取上下文 Token 消耗',
         ov_k: '五个环节', o_code: '程序', o_ai: 'AI', o_human: '人类',
         o_code_t: '确定性程序', o_code_d: '接管哈希、对账、定序与只读视图渲染，零额外模型调用。',
@@ -1006,7 +1018,7 @@
       en: {
         nav_over: 'Overview', nav_mech: 'Mechanisms', nav_tour: 'Workbenches', nav_start: 'Quick Start', nav_sys: 'Architecture', nav_docs: 'Docs',
         hero_h1: 'Every number in your paper, traced to its proof.', hero_lede: 'A local experiment ledger: code keeps the books, AI explores, humans decide.',
-        cta_start: '5-min setup', cta_dl: 'Download v0.8.0 ↗', cta_mech: 'See how it works', meta_zero: 'zero runtime deps',
+        cta_start: '5-min setup', cta_dl: 'Install v0.8.0 →', cta_mech: 'See how it works', meta_zero: 'zero runtime deps',
         mb_k: 'v0.8.0 context token cost', mb_link: 'BENCHMARKS ↗', mb_full: 'full', mb_win: 'window', m1: 'Resident rules & skill tokens', m2: '9-scenario handoff tokens', m3: '10k-batch single-read tokens', bench_unit: 'Context token consumption',
         ov_k: 'Five steps', o_code: 'Code', o_ai: 'AI', o_human: 'Human',
         o_code_t: 'Deterministic code', o_code_d: 'Hashing, reconciliation, sequencing, and read-only views with zero extra LLM calls.',
@@ -1257,8 +1269,8 @@
       else setTimeout(preloadActiveLangTour, 300);
     }
 
-    document.getElementById('langBtn').addEventListener('click', () => { S.lang = S.lang === 'zh' ? 'en' : 'zh'; renderAll(); });
-    document.getElementById('themeBtn').addEventListener('click', () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', S.theme); renderThemeIcon(); });
+    document.getElementById('langBtn').addEventListener('click', () => { S.lang = S.lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('rl_lang', S.lang); } catch (_) {} renderAll(); });
+    document.getElementById('themeBtn').addEventListener('click', () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('rl_theme', S.theme); } catch (_) {} renderThemeIcon(); });
     document.querySelectorAll('.u-tab').forEach(t => t.addEventListener('click', () => {
       document.querySelectorAll('.u-tab').forEach(x => x.classList.remove('active'));
       document.querySelectorAll('.mech-panel').forEach(p => p.classList.remove('active'));
