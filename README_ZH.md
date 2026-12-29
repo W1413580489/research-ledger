@@ -14,7 +14,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**核心文档**：[English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [完整科研实践](docs/RESEARCH_WALKTHROUGH_ZH.md) · [设计理念与演进](docs/DESIGN_PHILOSOPHY_ZH.md) · [工程验证与基准](docs/BENCHMARKS_ZH.md) · [安装与诊断](docs/INSTALL.md)
+**核心文档**：[在线官网](https://w1413580489.github.io/research-ledger/) · [English README](README.md) · [5 分钟上手教程](docs/TUTORIAL_ZH.md) · [完整科研实践](docs/RESEARCH_WALKTHROUGH_ZH.md) · [设计理念与演进](docs/DESIGN_PHILOSOPHY_ZH.md) · [工程验证与基准](docs/BENCHMARKS_ZH.md) · [安装与诊断](docs/INSTALL.md)
 
 **扩展与进阶**：[多客户端接入](docs/CLIENT_SETUP.md) · [存量项目迁移](docs/MIGRATION.md) · [双语术语词典](docs/GLOSSARY.md) · [研究复盘](docs/RESEARCH_REVIEW.md) · [科研现场笔记](docs/FIELD_NOTES.md) · [分组与复用](docs/GROUPS.md) · [运行时一致性检查](docs/RUNTIME_AUDIT_ZH.md) · [Agent 工作流](src/research_ledger/data/templates/references/workflow.md)
 

@@ -28,21 +28,33 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Assemble static site
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Assemble static site with lossless WebP screenshots
         run: |
+          python -m pip install -q pillow
           rm -rf _site
           mkdir -p _site/assets
           cp -r site/. _site/
           touch _site/.nojekyll
-          for img in \
-            archive-setup-zh.png archive-setup-en.png \
-            review-tasks-zh.png review-tasks-en.png \
-            review-handoff-zh.png review-handoff-en.png \
-            experiments-zh.png experiments-en.png \
-            workflow-preview-zh.png workflow-preview-en.png \
-            field-notes-preview-zh.png field-notes-preview-en.png; do
-            cp "docs/images/$img" "_site/assets/$img"
-          done
+          cp docs/images/review-tasks-zh.png _site/assets/review-tasks-zh.png
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          imgs = [
+            "archive-setup", "review-tasks", "review-handoff",
+            "experiments", "workflow-preview", "field-notes-preview",
+          ]
+          for base in imgs:
+            for lang in ("zh", "en"):
+              src = Path("docs/images") / f"{base}-{lang}.png"
+              dst = Path("_site/assets") / f"{base}-{lang}.webp"
+              with Image.open(src) as im:
+                im.save(dst, format="WEBP", lossless=True, method=6)
+          PY
           ls -lh _site _site/assets
 
       - name: Upload Pages artifact

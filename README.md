@@ -14,7 +14,7 @@ Which dataset, run, and raw output support a number in your paper? Work with AI 
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-2563EB)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.W1413580489%2Fresearch-ledger/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981)](LICENSE)
 
-**Core Guides**: [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Research Walkthrough](docs/RESEARCH_WALKTHROUGH.md) · [Design & Evolution](docs/DESIGN_PHILOSOPHY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Install & Diagnostics](docs/INSTALL.md)
+**Core Guides**: [Website](https://w1413580489.github.io/research-ledger/) · [中文文档](README_ZH.md) · [5-Min Tutorial](docs/TUTORIAL.md) · [Research Walkthrough](docs/RESEARCH_WALKTHROUGH.md) · [Design & Evolution](docs/DESIGN_PHILOSOPHY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Install & Diagnostics](docs/INSTALL.md)
 
 **Extensions & Advanced**: [Multi-Client Setup](docs/CLIENT_SETUP.md) · [Migration Guide](docs/MIGRATION.md) · [Bilingual Glossary](docs/GLOSSARY.md) · [Research Review](docs/RESEARCH_REVIEW.md) · [Field Notes](docs/FIELD_NOTES.md) · [Groups & Reuse](docs/GROUPS.md) · [Runtime Audit (ZH)](docs/RUNTIME_AUDIT_ZH.md) · [Agent Workflow](src/research_ledger/data/templates/references/workflow.md)
 
