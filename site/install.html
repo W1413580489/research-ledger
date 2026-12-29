@@ -425,10 +425,21 @@
   </footer>
 
   <script>
-    const S = { lang: 'zh', theme: 'light', mode: 'core', client: 'antigravity', scope: 'user' };
+    function detectLang() {
+      try {
+        const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+        if (q === 'zh' || q === 'en') return q;
+      } catch (_) {}
+      try {
+        const saved = localStorage.getItem('rl_lang');
+        if (saved === 'zh' || saved === 'en') return saved;
+      } catch (_) {}
+      const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'zh'];
+      return String(list[0] || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    }
+    const S = { lang: detectLang(), theme: 'light', mode: 'core', client: 'antigravity', scope: 'user' };
     try {
-      const sl = localStorage.getItem('rl_lang'), st = localStorage.getItem('rl_theme');
-      if (sl === 'zh' || sl === 'en') S.lang = sl;
+      const st = localStorage.getItem('rl_theme');
       if (st === 'light' || st === 'dark') { S.theme = st; document.documentElement.setAttribute('data-theme', st); }
     } catch (_) {}
 
@@ -528,11 +539,25 @@
       document.querySelectorAll('#clientGrid .client-card').forEach(c => c.classList.toggle('active', c.dataset.client === S.client));
       document.querySelectorAll('.client-panel').forEach(p => p.classList.toggle('active', p.id === `cp-${S.client}`));
 
+      document.querySelectorAll('a[href="./"], a[href^="./?"]').forEach(a => {
+        try {
+          const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+          a.href = (q === 'zh' || q === 'en') ? `./?lang=${q}` : './';
+        } catch (_) {}
+      });
       renderThemeIcon();
       renderCommands();
     }
 
-    document.getElementById('langBtn').addEventListener('click', () => { S.lang = S.lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('rl_lang', S.lang); } catch (_) {} renderAll(); });
+    document.getElementById('langBtn').addEventListener('click', () => {
+      S.lang = S.lang === 'zh' ? 'en' : 'zh';
+      try { localStorage.setItem('rl_lang', S.lang); } catch (_) {}
+      try {
+        const u = new URL(location.href);
+        if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+      } catch (_) {}
+      renderAll();
+    });
     document.getElementById('themeBtn').addEventListener('click', () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('rl_theme', S.theme); } catch (_) {} renderThemeIcon(); });
     document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => { S.mode = b.dataset.mode; renderAll(); }));
     document.querySelectorAll('#scopeSeg button').forEach(b => b.addEventListener('click', () => { S.scope = b.dataset.scope; renderAll(); }));

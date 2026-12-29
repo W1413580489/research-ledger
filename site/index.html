@@ -944,11 +944,21 @@
   </div>
 
   <script>
-    const S = { lang: 'zh', theme: 'light', heroNum: '91', rowIdx: 0, scale: '10000', dist: 'hetero', tourIdx: 0, docCat: 'start', client: 'antigravity' };
+    function detectLang() {
+      try {
+        const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+        if (q === 'zh' || q === 'en') return q;
+      } catch (_) {}
+      try {
+        const saved = localStorage.getItem('rl_lang');
+        if (saved === 'zh' || saved === 'en') return saved;
+      } catch (_) {}
+      const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'zh'];
+      return String(list[0] || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    }
+    const S = { lang: detectLang(), theme: 'light', heroNum: '91', rowIdx: 0, scale: '10000', dist: 'hetero', tourIdx: 0, docCat: 'start', client: 'antigravity' };
     try {
-      const savedLang = localStorage.getItem('rl_lang');
       const savedTheme = localStorage.getItem('rl_theme');
-      if (savedLang === 'zh' || savedLang === 'en') S.lang = savedLang;
       if (savedTheme === 'light' || savedTheme === 'dark') { S.theme = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
     } catch (_) {}
     const DOWN = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>`;
@@ -1264,12 +1274,26 @@
       document.getElementById('ftTut').href = GH + (zh ? 'TUTORIAL_ZH.md' : 'TUTORIAL.md');
       document.querySelectorAll('[data-i18n]').forEach(el => { const v = I18N[S.lang][el.dataset.i18n]; if (v) el.textContent = v; });
       document.querySelectorAll('[data-zh][data-en]').forEach(el => { el.textContent = zh ? el.dataset.zh : el.dataset.en; });
+      document.querySelectorAll('a[href^="./install.html"]').forEach(a => {
+        try {
+          const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+          a.href = (q === 'zh' || q === 'en') ? `./install.html?lang=${q}` : './install.html';
+        } catch (_) {}
+      });
       renderThemeIcon(); renderTrace(); renderStatus(); renderGate(); renderBench(); renderTour(); renderDocs(); renderClient();
       if ('requestIdleCallback' in window) requestIdleCallback(preloadActiveLangTour, { timeout: 1200 });
       else setTimeout(preloadActiveLangTour, 300);
     }
 
-    document.getElementById('langBtn').addEventListener('click', () => { S.lang = S.lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('rl_lang', S.lang); } catch (_) {} renderAll(); });
+    document.getElementById('langBtn').addEventListener('click', () => {
+      S.lang = S.lang === 'zh' ? 'en' : 'zh';
+      try { localStorage.setItem('rl_lang', S.lang); } catch (_) {}
+      try {
+        const u = new URL(location.href);
+        if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+      } catch (_) {}
+      renderAll();
+    });
     document.getElementById('themeBtn').addEventListener('click', () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('rl_theme', S.theme); } catch (_) {} renderThemeIcon(); });
     document.querySelectorAll('.u-tab').forEach(t => t.addEventListener('click', () => {
       document.querySelectorAll('.u-tab').forEach(x => x.classList.remove('active'));
